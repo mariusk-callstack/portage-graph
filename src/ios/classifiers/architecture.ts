@@ -395,11 +395,16 @@ export const diContainers: Classifier<IosFacts> = {
       if ((deps.length >= 3 && used >= 3) || (named && deps.length >= 2)) { ctx.label(t.id, "app.di.container", named ? 0.8 : 0.65, [ev(t.file, t.line, "holds dependencies and is handed to others", `${deps.length} dependency properties, referenced ${used}×`)]); containers.add(t.id); }
     }
     // groups of dependencies nested in a container (DIContainer.Interactors, .WebRepositories)
+    // (nested in the type or in an extension of it: `extension DIContainer { struct WebRepositories {...} }`)
+    const outer = (t: TypeSym) => t.parent ?? (t.q.includes(".") ? sym.types.find((x) => x.module === t.module && x.q === t.q.slice(0, t.q.lastIndexOf(".")))?.id : undefined);
     for (const t of sym.types) {
-      if (!t.parent || !containers.has(t.parent) || t.declKind === "protocol" || inTests(ctx, t)) continue;
+      const parent = outer(t);
+      if (!parent || !containers.has(parent) || t.declKind === "protocol" || inTests(ctx, t) || containers.has(t.id)) continue;
       const props = t.members.filter((m) => m.kind === "var" && !m.decl.computed && !(m.decl.mods ?? []).includes("static"));
       const deps = props.map((m) => sym.propertyType(m)).filter((r) => r && !r.external).map((r) => sym.typeById.get(r!.id)!).filter((d) => d.declKind === "protocol" || d.declKind === "class" || d.declKind === "actor");
-      if (props.length >= 2 && deps.length >= Math.max(2, props.length - 1)) ctx.label(t.id, "app.di.container", 0.7, [ev(t.file, t.line, "group of dependencies inside a container", `${deps.length} of ${props.length} properties`)]);
+      // a one-member group counts when every member is a dependency and the name says it is a group
+      const group = /(Repositories|Services|Interactors|UseCases|Clients|Dependencies|Handlers|Managers|Providers)$/.test(t.name);
+      if (props.length >= 2 && deps.length >= Math.max(2, props.length - 1) || group && props.length >= 1 && deps.length === props.length) ctx.label(t.id, "app.di.container", 0.7, [ev(t.file, t.line, "group of dependencies inside a container", `${deps.length} of ${props.length} properties`)]);
     }
   },
 };

@@ -407,7 +407,45 @@ function memberReturn(ctx: Ctx, m: MemberSym, accept: (id: string) => boolean): 
   const f = facts.files.get(m.file)!;
   const hits = new Set<string>();
   for (const r of f.refs) if (r.d === m.decl.i && r.k === "construct") { const t = resolveConstruct(facts, m.file, r); if (t && accept(t.id)) hits.add(t.id); }
+  // static factories it calls: `return CommentsViewController.configuredWith(...)`
+  if (!hits.size) for (const r of f.refs) {
+    if (r.d !== m.decl.i || r.k !== "static" || !r.q || !/^[A-Z]\w*$/.test(r.q)) continue;
+    const base = facts.sym.resolveName(r.q, undefined, m.file, r.d);
+    if (!base || base.external) continue;
+    const id = factoryReturn(facts, base.id, r.n, m.file, r.d);
+    if (id && accept(id)) hits.add(id);
+  }
   return hits.size === 1 ? [...hits][0] : undefined;
+}
+
+/**
+ * Apple system screens (mail composer, share sheet, Safari, Apple Pay, pickers): the presented argument is an SDK view
+ * controller the framework table knows. Containers and the bare UIViewController / UINavigationController base types
+ * are not screens; alerts are dialogs (handled separately).
+ */
+const NOT_SYSTEM_SCREEN = new Set(["UIViewController", "UINavigationController", "UITabBarController", "UISplitViewController", "UIPageViewController", "UITableViewController", "UICollectionViewController", "UIAlertController", "UISearchController", "UIInputViewController"]);
+export function systemScreen(facts: IosFacts, file: string, s: SSite, a: SArg): { name: string; how: string } | undefined {
+  const isProject = (base: string) => { const r = facts.sym.resolveName(base, undefined, file, s.d); return !!r && !r.external; };
+  const isScreen = (name: string | undefined) => {
+    if (!name) return false;
+    const base = parseTypeText(name)?.base ?? name;
+    const ext = externalType(base);
+    return !!ext && ext.kind === "class" && !NOT_SYSTEM_SCREEN.has(base) && (ext.concepts.some((c) => c.startsWith("ios.uikit.view-controller")) || (ext.supers ?? []).some((x) => x === "UIViewController" || x === "UINavigationController")) && !isProject(base);
+  };
+  const clean = (x: string | undefined) => x?.replace(/[?!]$/, "");
+  for (const c of a.ctors ?? []) if (isScreen(c)) return { name: c, how: "construction" };
+  if (isScreen(clean(a.cast))) return { name: clean(a.cast)!, how: "cast" };
+  if (a.callBase && isScreen(a.callBase)) return { name: a.callBase, how: `factory ${a.callBase}.${a.call}` };
+  if (!a.ident) return undefined;
+  const f = facts.files.get(file)!;
+  const b = f.bindings.filter((x) => x.d === s.d && x.n === a.ident && x.l <= s.l).pop();
+  if (b) {
+    for (const [name, how] of [[b.ctor, "construction"], [clean(b.cast), "cast"], [clean(b.t), "annotation"], [b.callBase, `factory ${b.callBase}.${b.call}`]] as const) if (isScreen(name)) return { name: parseTypeText(name!)?.base ?? name!, how: `${a.ident}: ${how}` };
+    return undefined;
+  }
+  const p = (s.d >= 0 ? f.decls[s.d] : undefined)?.params?.find((x) => x.n === a.ident);
+  if (isScreen(clean(p?.t))) return { name: parseTypeText(clean(p!.t)!)!.base, how: `parameter ${a.ident}: ${p!.t}` };
+  return undefined;
 }
 
 const VM_NAME = /(ViewModel|VM|Presenter|ViewState|Store)(Type|Protocol)?$/;
@@ -501,12 +539,18 @@ export const uikitNavigation: Classifier<IosFacts> = {
       const b = facts.files.get(file)!.bindings.filter((x) => x.d === s.d && x.n === a.ident).pop();
       return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
     };
+    const helpers = presenterHelpers(facts);
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = siteSource(facts, file, s.d);
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
         if (!a) return;
         if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s.l, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
         const t = argTarget(ctx, file, s, a, accept);
+        if (!t && type !== "ios.uikit.root") {
+          const sys = systemScreen(facts, file, s, a);
+          if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s.l, `${s.callee} system screen (${sys.how})`, sys.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
+          return;
+        }
         if (!t || t.t.id === src) return;
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
         ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s.l, `${s.callee} (${t.how})`, t.t.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
@@ -522,7 +566,12 @@ export const uikitNavigation: Classifier<IosFacts> = {
         for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
         for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
       } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root" });
-      else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
+      else if (findHelper(helpers, s.callee, s.args)) {
+        // a project helper that pushes / presents one of its parameters: the caller's argument is the target
+        const h = findHelper(helpers, s.callee, s.args)!;
+        const a = s.args[h.index];
+        emit(h.type, a, 0.85, { presentation: h.type === "ios.uikit.present" ? "modal" : "push", via: `helper ${s.callee.slice(1)}` });
+      } else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
         // project wrappers (router.present(vc), coordinator.push(...)): weaker, named by verb
         const a = s.args.find((x) => x.ctors?.length || x.ident || x.call);
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
@@ -530,6 +579,49 @@ export const uikitNavigation: Classifier<IosFacts> = {
     }
   },
 };
+
+/** Call key of a function by name and argument labels: `.present(_:animated:)` → `.present|_,animated`. */
+const helperKey = (callee: string, args: { label?: string }[]) => `${callee}|${args.map((a) => a.label || "_").join(",")}`;
+/** The helper a call reaches: its labels up to the forwarded parameter match (later parameters may have defaults). */
+function findHelper(helpers: Map<string, { index: number; type: string }>, callee: string, args: { label?: string }[]) {
+  for (let k = args.length; k >= 1; k--) { const h = helpers.get(helperKey(callee, args.slice(0, k))); if (h && h.index < k) return h; }
+  return undefined;
+}
+
+/**
+ * Project functions that push / present one of their own parameters (`func presentWithOverlay(_ vc: UIViewController)`),
+ * found to a fixpoint: a function forwarding its parameter to such a helper is one too. Keyed by name and labels;
+ * a key two functions share with different parameter positions or verbs is dropped (ambiguous). Parameters with a
+ * default value may be omitted at the call site, so only the leading run of labels up to the forwarded one must match.
+ */
+function presenterHelpers(facts: IosFacts): Map<string, { index: number; type: string }> {
+  const out = new Map<string, { index: number; type: string }>();
+  const bad = new Set<string>();
+  const kindOf = (callee: string) => (PUSH.has(callee) ? "ios.uikit.push" : PRESENT.has(callee) || callee === ".showDetailViewController" ? "ios.uikit.present" : undefined);
+  for (let round = 0; round < 4; round++) {
+    let added = 0;
+    for (const [, f] of facts.files) for (const s of f.sites) {
+      const known = findHelper(out, s.callee, s.args);
+      const type = kindOf(s.callee) ?? known?.type;
+      if (!type) continue;
+      const a = known ? s.args[known.index] : (s.args.find((x) => !x.label || x.label === "_") ?? s.args[0]);
+      if (!a?.ident) continue;
+      const d = s.d >= 0 ? f.decls[s.d] : undefined;
+      if (!d || d.k !== "func" || !d.params?.length) continue;
+      const pi = d.params.findIndex((p) => p.n === a.ident);
+      if (pi < 0 || f.bindings.some((b) => b.d === s.d && b.n === a.ident)) continue;
+      const pt = d.params[pi]!.t ?? "";
+      if (/->|^\[|Bool|String|Int\b|URL/.test(pt)) continue; // closures, collections and values are not controllers
+      const key = `.${d.n}|${d.params.slice(0, pi + 1).map((p) => p.l ?? "_").join(",")}`;
+      const prev = out.get(key);
+      if (prev && (prev.index !== pi || prev.type !== type)) { bad.add(key); continue; }
+      if (!prev && !bad.has(key)) { out.set(key, { index: pi, type }); added++; }
+    }
+    if (!added) break;
+  }
+  for (const k of bad) out.delete(k);
+  return out;
+}
 
 export const injection: Classifier<IosFacts> = {
   id: "ios.di.injection",

@@ -54,6 +54,13 @@ add(["PHPickerViewController"], cls("PhotosUI", ["ios.uikit.view-controller"], [
 add(["QLPreviewController"], cls("QuickLook", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["CNContactViewController", "CNContactPickerViewController"], cls("ContactsUI", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["SKStoreProductViewController"], cls("StoreKit", ["ios.uikit.view-controller"], ["UIViewController"]));
+add(["PKPaymentAuthorizationViewController", "PKAddPassesViewController", "PKAddPaymentPassViewController"], cls("PassKit", ["ios.uikit.view-controller"], ["UIViewController"]));
+add(["EKEventEditViewController"], cls("EventKitUI", ["ios.uikit.view-controller.navigation"], ["UINavigationController"]));
+add(["EKEventViewController", "EKCalendarChooser"], cls("EventKitUI", ["ios.uikit.view-controller"], ["UIViewController"]));
+add(["MPMediaPickerController"], cls("MediaPlayer", ["ios.uikit.view-controller"], ["UIViewController"]));
+add(["GKGameCenterViewController"], cls("GameKit", ["ios.uikit.view-controller.navigation"], ["UINavigationController"]));
+add(["VNDocumentCameraViewController"], cls("VisionKit", ["ios.uikit.view-controller"], ["UIViewController"]));
+add(["INUIAddVoiceShortcutViewController", "INUIEditVoiceShortcutViewController"], cls("IntentsUI", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["ASDKViewController"], cls("AsyncDisplayKit", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["SLComposeServiceViewController"], cls("Social", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["MSMessagesAppViewController"], cls("Messages", ["ios.uikit.view-controller"], ["UIViewController"]));

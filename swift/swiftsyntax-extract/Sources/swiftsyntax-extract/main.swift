@@ -280,6 +280,17 @@ final class Extractor: SyntaxVisitor {
     return .skipChildren
   }
 
+  /// `if let x = e` / `guard let x = e as? T`: a local binding like `let x = e` (the cast names the type).
+  override func visit(_ n: OptionalBindingConditionSyntax) -> SyntaxVisitorContinueKind {
+    guard let id = n.pattern.as(IdentifierPatternSyntax.self) else { return .visitChildren }
+    var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0)
+    bd.t = n.typeAnnotation?.type.trimmedDescription
+    guard let v = n.initializer?.value else { return .visitChildren } // `if let x {` shorthand rebinds x: keep its earlier binding
+    describeValue(v, into: &bd)
+    out.bindings.append(bd)
+    return .visitChildren
+  }
+
   var varDepth: [Bool] = []
   override func visit(_ n: VariableDeclSyntax) -> SyntaxVisitorContinueKind {
     guard atMemberLevel(n) else {

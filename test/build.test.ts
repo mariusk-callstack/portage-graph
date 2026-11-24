@@ -33,6 +33,15 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("TelemetrySink", "ios.thirdparty.delegate")).toBe(false);
     expect(has("TelemetrySink", "ios.framework.delegate")).toBe(true); // HomeKit
   });
+  it("UIKit navigation: system screens, maker factories, guard-let casts, presenting helpers", () => {
+    const ext = (from: string, type: string, to: string) => r.store.edges(type, { from: id(from), to }).length > 0;
+    expect(ext("SettingsScreenController", "ios.uikit.present", "x:MessageUI/MFMailComposeViewController")).toBe(true);
+    expect(r.store.hasLabel("x:MessageUI/MFMailComposeViewController", "app.screen")).toBe(false); // an SDK screen is not a project screen
+    expect(edge("SettingsScreenController", "ios.uikit.present", "ThreadScreenController")).toBe(true);
+    expect(edge("SettingsScreenController", "ios.uikit.push", "SearchScreenController")).toBe(true);
+    expect(edge("SettingsScreenController", "ios.uikit.present", "AboutScreenController")).toBe(true);
+    expect(has("AboutScreenController", "app.screen")).toBe(true);
+  });
   it("SwiftUI relationships", () => {
     expect(edge("MiniApp", "ios.swiftui.scene-root", "RootView")).toBe(true);
     expect(edge("RootView", "ios.swiftui.tab", "FeedView")).toBe(true);

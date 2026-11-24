@@ -54,7 +54,7 @@
    "kickstarter": 2
   },
   "app.di.container": {
-   "countries": 3,
+   "countries": 5,
    "icecubes": 5,
    "kickstarter": 5
   },
@@ -78,10 +78,10 @@
   "app.navigation-destination": {
    "countries": 2,
    "icecubes": 57,
-   "kickstarter": 48
+   "kickstarter": 50
   },
   "app.navigation.coordinator": {
-   "icecubes": 1,
+   "icecubes": 2,
    "kickstarter": 2
   },
   "app.navigator.stack": {
@@ -300,6 +300,7 @@
    "kickstarter": 1
   },
   "ios.arch.coordinator": {
+   "icecubes": 1,
    "kickstarter": 2
   },
   "ios.arch.embedded-controller": {
@@ -676,8 +677,8 @@
  },
  "relationships": {
   "app.navigates-to": {
-   "icecubes": 224,
-   "kickstarter": 9
+   "icecubes": 225,
+   "kickstarter": 14
   },
   "build.bundles": {
    "countries": 6,
@@ -813,19 +814,20 @@
    "kickstarter": 2
   },
   "ios.uikit.present": {
-   "kickstarter": 47
+   "icecubes": 1,
+   "kickstarter": 61
   },
   "ios.uikit.present-dialog": {
    "kickstarter": 27
   },
   "ios.uikit.push": {
-   "kickstarter": 33
+   "kickstarter": 37
   },
   "ios.uikit.registers-cell": {
    "kickstarter": 7
   },
   "ios.uikit.root": {
-   "kickstarter": 30
+   "kickstarter": 33
   },
   "lang.calls": {
    "countries": 355,
@@ -865,7 +867,7 @@
   "lang.instantiates": {
    "countries": 244,
    "icecubes": 940,
-   "kickstarter": 6507
+   "kickstarter": 6508
   },
   "lang.overrides": {
    "countries": 72,
@@ -875,7 +877,7 @@
   "lang.references": {
    "countries": 609,
    "icecubes": 4011,
-   "kickstarter": 34600
+   "kickstarter": 34605
   },
   "swift.expands-to": {
    "countries": 326,

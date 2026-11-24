@@ -1,6 +1,6 @@
 # Evaluation results (iOS, 2026-11-24)
 
-Three apps, as asked: one simple, one medium, one complex. They were built with their existing compiler indexes, and again syntax-only. Reproduce with `eval/run.sh` (index), `eval/run.sh <app> --syntax-only`, `python3 -I eval/edges.py <app>`, `python3 eval/misses.py`.
+Three apps, as asked: one simple, one medium, one complex. They were built with their existing compiler indexes, and again syntax-only. Reproduce with `eval/run.sh` (index), `eval/run.sh <app> --syntax-only`, `python3 -I eval/edges.py <app>`, `python3 eval/misses.py`, `python3 -I eval/navsites.py <app> eval/out/<app>/graph.ndjson`.
 
 | App | Size | Style | Index coverage |
 |---|---|---|---|
@@ -132,9 +132,15 @@ The four errors and their fixes:
 | App | Sites with an edge | What the misses are |
 |---|---|---|
 | IceCubes (SwiftUI) | 36 / 38 | content behind `#available` in builder properties |
-| Kickstarter (UIKit) | 122 / 158 | mostly external controllers (mail composer, activity sheet, Apple Pay) and closure parameters whose type is not static |
+| Kickstarter (UIKit) | 142 / 160 | 9 present a value from a ReactiveSwift signal closure (`$0`, `viewController`, `alert`): no static type, even for the index; 6 sit inside helpers that present their own parameter (the target is at the callers); 2 are the app's own `present(project:)` methods, not UIKit calls; 1 is a screen presenting another instance of itself (self-loops are not drawn) |
 
 In Kickstarter, alerts became `present-dialog` edges, not navigation.
+
+**Ported from the earlier implementation (round 4).** Kickstarter went from 124 to 142 of 160 sites (counted from all claims, so repeated sites are not hidden by the 3-evidence cap on materialised edges):
+- **Apple system screens (11 edges, all correct):** a presented `MFMailComposeViewController`, `UIActivityViewController`, `PKPaymentAuthorizationViewController` or `SFSafariViewController` (construction, cast, annotation, static factory or typed parameter) is an `ios.uikit.present` / `push` edge to the external node, marked `sdk: apple`. External nodes never become `app.screen`.
+- **Maker functions that call a static factory (6):** `func commentsViewController(...) -> UIViewController { CommentsViewController.configuredWith(...) }`.
+- **`if let` / `guard let … as? T` bindings (1):** the extractor now records optional-binding conditions; `if let x {` shorthand keeps the earlier binding of `x`.
+- **Helpers that present their own parameter:** found to a fixpoint and matched by name and labels; their callers get the edge at 0.85. No hits on these three apps (their helpers rebind the parameter or receive signal values); covered by a fixture test.
 
 ## 4. Roles (L3 / L4) vs labels
 
@@ -142,7 +148,7 @@ In Kickstarter, alerts became `present-dialog` edges, not navigation.
 
 | App | Truth | Right / labelled | Right / all | Types with no role left silent |
 |---|---|---|---|---|
-| Countries | hand (assistant-made, round 1, mapped) | **33 / 33** | 33 / 44 | 3 / 3 |
+| Countries | hand (assistant-made, round 1, mapped) | **35 / 35** | 35 / 44 | 3 / 3 |
 | IceCubes | Apex (model-made) | **22 / 22** | 22 / 28 | 2 / 2 |
 | IceCubes | hand (assistant-made) | 5 / 5 | 5 / 6 | 2 / 2 |
 | Kickstarter | Apex (model-made) | **24 / 25** | 24 / 29 | 1 / 1 |
@@ -150,7 +156,7 @@ In Kickstarter, alerts became `present-dialog` edges, not navigation.
 
 Syntax-only builds score the same. This matches the research finding that better edges did not improve roles.
 
-**Progress during this round** (right / all): Countries 31 → 33, IceCubes 19 → 22, Kickstarter 17 → 24. Precision on labelled types reached 1.00, 1.00 and 0.96.
+**Progress during this round** (right / all): Countries 31 → 35 (the last two: `DIContainer.WebRepositories` / `.DBRepositories`, dependency groups declared in an extension of the container), IceCubes 19 → 22, Kickstarter 17 → 24. Precision on labelled types reached 1.00, 1.00 and 0.96.
 
 **Remaining misses, read one by one:**
 
@@ -164,7 +170,7 @@ Syntax-only builds score the same. This matches the research finding that better
 
 | App | Screens | Components | VMs | Stores | Coordinators | Services | DI containers |
 |---|---|---|---|---|---|---|---|
-| Countries | 3 | 6 | 0 | 0 | 0 | 5 | 3 |
+| Countries | 3 | 6 | 0 | 0 | 0 | 5 | 5 |
 | IceCubes | 63 | 132 | 22 | 12 | 1 | 31 | 5 |
 | Kickstarter | 81 | 223 | 173 | 0 | 2 | 48 | 5 |
 
