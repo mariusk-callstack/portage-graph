@@ -111,6 +111,10 @@ export class SymbolTable {
   generatedTypes: TypeSym[] = [];
   private generatedInFile = new Map<string, GeneratedDecl[]>();
   macroExpansion?: MacroExpansion;
+  /** Table predictions the compiler index confirmed (matched to an index definition). */
+  indexConfirmed = new Set<string>();
+  /** Macro expansions discovered in the index that the table did not predict (any macro). */
+  indexGenerated: GeneratedDecl[] = [];
 
   addGenerated(exp: MacroExpansion) {
     this.macroExpansion = exp;
@@ -355,7 +359,10 @@ export class SymbolTable {
         (this.pos.get(k) ?? this.pos.set(k, []).get(k)!).push(o);
         if (has(o.roles, ROLE.definition) && f) {
           // a definition no source declaration accounts for may be a macro expansion at the same position
-          const node = this.matchDefinition(file, f, o) ?? this.matchGenerated(file, o);
+          const src = this.matchDefinition(file, f, o);
+          const gen = src ? undefined : this.matchGenerated(file, o);
+          if (gen) this.indexConfirmed.add(gen);
+          const node = src ?? gen;
           if (node) this.usrNode.set(o.usr, node);
         }
         for (const r of o.rels) {
@@ -369,6 +376,82 @@ export class SymbolTable {
     this.extendedTypeUsr = extOf;
   }
   extendedTypeUsr = new Map<string, string>();
+
+  /**
+   * Index-first macro discovery, for any macro (the table is not consulted): implicit definitions no source declaration
+   * or table prediction accounts for, attributed to a macro by (a) their demangled name ("peer macro @State expansion of
+   * x", "freestanding macro expansion of Preview") or (b) being reported on a type's macro attribute line (member macros
+   * with readable names, e.g. an unknown macro's `_$registrar`). Compiler synthesis that is not a macro (Codable,
+   * Equatable, raw values, memberwise initializers, accessors) is excluded.
+   */
+  discoverExpansions(byFile: Map<string, IOcc[]>, demangled: Map<string, string>) {
+    const SYNTH = /^(CodingKeys|init\(from:\)|encode\(to:\)|hash\(into:\)|hashValue|==\(_:_:\)|rawValue|init\(rawValue:\)|allCases|AllCases|RawValue|init\(|stringValue|intValue|init\(stringValue:\)|init\(intValue:\)|description|debugDescription|\$__lazy_storage_)/;
+    const LANG_ATTRS = new Set(["MainActor", "available", "objc", "objcMembers", "propertyWrapper", "resultBuilder", "dynamicMemberLookup", "dynamicCallable", "frozen", "globalActor",
+      "preconcurrency", "unchecked", "Sendable", "retroactive", "main", "UIApplicationMain", "NSApplicationMain", "usableFromInline", "testable", "_spi", "nonisolated", "IBDesignable", "GKInspectable", "discardableResult", "inlinable"]);
+    const kindOf = (k: string): GeneratedDecl["kind"] | undefined => (["struct", "class", "enum", "protocol", "typealias"].includes(k) ? "type" : /Property$|^variable$|^field$/.test(k) ? "property" : /Method$|^function$|^constructor$/.test(k) ? "function" : undefined);
+    const declKindOf = (k: string, kind: string, owned: boolean) => (kind === "type" ? k : kind === "property" ? "var" : k === "constructor" ? "init" : owned ? "func" : "free-func");
+    const seen = new Set<string>();
+    for (const [file, occs] of byFile) {
+      const f = this.files.get(file);
+      if (!f) continue;
+      const module = this.moduleOf(file);
+      const typesHere = [...this.types.filter((t) => t.file === file), ...this.types.filter((t) => t.parts.some((p) => p.file === file) && t.file !== file)];
+      const innermostType = (line: number) => typesHere.filter((t) => t.file === file && line >= t.line && line <= t.endLine).sort((a, b) => (a.endLine - a.line) - (b.endLine - b.line))[0];
+      const innermostDecl = (line: number): string | undefined => {
+        let best: SDecl | undefined;
+        for (const d of f.decls) if (line >= d.l && line <= d.el && d.k !== "extension" && (!best || d.el - d.l <= best.el - best.l)) best = d;
+        return best ? this.declNode.get(`${file}#${best.i}`) : undefined;
+      };
+      for (const o of occs) {
+        if (!has(o.roles, ROLE.definition) || !has(o.roles, ROLE.implicit) || seen.has(o.usr) || this.usrNode.has(o.usr)) continue;
+        if (o.rels.some((r) => has(r.roles, ROLE.accessorOf)) || /^(getter|setter|_modify|_read|willSet|didSet|init|modify|read):/.test(o.name)) continue;
+        if (!o.name.trim()) continue; // anonymous compiler symbols carry nothing to name
+        const kind = kindOf(o.kind);
+        if (!kind) continue;
+        const raw = o.name.replace(/\(\)$/, "");
+        const d = demangled.get(raw) ?? "";
+        let macro: string | undefined, readable = o.name, how = "";
+        const attached = /(peer|member|accessor|extension|conformance|member attribute|body|preamble) macro @(\w+) expansion #\d+ of /.exec(d);
+        const free = /freestanding macro expansion #\d+ of (\w+)/.exec(d);
+        if (attached || free) {
+          macro = attached ? `@${attached[2]}` : `#${free![1]}`;
+          const inner = /^unique name #\d+ of (.+?) in /.exec(d)?.[1];
+          // the compiler suffixes unique names with a hash; a hash-only name is an unnamed helper
+          readable = inner ? (inner.replace(/[0-9a-f]{12,}$/, "").replace(/^\$/, "") || "unnamed") : o.name;
+          how = `demangled: ${d.slice(0, 160)}`;
+        } else if (raw.startsWith("$s")) {
+          continue; // mangled, but not a macro expansion (or not demangled): do not guess
+        } else {
+          // (b) a readable implicit member reported on a type's macro attribute line
+          const t = innermostType(o.line);
+          if (!t || SYNTH.test(o.name)) continue;
+          const macros = t.attrs.map((a) => a.n.replace(/^\w+\./, "")).filter((n) => !LANG_ATTRS.has(n) && /^[A-Z_]/.test(n));
+          const offset = o.line - t.line;
+          if (!macros.length || offset < 0 || offset > t.attrs.length) continue;
+          const atLine = t.attrs[offset]?.n.replace(/^\w+\./, "");
+          macro = `@${atLine && macros.includes(atLine) ? atLine : macros.length === 1 ? macros[0] : macros[Math.min(offset, macros.length - 1)]}`;
+          how = `implicit member on ${t.name}'s ${macro} attribute line`;
+        }
+        if (!macro) continue;
+        seen.add(o.usr);
+        const owner = innermostType(o.line);
+        const source = innermostDecl(o.line) ?? `file:${file}`;
+        const qBase = owner ? `${owner.q}.` : "";
+        const name = attached || free ? `$${macro.slice(1)}.${readable}(${source.split(/[#/]/).pop()})` : readable;
+        const ownedMember = kind !== "type" && !!owner;
+        const id = kind === "type" ? ids.type(module, `${qBase}${name}`) : kind === "property" ? (owner ? ids.prop(owner.module, owner.q, name) : ids.prop(module, undefined, `${name}@${file}`)) : (owner ? ids.func(owner.module, owner.q, name) : ids.func(module, undefined, `${name}@${file}`));
+        if (this.typeById.has(id) || this.memberById.has(id) || this.generated.some((g) => g.id === id) || this.indexGenerated.some((g) => g.id === id)) { this.usrNode.set(o.usr, id); continue; }
+        const g: GeneratedDecl = { id, kind, declKind: declKindOf(o.kind, kind, ownedMember), name, qname: `${qBase}${name}`, module, file, line: o.line, range: [o.line, o.line], macro, source, ...(owner && kind !== "type" ? { owner: owner.id } : owner ? { owner: owner.id } : {}), conformsTo: [], indexName: /.^/, origin: "index", how } as GeneratedDecl;
+        this.indexGenerated.push(g);
+        this.usrNode.set(o.usr, id);
+        if (kind === "type") {
+          const t: TypeSym = { id, name, q: g.qname, module, file, line: o.line, endLine: o.line, declKind: g.declKind as DeclKind, language: "swift", attrs: [], mods: [], inherits: [], members: [], parts: [], generatedBy: macro };
+          this.generatedTypes.push(t);
+          this.typeById.set(id, t);
+        }
+      }
+    }
+  }
 
   /** An index definition inside an annotated declaration's lines, named like one of its macro expansions. */
   private matchGenerated(file: string, o: IOcc): string | undefined {

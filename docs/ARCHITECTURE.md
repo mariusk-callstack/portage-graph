@@ -53,7 +53,7 @@ extract (analyzers: facts + node identity)
   swiftsyntax-extract v2 (Swift helper) → declarations, scope-attributed references, call sites, bindings
   indexstore-extract (Swift helper) → compiler index occurrences (optional, from an existing DerivedData store)
   Objective-C text reader, Interface Builder reader
-classify (classifiers: claims)    — 45 classifiers, ordered by declared dependencies
+classify (classifiers: claims)    — 46 classifiers, ordered by declared dependencies
 reconcile (findings)             — incremental per fact, then ontology constraints per node / node pair
 validate                         — every finding's label / relationship is declared in the ontology
 materialise                      — Graphology multigraph; edges carry unified type + normalised attributes
@@ -172,9 +172,17 @@ The swift-syntax helper (v2, `swift/swiftsyntax-extract`) differs from the earli
 
 ### 6.1a Macro expansion
 
-Macros hide real declarations: types, members and conformances that the compiler and its index see but the source does not show. `src/ios/macros.ts` is a table of known macros (`@Entry`, `@Observable`, `@Model`, `#Preview`, `@Test`, `@Suite`, and the Point-Free `@Reducer`, `@ObservableState`, `@CasePathable`, `@DependencyClient`, `@Presents`, `@ViewAction`, `@Perceptible`) mapped to what each expands to.
+Macros hide real declarations: types, members and conformances that the compiler and its index see but the source does not show. Two classifiers materialise them as `swift.macro-generated` nodes, linked to the declaration carrying the macro by `swift.expands-to`.
 
-`swift.macro.expansion` materialises the expansions as `swift.macro-generated` nodes, linked by `swift.expands-to` and carrying their conformances. Compiler facts about them (the index's `EnvironmentKey` conformance of `__Key_isCompact`) then attach to a node instead of being lost. Where an index exists, its implicit definitions inside the annotated declaration confirm each generated node independently: 100% for `@Observable`, `@Model`, `@Entry`, `#Preview` and `@Suite` on the evaluation apps. Unknown macros are recorded on their declaration (`swift.macro-expanded`) and generate nothing.
+1. **`swift.index.macros` (compiler group, index first).** Discovers every expansion the compiler recorded, for any macro, known or not.
+   - It identifies the macro from the demangled name of implicit definitions (one batched `swift-demangle` call per build): "peer macro @State expansion #1 of collections", "freestanding macro expansion #1 of Preview".
+   - Or from implicit members reported on a type's macro attribute line.
+   - Compiler synthesis that is not a macro (Codable, Equatable, raw values, memberwise initializers, accessors) is excluded.
+2. **`swift.macro.expansion` (syntax group, the table in `src/ios/macros.ts`).** Predicts what known macros generate, so syntax-only builds and unindexed files still get them.
+   - In indexed files, `swift.index.macros` confirms each prediction (agreed) or denies it (the table is out of date for that SDK).
+   - Predictions are matched to index definitions by position inside the annotated declaration, because mangled names compress words.
+
+Generated nodes never get architectural roles; their conformances and references attach normally. On the evaluation apps the index found `@State` (a macro in the current SDK), `@ModelActor` and `@Generable`, none of which the table knows, and confirmed every table prediction in indexed files.
 
 ### 6.2 Resolution
 

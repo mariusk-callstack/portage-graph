@@ -39,31 +39,36 @@ The splits removed 20 false positives: 9 delegates and 11 UIKit wrappers counted
 
 **Syntax-only builds** give the same scores on Countries and IceCubes. On Kickstarter they miss 3 `ObservableObject` view models whose conformance comes through types syntax cannot resolve: text truth 1,767 right / 4 missed, index truth 1,288 right / 6 missed.
 
-## 1a. Macro expansion (`src/ios/macros.ts`)
+## 1a. Macro expansion: index first, table as fallback
 
-Known macros are resolved to the declarations the compiler generates for them:
-- hidden types: `@Entry` key structs, `#Preview` registry structs, TCA `AllCasePaths` / enum-reducer `State` / `Action`;
-- members: observation registrar, `access` / `withMutation` / `shouldNotifyObservers`, backing `_property` storage, SwiftData backing data, Swift Testing test content records and generators;
-- added conformances: `Observable`, `PersistentModel`, `Reducer`, `CasePathable`, ...
+Macro expansions come from two classifiers.
 
-Each generated declaration is a node labelled `swift.macro-generated`, linked to the declaration that carries the macro by `swift.expands-to`. Generated declarations never get architectural roles.
+**`swift.index.macros` (compiler group) discovers every expansion the compiler recorded, for any macro.** It recognises:
+- definitions whose demangled name says which macro produced them ("peer macro @State expansion of x", "freestanding macro expansion of Preview");
+- implicit members reported on a type's macro attribute line.
 
-The compiler index is an independent check: a generated node counts as confirmed when an index definition inside the annotated declaration matches it by name. The compiler reports expansions as implicit definitions, at the macro attribute's line.
+**`swift.macro.expansion` (the table in `src/ios/macros.ts`)** predicts what known macros generate. It is the only source without an index or outside the indexed files. Inside them, each prediction is confirmed or denied by the compiler.
 
 | Macro | Countries | IceCubes | Kickstarter |
 |---|---|---|---|
-| `@Observable` | — | 463 / 463 | 52 / 52 |
-| `@Model` | 35 / 35 | 54 / 54 | — |
-| `@Entry` | 2 / 2 | 26 / 26 | 2 / 2 |
-| `#Preview` | 3 / 3 | 10 / 10 | 17 / 17 |
-| `@Suite` | 36 / 36 | (6, not indexed) | 2 / 2 |
-| `@Test` | 160 / 160 | (58, not indexed) | 24 / 24 |
+| `@Observable` | — | 463 table, all confirmed | 52 table, all confirmed |
+| `@Model` | 35 table confirmed + 3 index-only | 54 confirmed + 5 index-only | — |
+| `@Entry` | 2 confirmed | 26 confirmed | 2 confirmed |
+| `#Preview` | 3 confirmed | 10 confirmed | 17 confirmed |
+| `@Suite` | 36 confirmed | 6 table-only (tests not indexed) | 2 confirmed |
+| `@Test` | 160 confirmed + 80 index-only | 58 table-only (tests not indexed) | 24 confirmed + 12 index-only |
+| `@State` (not in the table) | 5 index-only | 206 index-only | 23 index-only |
+| `@ModelActor` (not in the table) | 2 index-only | — | — |
+| `@Generable` (Foundation Models, not in the table) | — | 4 index-only | — |
 
-Cells are confirmed / generated in indexed files: every generated declaration in an indexed file is confirmed. IceCubes' index contains no test files, so its 58 + 6 test expansions cannot be checked.
+- Every table prediction in an indexed file is confirmed: 236, 553 and 97 declarations. None is denied.
+- The index found what the table does not know:
+  - SwiftUI's `@State` is a macro in this SDK: each `@State` property gets a peer `_initialStoredValue_`.
+  - `@ModelActor` and `@Generable` are not in the table at all.
+  - `@Model` generates one more member (`_SwiftDataNoType`), and `@Test` one more helper per test.
+- Outside the index (IceCubes' tests, every syntax-only build), only the table's predictions exist, as `single` claims.
 
-`@Test` expansions are matched by position (inside the test function's own lines), not by name. The compiler's mangled names compress words the enclosing type already used: `storeCountries` in `CountriesDBRepositoryTests` is written `05storeC0`. Matching by the spelled-out name had missed 36 of them (18 tests).
-
-Each build also runs Xcode's demangler once, batched, over the index's mangled definition names (Countries 78 of 87 demangled, IceCubes 284 of 285, Kickstarter 216 of 248; the rest are names the tool returns unchanged). The result is recorded (`header.stats.index.mangledNamesDemangled`) and not yet used for matching.
+`@Test` predictions are matched by position (inside the test function's own lines). The compiler's mangled names compress words the enclosing type already used: `storeCountries` in `CountriesDBRepositoryTests` is written `05storeC0`. Each build runs Xcode's demangler once, batched, over the index's mangled definition names (Countries 78 of 87 demangled, IceCubes 284 of 285, Kickstarter 216 of 248; the rest come back unchanged). Index discovery uses the demangled names to identify the macro; mangled names that do not demangle to a macro expansion are not guessed at.
 
 Two corrections were found while doing this:
 - Swift Testing in this toolchain generates static `testContentRecord` / `generator` members, not a container struct. The table follows the observed expansion.

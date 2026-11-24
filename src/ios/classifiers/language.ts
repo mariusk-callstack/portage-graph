@@ -434,3 +434,29 @@ export const macroExpansion: Classifier<IosFacts> = {
     }
   },
 };
+
+/**
+ * Macro expansions as the compiler recorded them (any macro): index-discovered declarations, and a verdict on every
+ * table prediction in an indexed file (confirmed, or denied: the compiler never produced it, so the table is out of
+ * date for this SDK / library version).
+ */
+export const indexMacros: Classifier<IosFacts> = {
+  id: "swift.index.macros",
+  after: ["swift.macro.expansion"],
+  run(ctx: Ctx) {
+    const { sym, index } = ctx.facts;
+    if (!index) return;
+    for (const g of sym.indexGenerated) {
+      const e = [ev(g.file, g.line, `compiler index: ${g.macro} expansion`, g.how)];
+      ctx.label(g.id, "swift.macro-generated", 1, e, { complete: true, attrs: { macro: g.macro, origin: "index" } });
+      if (ctx.nodes.has(g.source) && g.source !== g.id) ctx.edge(g.source, "swift.expands-to", g.id, 1, e, { complete: true, attrs: { macro: g.macro } });
+      if (g.owner && ctx.nodes.has(g.owner) && g.owner !== g.id) ctx.edge(g.owner, "lang.has-member", g.id, 1, e, { complete: true });
+      else ctx.edge(ids.file(g.file), "lang.declares", g.id, 1, e, { complete: true });
+    }
+    for (const g of sym.generated) {
+      if (!sym.indexedFiles.has(g.file)) continue; // outside the index the table is the only source
+      const confirmed = sym.indexConfirmed.has(g.id);
+      ctx.label(g.id, "swift.macro-generated", confirmed ? 1 : 0.95, [ev(g.file, g.line, confirmed ? "compiler index records this expansion" : "compiler index: no such expansion here (table out of date for this SDK?)", g.macro)], { complete: true, polarity: confirmed ? "affirm" : "deny" });
+    }
+  },
+};

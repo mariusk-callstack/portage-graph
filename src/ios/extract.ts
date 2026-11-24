@@ -87,6 +87,9 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       const demangled = demangle([...mangled]);
       timings.demangle = Math.round(performance.now() - t0);
       log(`demangle: ${demangled.size}/${mangled.size} mangled names`);
+      // index-first macro discovery (any macro), then the table is checked against it
+      sym.discoverExpansions(byFile, demangled);
+      log(`macros from the index: ${sym.indexGenerated.length} discovered beyond the table; table predictions confirmed ${sym.indexConfirmed.size}`);
       index = { store, files: byFile.size, occurrences: n, byFile, demangled };
       log(`index: ${byFile.size}/${swiftFiles.length} Swift files covered, ${n} occurrences`);
     }
@@ -129,8 +132,8 @@ function createNodes(f: IosFacts): NodeRegistry {
       qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.decl.l, endLine: m.decl.el, language: "swift", declKind: m.kind,
     });
   }
-  for (const g of sym.generated) {
-    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { generated: true, macro: g.macro } });
+  for (const g of [...sym.generated, ...sym.indexGenerated]) {
+    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { generated: true, macro: g.macro, origin: g.origin ?? "table", ...(g.how ? { how: g.how } : {}) } });
   }
   for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { element: s.element, ...(s.customClass ? { customClass: s.customClass } : {}) } });
   // imported external modules

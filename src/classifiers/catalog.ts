@@ -125,6 +125,12 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     reliability: "high", limitations: ["Only macros in the table (src/ios/macros.ts); unknown macros are recorded as swift.macro-expanded on their declaration and nothing is generated.", "Generated names are the readable form; the compiler's mangled names (#Preview, @Test) are matched to index definitions by position."], status: "implemented",
   },
   {
+    id: "swift.index.macros", name: "Index macro expansions", purpose: "Discover every macro expansion the compiler recorded, for any macro: definitions whose demangled name says which macro expansion produced them, and implicit members reported on a type's macro attribute line. Confirms the table's predictions in indexed files and denies the ones the compiler never produced.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store (implicit definitions)", "demangled names", "declaration attributes and ranges"] },
+    strategy: "index", alternatives: [{ strategy: "framework-rules", note: "the macro expansion table (swift.macro.expansion): works without an index, only for macros it knows" }],
+    reliability: "exact", complete: "macro expansions in indexed files", limitations: ["Needs an index; files the indexed scheme did not compile are left to the table.", "Readable member names from an unknown member macro are attributed by attribute line; with several unknown macros on one declaration the attribute order is used."], status: "implemented",
+  },
+  {
     id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.",
     layers: ["L1.language"], scope: "ios", target: "both", method: "text", group: "objc-text", inputs: { ...NONE, facts: ["Objective-C sources"] },
     strategy: "text", alternatives: [{ strategy: "index", note: "clang's index over the same index store (proposed: exact, needs a build)" }, { strategy: "AST", note: "libclang (needs header search paths)" }],

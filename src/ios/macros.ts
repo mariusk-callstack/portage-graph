@@ -31,6 +31,10 @@ export interface GeneratedDecl {
   conformsTo: string[];
   /** How a compiler-index definition at the same position is recognised as this declaration. */
   indexName: RegExp;
+  /** "table" (predicted by the expansion table) or "index" (discovered in the compiler index). */
+  origin?: "table" | "index";
+  /** For index-discovered declarations: how the macro was identified. */
+  how?: string;
 }
 
 export interface AddedConformance { type: string; protocol: string; macro: string; file: string; line: number }

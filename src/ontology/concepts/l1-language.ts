@@ -84,7 +84,7 @@ export const L1_CONCEPTS: Concept[] = [
       { method: "rule", reliability: "high", how: "the macro expansion table (src/ios/macros.ts): what each known macro generates, from the documented / observed expansion" },
       { method: "index", reliability: "exact", how: "an index definition at the macro's position that no source declaration accounts for" },
     ],
-    classifiers: ["swift.macro.expansion"], examples: ["__Key_isCompact (from @Entry var isCompact)", "_$observationRegistrar (from @Observable)"],
+    classifiers: ["swift.macro.expansion", "swift.index.macros"], examples: ["__Key_isCompact (from @Entry var isCompact)", "_$observationRegistrar (from @Observable)", "_initialStoredValue_ (from SwiftUI's @State macro)"],
     notes: "Generated declarations never get architectural roles; they exist so compiler facts about them (conformances, references) have a node, and so migration sees what the macro hides.",
   },
   {

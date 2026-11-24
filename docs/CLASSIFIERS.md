@@ -21,6 +21,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
+| [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
 | [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 5 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 51 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
@@ -224,6 +225,18 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Limitations: Only macros in the table (src/ios/macros.ts); unknown macros are recorded as swift.macro-expanded on their declaration and nothing is generated. Generated names are the readable form; the compiler's mangled names (#Preview, @Test) are matched to index definitions by position.
 - Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.macro-generated`
 - Emits relationships: `lang.declares`, `lang.has-member`, `swift.expands-to`, `lang.conforms`
+
+## swift.index.macros
+
+**Index macro expansions** — Discover every macro expansion the compiler recorded, for any macro: definitions whose demangled name says which macro expansion produced them, and implicit members reported on a type's macro attribute line. Confirms the table's predictions in indexed files and denies the ones the compiler never produced.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: macro expansions in indexed files
+- Inputs — facts: index store (implicit definitions), demangled names, declaration attributes and ranges; labels: —; relationships: —
+- Strategy: index. Alternatives: framework-rules (the macro expansion table (swift.macro.expansion): works without an index, only for macros it knows)
+- Limitations: Needs an index; files the indexed scheme did not compile are left to the table. Readable member names from an unknown member macro are attributed by attribute line; with several unknown macros on one declaration the attribute order is used.
+- Emits labels: `swift.macro-generated`
+- Emits relationships: `lang.declares`, `lang.has-member`, `swift.expands-to`
 
 ## objc.text.decls
 
