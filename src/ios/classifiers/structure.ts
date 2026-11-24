@@ -1,0 +1,177 @@
+// L0 classifiers: files, folders, build structure, Info.plist entry points, project kind.
+import { basename, dirname, extname } from "node:path";
+import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
+import type { Evidence } from "../../model/claims.js";
+import { ids } from "../../model/nodes.js";
+import type { IosFacts } from "../extract.js";
+import { ensureExternal } from "../extract.js";
+import { APPLE_MODULES } from "../frameworks.js";
+
+type Ctx = ClassifierContext<IosFacts>;
+export const ev = (file: string | undefined, line: number | undefined, construct: string, note?: string): Evidence => ({ ...(file ? { file } : {}), ...(line ? { line } : {}), construct, ...(note ? { note } : {}) });
+
+const FILE_KIND: [RegExp, string][] = [
+  // manifests first: Package.swift is a manifest, not a source
+  [/(^|\/)Package(@swift-[\d.]+)?\.swift$/, "fs.manifest.package-swift"],
+  [/\.swift$/, "fs.source.swift"], [/\.(m|mm)$/, "fs.source.objc"], [/\.h$/, "fs.source.objc-header"], [/\.metal$/, "fs.source.metal"],
+  [/\.storyboard$/, "fs.resource.storyboard"], [/\.xib$/, "fs.resource.xib"], [/\.(strings|stringsdict|xcstrings)$/, "fs.resource.strings"],
+  [/\.(ttf|otf)$/, "fs.resource.font"], [/\.(png|jpe?g|gif|pdf|json|mp3|mp4|wav|caf|m4a|mov|lottie|svg|heic)$/i, "fs.resource.media"],
+  [/\.entitlements$/, "fs.config.entitlements"], [/\.xcconfig$/, "fs.config.xcconfig"], [/\.xcprivacy$/, "fs.config.privacy-manifest"],
+  [/\.storekit$/, "fs.config.storekit"], [/\.xctestplan$/, "fs.config.test-plan"], [/(^|\/)project\.pbxproj$/, "fs.manifest.pbxproj"],
+  [/(^|\/)Podfile$|\.podspec(\.json)?$/, "fs.manifest.cocoapods"], [/\.xcscheme$/, "fs.manifest.xcscheme"],
+];
+const BUNDLE_KIND: [RegExp, string][] = [[/\.xcassets$/, "fs.resource.asset-catalog"], [/\.xcdatamodeld?$/, "fs.resource.coredata-model"]];
+const VENDORED = /(^|\/)(Pods|Carthage|Vendor|Vendored|vendor|third[_-]?party|ThirdParty|External)\//;
+
+export const fsFiles: Classifier<IosFacts> = {
+  id: "ios.fs.files",
+  run(ctx: Ctx) {
+    const { project } = ctx.facts;
+    const infoPlists = new Set(project.targets.map((t) => t.infoPlist).filter(Boolean) as string[]);
+    for (const d of project.dirs) {
+      ctx.label(ids.dir(d), "fs.directory", 1, [ev(d, undefined, "directory")]);
+      const parent = dirname(d);
+      ctx.edge(parent === "." ? ids.workspace() : ids.dir(parent), "fs.contains", ids.dir(d), 1, [ev(d, undefined, "path")]);
+      if (VENDORED.test(d + "/")) ctx.label(ids.dir(d), "fs.vendored", 0.95, [ev(d, undefined, "vendored path")]);
+    }
+    for (const f of project.files) {
+      const id = ids.file(f);
+      ctx.label(id, "fs.file", 1, [ev(f, undefined, "file")]);
+      const parent = dirname(f);
+      ctx.edge(parent === "." ? ids.workspace() : ids.dir(parent), "fs.contains", id, 1, [ev(f, undefined, "path")]);
+      let kind = BUNDLE_KIND.find(([re]) => re.test(f))?.[1] ?? FILE_KIND.find(([re]) => re.test(f))?.[1];
+      if (f.endsWith(".plist") && (infoPlists.has(f) || basename(f) === "Info.plist" || /-Info\.plist$/.test(f))) kind = "fs.config.info-plist";
+      if (kind) ctx.label(id, kind, 1, [ev(f, undefined, kind.startsWith("fs.config.info-plist") ? (infoPlists.has(f) ? "INFOPLIST_FILE of a target" : "file name Info.plist") : `extension ${extname(f) || basename(f)}`)]);
+      if (VENDORED.test(f)) ctx.label(id, "fs.vendored", 0.95, [ev(f, undefined, "vendored path")]);
+    }
+  },
+};
+
+export const fsGenerated: Classifier<IosFacts> = {
+  id: "ios.fs.generated",
+  run(ctx: Ctx) {
+    for (const f of ctx.facts.generatedFiles) ctx.label(ids.file(f), "fs.generated", 0.9, [ev(f, 1, "generator marker or generated path")]);
+  },
+};
+
+export const fsTests: Classifier<IosFacts> = {
+  id: "ios.fs.test-paths",
+  run(ctx: Ctx) {
+    const { project, testFiles } = ctx.facts;
+    for (const f of testFiles) {
+      const claimed = (project.fileTargets.get(f)?.length ?? 0) > 0;
+      ctx.label(ids.file(f), "fs.test-source", claimed ? 0.99 : 0.85, [ev(f, undefined, claimed ? "compiled only by test targets" : "test folder / file name (no target claims the file)")]);
+    }
+  },
+};
+
+function targetLabel(productType: string, extensionPoint?: string): string | undefined {
+  const p = productType;
+  if (p === "application") return "build.target.application";
+  if (p === "application.on-demand-install-capable") return "build.target.app-clip";
+  if (p.startsWith("application.watchapp") || p.startsWith("watchkit")) return "build.target.watch-app";
+  if (p.startsWith("app-extension") || p.includes("extension")) {
+    const e = extensionPoint ?? "";
+    if (/widgetkit/.test(e)) return "build.target.app-extension.widget";
+    if (/share-services|ui-services|services$/.test(e)) return "build.target.app-extension.share";
+    if (/usernotifications/.test(e)) return "build.target.app-extension.notification";
+    if (/intents|appintents/.test(e)) return "build.target.app-extension.intents";
+    if (/messages/.test(e) || p.includes("messages")) return "build.target.app-extension.messages";
+    return "build.target.app-extension";
+  }
+  if (p.startsWith("framework")) return "build.target.framework";
+  if (p.startsWith("library")) return "build.target.library";
+  if (p === "bundle") return "build.target.bundle";
+  if (p.startsWith("bundle.unit-test")) return "build.target.unit-tests";
+  if (p.startsWith("bundle.ui-testing")) return "build.target.ui-tests";
+  if (p === "tool") return "build.target.tool";
+  if (p === "package.library" || p === "package.regular") return "build.target.package.library";
+  if (p === "package.executable") return "build.target.package.executable";
+  if (p === "package.test") return "build.target.package.test";
+  if (p === "package.macro") return "build.target.package.macro";
+  if (p === "package.plugin") return "build.target.package.plugin";
+  if (p.startsWith("package.")) return "build.target.package";
+  return undefined;
+}
+
+function buildStructure(ctx: Ctx, origin: "xcode" | "swiftpm") {
+  const { project, sym } = ctx.facts;
+  const byName = new Map(project.targets.map((t) => [`${t.project}|${t.name}`, t]));
+  const moduleNames = new Set(project.targets.map((t) => t.moduleName));
+  for (const t of project.targets.filter((x) => x.origin === origin)) {
+    const projId = ids.project(t.project);
+    const e = [ev(origin === "xcode" ? `${t.project}/project.pbxproj` : `${t.project === "." ? "" : t.project + "/"}Package.swift`, undefined, origin === "xcode" ? "PBXNativeTarget" : "Package.swift target")];
+    if (ctx.nodes.has(projId)) {
+      ctx.label(projId, origin === "xcode" ? "build.project.xcode" : "build.project.swift-package", 1, e);
+      ctx.edge(projId, "build.declares-target", t.id, 1, e);
+    }
+    const tl = targetLabel(t.productType, t.extensionPoint);
+    if (tl) ctx.label(t.id, tl, 1, [ev(e[0]!.file, undefined, `productType ${t.productType}${t.extensionPoint ? `, extension point ${t.extensionPoint}` : ""}`)]);
+    else ctx.label(t.id, "build.target", 1, e);
+    ctx.label(ids.module(t.moduleName), "build.module", 1, e);
+    ctx.edge(t.id, "build.produces", ids.module(t.moduleName), 1, e);
+    for (const s of t.sources) if (ctx.nodes.has(ids.file(s))) ctx.edge(t.id, "build.compiles", ids.file(s), 1, e);
+    for (const r of t.resources) if (ctx.nodes.has(ids.file(r))) ctx.edge(t.id, "build.bundles", ids.file(r), 1, e);
+    for (const c of [t.infoPlist, t.entitlements, ...t.xcconfigs]) if (c && ctx.nodes.has(ids.file(c))) ctx.edge(t.id, "build.configured-by", ids.file(c), 1, e);
+    for (const d of t.dependsOnTargets) {
+      const dt = byName.get(`${t.project}|${d}`) ?? project.targets.find((x) => x.name === d);
+      if (dt) {
+        const embeds = t.productType.startsWith("application") && (dt.productType.includes("extension") || dt.productType.startsWith("application.watchapp") || dt.productType.startsWith("framework"));
+        ctx.edge(t.id, embeds ? "build.embeds" : "build.depends-on", dt.id, 1, e);
+      } else if (moduleNames.has(d.replace(/[^A-Za-z0-9_]/g, "_"))) ctx.edge(t.id, "build.depends-on", ids.module(d.replace(/[^A-Za-z0-9_]/g, "_")), 1, e);
+      else { const x = ids.externalModule(d); if (!ctx.nodes.has(x)) ctx.nodes.add({ id: x, kind: "external", name: d, module: d }); ctx.edge(t.id, "build.depends-on", x, 0.9, e); }
+    }
+    for (const p of t.packageProducts) {
+      const local = project.swiftPackages.flatMap((pk) => pk.products.filter((pr) => pr.name === p).flatMap((pr) => pr.targets.map((tn) => project.targets.find((x) => x.origin === "swiftpm" && x.name === tn && x.project === (pk.path || ".")))));
+      const hits = local.filter(Boolean);
+      if (hits.length) for (const h of hits) ctx.edge(t.id, "build.depends-on", h!.id, 1, e);
+      else { const x = ids.externalModule(p.replace(/[^A-Za-z0-9_]/g, "_")); if (!ctx.nodes.has(x)) ctx.nodes.add({ id: x, kind: "external", name: p, module: p }); ctx.edge(t.id, "build.depends-on", x, 1, e); }
+    }
+  }
+  if (origin === "xcode") {
+    // external modules
+    for (const n of ctx.nodes.all()) if (n.kind === "external" && n.id.startsWith("xm:")) {
+      const apple = APPLE_MODULES.has(n.name);
+      ctx.label(n.id, apple ? "build.external-module.apple" : "build.external-module.package", apple ? 0.99 : 0.85, [ev(undefined, undefined, apple ? "iOS SDK module list" : "imported, not built from workspace sources")]);
+    }
+    void sym;
+  }
+}
+
+export const manifestXcode: Classifier<IosFacts> = { id: "ios.manifest.xcodeproj", after: ["ios.manifest.swiftpm"], run: (ctx) => buildStructure(ctx, "xcode") };
+export const manifestSwiftpm: Classifier<IosFacts> = { id: "ios.manifest.swiftpm", run: (ctx) => buildStructure(ctx, "swiftpm") };
+
+export const manifestPlist: Classifier<IosFacts> = {
+  id: "ios.manifest.plist",
+  after: ["swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const { project, sym } = ctx.facts;
+    for (const t of project.targets) {
+      const e = [ev(t.infoPlist, undefined, "Info.plist")];
+      for (const [cls, construct] of [[t.principalClass, "NSExtensionPrincipalClass"], [t.sceneDelegateClass, "UISceneDelegateClassName"]] as const) {
+        if (!cls) continue;
+        const ty = sym.types.filter((x) => x.name === cls && (project.fileTargets.get(x.file) ?? []).includes(t.id))[0] ?? sym.types.find((x) => x.name === cls);
+        if (!ty) continue;
+        ctx.edge(t.id, "build.principal-class", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
+        if (construct === "NSExtensionPrincipalClass") ctx.label(ty.id, "ios.extension.principal", 1, [ev(t.infoPlist, undefined, construct, `named by ${t.name}`)]);
+      }
+      if (t.mainStoryboard) {
+        const sb = ctx.facts.ib.find((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
+        const init = sb?.scenes.find((s) => s.initial);
+        if (sb && init) ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]);
+      }
+      if (t.infoPlist && ctx.nodes.has(ids.file(t.infoPlist))) for (const s of t.urlSchemes) ctx.edge(t.id, "build.declares-url-scheme", ids.file(t.infoPlist), 1, e, { attrs: { scheme: s } });
+    }
+  },
+};
+
+export const projectKind: Classifier<IosFacts> = {
+  id: "ios.project.kind",
+  run(ctx: Ctx) {
+    const k = ctx.facts.kind;
+    if (k.primary === "unknown") { ctx.label(ids.workspace(), "build.kind.app", 0, [ev(undefined, undefined, "no shipped deliverable found")], { polarity: "unknown" }); return; }
+    ctx.label(ids.workspace(), `build.kind.${k.primary}`, k.confidence, k.evidence.slice(0, 6).map((x) => ev(undefined, undefined, "deliverables", x)), { attrs: { deliverables: k.deliverables.filter((d) => d.role === "shipped").map((d) => `${d.kind}:${d.name}`).join(", ") } });
+  },
+};
+
+export { ensureExternal };

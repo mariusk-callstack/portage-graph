@@ -1,0 +1,403 @@
+// L1 classifiers: declarations, supertypes and references, from two independent sources (syntax with name
+// resolution; the compiler index). Where the index covers a file it is complete: it confirms syntax edges (agreed)
+// and denies the ones it does not see (an edge in an inactive #if branch, a name syntax resolved to the wrong type).
+import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
+import { factKey } from "../../model/claims.js";
+import { ids } from "../../model/nodes.js";
+import { ensureExternal, type IosFacts } from "../extract.js";
+import { DATA_API, externalType } from "../frameworks.js";
+import { has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
+import { parseTypeText, type MemberSym, type Resolution, type TypeSym } from "../symbols.js";
+import type { SDecl, SFile, SRef } from "../syntax/types.js";
+import { ev } from "./structure.js";
+
+type Ctx = ClassifierContext<IosFacts>;
+
+/** Declaration attributes; anything else on a variable is a property wrapper. */
+const DECL_ATTRS = new Set(["available", "objc", "nonobjc", "MainActor", "discardableResult", "inlinable", "usableFromInline", "IBOutlet", "IBAction", "IBInspectable",
+  "IBSegueAction", "IBOutletCollection", "NSManaged", "ViewBuilder", "escaping", "Sendable", "preconcurrency", "frozen", "dynamic", "objcMembers", "GKInspectable",
+  "warn_unqualified_access", "Entry", "ObservationIgnored", "ObservationTracked", "Transient", "Attribute", "Relationship", "Unique", "unchecked", "_spi",
+  "backDeployed", "Test", "Suite", "MainActor", "nonisolated", "globalActor", "SceneBuilder", "ToolbarContentBuilder", "CommandsBuilder", "resultBuilder",
+  "ObservableState", "Presents", "CasePathable", "Shared", "_disfavoredOverload", "_implements", "_exported", "testable", "unknown", "retroactive", "Model"]);
+export const MACRO_ATTRS = new Set(["Observable", "Model", "Reducer", "DependencyClient", "ObservableState", "Perceptible", "CasePathable", "Entry", "Observation", "ViewAction", "Shared", "Presents"]);
+
+export const attrNames = (d: { attrs?: { n: string }[] } | undefined) => new Set((d?.attrs ?? []).map((a) => a.n.replace(/^SwiftUI\./, "").replace(/\(.*$/, "")));
+export const wrappersOf = (d: SDecl) => (d.attrs ?? []).map((a) => a.n.replace(/^SwiftUI\./, "")).filter((n) => !DECL_ATTRS.has(n) && !/^(available|objc)/.test(n));
+
+export const syntaxDecls: Classifier<IosFacts> = {
+  id: "swift.syntax.decls",
+  run(ctx: Ctx) {
+    const { sym, files } = ctx.facts;
+    for (const t of sym.types) {
+      if (t.language !== "swift") continue;
+      const e = [ev(t.file, t.line, `${t.declKind} declaration`)];
+      ctx.label(t.id, `swift.${t.declKind}`, 1, e, { complete: true });
+      const a = new Set(t.attrs.map((x) => x.n));
+      if (a.has("main") || a.has("UIApplicationMain") || a.has("NSApplicationMain")) ctx.label(t.id, "swift.main-entry", 1, [ev(t.file, t.line, "@main")]);
+      if (a.has("MainActor")) ctx.label(t.id, "swift.main-actor", 1, [ev(t.file, t.line, "@MainActor")]);
+      if (a.has("objc") || a.has("objcMembers")) ctx.label(t.id, "swift.objc-exposed", 1, [ev(t.file, t.line, "@objc")]);
+      if (a.has("propertyWrapper")) ctx.label(t.id, "swift.property-wrapper-type", 1, [ev(t.file, t.line, "@propertyWrapper")]);
+      if (a.has("resultBuilder")) ctx.label(t.id, "swift.result-builder", 1, [ev(t.file, t.line, "@resultBuilder")]);
+      if ([...a].some((x) => MACRO_ATTRS.has(x))) ctx.label(t.id, "swift.macro-expanded", 0.95, [ev(t.file, t.line, "attached macro", [...a].filter((x) => MACRO_ATTRS.has(x)).join(", "))]);
+      for (const p of t.parts) {
+        const d = files.get(p.file)?.decls[p.decl];
+        if (!d) continue;
+        if (d.k === "extension") ctx.edge(ids.file(p.file), "swift.extends-type", t.id, 1, [ev(p.file, d.l, `extension ${d.n}`)]);
+        else ctx.edge(ids.file(p.file), "lang.declares", t.id, 1, [ev(p.file, d.l, "declaration")]);
+      }
+      if (t.parent && ctx.nodes.has(t.parent)) ctx.edge(t.parent, "lang.has-member", t.id, 1, [ev(t.file, t.line, "nested type")]);
+    }
+    for (const m of sym.members) {
+      const d = m.decl;
+      const e = [ev(m.file, d.l, `${d.k} declaration`)];
+      const lab = d.k === "func" ? (m.owner || m.ownerQ ? "swift.method" : "swift.function") : d.k === "init" ? "swift.initializer" : d.k === "var" ? "swift.property" : d.k === "case" ? "swift.enum-case" : "swift.method";
+      ctx.label(m.id, lab, 1, e, { complete: true });
+      if (d.k === "var") {
+        const isStatic = (d.mods ?? []).some((x) => x === "static" || x === "class");
+        ctx.label(m.id, d.computed ? "swift.property.computed" : "swift.property.stored", 1, e);
+        if (isStatic) ctx.label(m.id, "swift.property.static", 1, e);
+        if (wrappersOf(d).length) ctx.label(m.id, "swift.property.wrapped", 1, [ev(m.file, d.l, `@${wrappersOf(d)[0]}`)]);
+        const a = attrNames(d);
+        if ([...a].some((x) => MACRO_ATTRS.has(x))) ctx.label(m.id, "swift.macro-expanded", 0.95, [ev(m.file, d.l, "attached macro")]);
+      }
+      if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e);
+      else ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e);
+    }
+    for (const [file, f] of files) for (const i of f.imports) {
+      const mod = i.m.split(".")[0]!;
+      const target = sym.projectModules.has(mod) && ctx.nodes.has(ids.module(mod)) ? ids.module(mod) : ids.externalModule(mod);
+      if (ctx.nodes.has(target)) ctx.edge(ids.file(file), "lang.imports", target, 1, [ev(file, i.l, "import")]);
+    }
+  },
+};
+
+const INDEX_DECL_KIND: Record<string, string> = {
+  class: "swift.class", struct: "swift.struct", enum: "swift.enum", protocol: "swift.protocol", typealias: "swift.typealias",
+  instanceMethod: "swift.method", staticMethod: "swift.method", classMethod: "swift.method", constructor: "swift.initializer",
+  instanceProperty: "swift.property", staticProperty: "swift.property", classProperty: "swift.property", enumConstant: "swift.enum-case", function: "swift.function",
+};
+
+export const indexSymbols: Classifier<IosFacts> = {
+  id: "swift.index.symbols",
+  run(ctx: Ctx) {
+    const { index, sym } = ctx.facts;
+    if (!index) return;
+    for (const [file, occs] of index.byFile) for (const o of occs) {
+      if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit)) continue;
+      const node = sym.usrNode.get(o.usr);
+      const lab = INDEX_DECL_KIND[o.kind];
+      if (!node || !lab) continue;
+      const n = ctx.nodes.get(node);
+      if (!n) continue;
+      // actors are indexed as classes; keep the syntax kind there
+      if (lab === "swift.class" && n.declKind === "actor") continue;
+      if ((n.kind === "type") !== TYPE_SYMBOL_KINDS.has(o.kind)) continue;
+      if (lab === "swift.function" && n.kind === "function" && n.qname?.includes(".")) continue;
+      ctx.label(node, lab, 1, [ev(file, o.line, `index definition (${o.kind})`)], { complete: true });
+    }
+  },
+};
+
+export const objcDecls: Classifier<IosFacts> = {
+  id: "objc.text.decls",
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    for (const t of sym.types) {
+      if (t.language !== "objc") continue;
+      const e = [ev(t.file, t.line, t.declKind === "protocol" ? "@protocol" : "@interface")];
+      ctx.label(t.id, t.declKind === "protocol" ? "objc.protocol" : "objc.class", 0.95, e);
+      ctx.edge(ids.file(t.file), "lang.declares", t.id, 0.95, e);
+      t.inherits.forEach((s, i) => {
+        const r = sym.resolveName(s.text, undefined, s.file, -1);
+        if (!r) return;
+        const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
+        const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(externalType(s.text)?.kind === "protocol");
+        ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")]);
+      });
+    }
+  },
+};
+
+const PROTOCOLISH = /(Protocol|Delegate|DataSource|Type|able|ible|ing|Representable|Convertible|Provider|Handler|Observer|Listener)$/;
+
+/** Supertype edge kind for one inheritance-clause entry. */
+function supertypeKind(owner: TypeSym, idx: number, s: { viaExtension: boolean }, r: Resolution, sym: IosFacts["sym"], text: string): "lang.inherits" | "lang.conforms" | undefined {
+  if (owner.declKind === "protocol") return "lang.conforms";
+  if (!r.external) {
+    const t = sym.typeById.get(r.id)!;
+    if (t.declKind === "protocol") return "lang.conforms";
+    if (t.declKind === "class" && owner.declKind === "class") return "lang.inherits";
+    if (t.declKind === "typealias") return "lang.conforms";
+    return undefined;
+  }
+  const ext = externalType(parseTypeText(text)?.base ?? text);
+  if (ext) return ext.kind === "class" ? (owner.declKind === "class" ? "lang.inherits" : undefined) : "lang.conforms";
+  if (owner.declKind !== "class" || s.viaExtension || idx > 0) return "lang.conforms";
+  return PROTOCOLISH.test(text) ? "lang.conforms" : "lang.inherits";
+}
+
+export const syntaxSupertypes: Classifier<IosFacts> = {
+  id: "swift.syntax.supertypes",
+  after: ["swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    for (const t of sym.types) {
+      if (t.language !== "swift") continue;
+      let ownIdx = 0;
+      for (const s of t.inherits) {
+        const idx = s.viaExtension ? 1 : ownIdx++;
+        const p = parseTypeText(s.text);
+        if (!p) continue;
+        const r = sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
+        if (!r || r.id === t.id) continue;
+        const kind = supertypeKind(t, idx, s, r, sym, s.text);
+        if (!kind) continue;
+        const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
+        const known = !r.external || !!externalType(p.base);
+        ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", s.text)]);
+      }
+    }
+  },
+};
+
+export const indexRelations: Classifier<IosFacts> = {
+  id: "swift.index.relations",
+  after: ["swift.syntax.supertypes", "objc.text.decls"],
+  run(ctx: Ctx) {
+    const { index, sym } = ctx.facts;
+    if (!index) return;
+    const seen = new Set<string>();
+    for (const [file, occs] of index.byFile) for (const o of occs) {
+      for (const r of o.rels) {
+        if (has(r.roles, ROLE.baseOf)) {
+          const derived = sym.usrNode.get(r.usr);
+          if (!derived || !sym.typeById.has(derived)) continue;
+          if (o.kind !== "protocol" && o.kind !== "class") continue;
+          const base = sym.nodeForUsr(o.usr, o.name, o.kind);
+          if (!base || base.id === derived) continue;
+          const target = base.external ? ensureExternal(ctx.nodes, sym, base.id) : base.id;
+          const type = o.kind === "protocol" ? "lang.conforms" : "lang.inherits";
+          ctx.edge(derived, type, target, 1, [ev(file, o.line, "index baseOf relation", o.name)], { complete: true });
+          seen.add(`${derived}|${target}`);
+        } else if (has(r.roles, ROLE.overrideOf) && has(o.roles, ROLE.definition)) {
+          const a = sym.usrNode.get(o.usr), b = sym.usrNode.get(r.usr);
+          if (a && b && a !== b) ctx.edge(a, "lang.overrides", b, 1, [ev(file, o.line, "index overrideOf relation")], { complete: true });
+        }
+      }
+    }
+    // deny syntax supertypes of fully indexed types that the compiler does not see
+    for (const t of sym.types) {
+      if (t.language !== "swift" || !t.parts.every((p) => sym.indexedFiles.has(p.file)) || !ctx.nodes.has(t.id)) continue;
+      if (![...sym.usrNode.values()].length) break;
+      for (const f of ctx.edges("app.extends", { from: t.id, includeUntrusted: true })) {
+        const fact = f.fact as { object: string; type: string };
+        if (seen.has(`${t.id}|${fact.object}`)) continue;
+        if (!sym.isProjectType(fact.object) && !externalType(ctx.nodes.get(fact.object)?.name ?? "")) continue;
+        ctx.edge(t.id, fact.type, fact.object, 0.95, [ev(t.file, t.line, "compiler index: no such supertype")], { polarity: "deny", complete: true });
+      }
+    }
+  },
+};
+
+// ------------------------------------------------------------------------------------------------ references
+interface RefCtx { ctx: Ctx; facts: IosFacts }
+
+/** The node a syntax declaration index stands for (member, type, extended type), or the file for top-level code. */
+export function sourceOf(facts: IosFacts, file: string, d: number): string {
+  if (d < 0) return ids.file(file);
+  return facts.sym.declNode.get(`${file}#${d}`) ?? ids.file(file);
+}
+
+/** Enclosing project type of a declaration (for member lookup). */
+export function ownerTypeOf(facts: IosFacts, file: string, d: number): TypeSym | undefined {
+  const f = facts.files.get(file);
+  let decl = d >= 0 ? f?.decls[d] : undefined;
+  while (decl) {
+    if (["class", "struct", "enum", "actor", "protocol", "extension"].includes(decl.k)) {
+      const id = facts.sym.declNode.get(`${file}#${decl.i}`);
+      return id ? facts.sym.typeById.get(id) : undefined;
+    }
+    decl = decl.p >= 0 ? f!.decls[decl.p] : undefined;
+  }
+  return undefined;
+}
+
+/** Project supertypes (syntax-resolved), transitively, for inherited member lookup. */
+export function projectSupers(facts: IosFacts, t: TypeSym, depth = 0, out: TypeSym[] = []): TypeSym[] {
+  if (depth > 8) return out;
+  for (const s of t.inherits) {
+    const r = facts.sym.resolveTypeText(s.text, s.file, s.decl ?? -1);
+    if (r && !r.external) { const st = facts.sym.typeById.get(r.id); if (st && !out.includes(st)) { out.push(st); projectSupers(facts, st, depth + 1, out); } }
+  }
+  return out;
+}
+
+/** Find a member by name (and argument labels when given) on a type and its project supertypes. */
+export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: string, kinds?: MemberSym["kind"][]): MemberSym | undefined {
+  for (const ty of [t, ...projectSupers(facts, t)]) {
+    let ms = facts.sym.membersNamed(ty.id, name);
+    if (kinds) ms = ms.filter((m) => kinds.includes(m.kind));
+    if (lbl !== undefined && ms.length > 1) { const sig = `${name}(${lbl})`; const exact = ms.filter((m) => m.sig === sig); if (exact.length) ms = exact; }
+    if (ms.length === 1) return ms[0];
+    if (ms.length > 1) return lbl !== undefined ? ms.find((m) => m.sig === `${name}(${lbl})`) : undefined;
+  }
+  return undefined;
+}
+
+/** The type of an identifier used inside a declaration: a property of the enclosing type, a local binding, or a parameter. */
+export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: string): TypeSym | undefined {
+  const { sym } = facts;
+  const f = facts.files.get(file)!;
+  const name = ident.replace(/^[$_]/, "");
+  // local binding in the same member
+  const b = f.bindings.filter((x) => x.d === d && x.n === name).pop();
+  if (b) {
+    const text = b.cast ?? b.t ?? (b.ctor ? (b.ctorQ ? `${b.ctorQ}.${b.ctor}` : b.ctor) : undefined);
+    if (text) { const r = sym.resolveTypeText(text, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
+  }
+  // parameter of the member
+  const decl = d >= 0 ? f.decls[d] : undefined;
+  const p = decl?.params?.find((x) => x.n === name);
+  if (p?.t) { const r = sym.resolveTypeText(p.t, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
+  // property of the enclosing type (or its supertypes)
+  const owner = ownerTypeOf(facts, file, d);
+  if (owner) {
+    const m = findMember(facts, owner, name, undefined, ["var"]);
+    if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); }
+  }
+  return undefined;
+}
+
+/** Resolve a call reference to a project function member (precision-first: unique by name and labels). */
+export function resolveCall(facts: IosFacts, file: string, r: SRef): MemberSym | undefined {
+  const { sym } = facts;
+  if (r.k === "call") {
+    const owner = ownerTypeOf(facts, file, r.d);
+    if (r.q === "super" && owner) { for (const st of projectSupers(facts, owner)) { const m = findMember(facts, st, r.n, r.lbl ?? "", ["func"]); if (m) return m; } return undefined; }
+    if (owner) { const m = findMember(facts, owner, r.n, r.lbl ?? "", ["func"]); if (m) return m; }
+    if (r.q === "self") return undefined;
+    const ctx = sym.ctx(file, r.d);
+    const cands = [...ctx.visible].flatMap((mod) => sym.topLevelFunc(mod, r.n));
+    const exact = cands.filter((m) => m.sig === `${r.n}(${r.lbl ?? ""})`);
+    if (exact.length === 1) return exact[0];
+    if (cands.length === 1) return cands[0];
+    return undefined;
+  }
+  if (r.k === "mcall" && r.q && /^[a-z_$][\w]*$/.test(r.q)) {
+    const t = typeOfIdent(facts, file, r.d, r.q);
+    if (t) return findMember(facts, t, r.n, r.lbl ?? "", ["func"]);
+    return undefined;
+  }
+  if (r.k === "static" && r.q) {
+    const res = sym.resolveName(r.q, undefined, file, r.d);
+    if (res && !res.external) { const t = sym.typeById.get(res.id)!; return findMember(facts, t, r.n, r.lbl ?? "", ["func"]); }
+  }
+  return undefined;
+}
+
+const isInheritanceRef = (f: SFile, r: SRef) => {
+  const d = r.d >= 0 ? f.decls[r.d] : undefined;
+  return !!d && ["class", "struct", "enum", "actor", "protocol", "extension"].includes(d.k) && r.l === d.l;
+};
+
+export const syntaxReferences: Classifier<IosFacts> = {
+  id: "swift.syntax.references",
+  after: ["swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    const keepExternal = (name: string) => !!externalType(name) || DATA_API.api.has(name) || DATA_API.database.has(name) || DATA_API.keyValue.has(name) || DATA_API.file.has(name);
+    for (const [file, f] of facts.files) {
+      for (const r of f.refs) {
+        const src = sourceOf(facts, file, r.d);
+        if (r.k === "type" || r.k === "expr" || r.k === "construct") {
+          if (r.k === "type" && isInheritanceRef(f, r)) continue;
+          const res = sym.resolveName(r.n, r.q, file, r.d);
+          if (!res || res.id === src) continue;
+          if (res.external && !keepExternal(r.n)) continue;
+          const target = res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id;
+          const type = r.k === "construct" ? "lang.instantiates" : "lang.references";
+          ctx.edge(src, type, target, 0.9 * res.confidence, [ev(file, r.l, r.k === "construct" ? "construction" : "type name", r.n)]);
+          continue;
+        }
+        if (r.k === "member" && r.q) continue; // the qualifier was recorded as an expr ref
+        if (r.k === "static" && r.q) {
+          const res = sym.resolveName(r.q, undefined, file, r.d);
+          if (res && res.id !== src && (!res.external || keepExternal(r.q))) ctx.edge(src, "lang.references", res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id, 0.9 * res.confidence, [ev(file, r.l, "static member access", `${r.q}.${r.n}`)]);
+        }
+        if (r.k === "call" || r.k === "mcall" || r.k === "static") {
+          const m = resolveCall(facts, file, r);
+          if (m && m.id !== src) ctx.edge(src, "lang.calls", m.id, 0.85, [ev(file, r.l, "call", r.n)]);
+        }
+      }
+      // property declared types
+      for (const d of f.decls) {
+        if (d.k !== "var" || (!d.t && d.init?.k !== "construct")) continue;
+        const p = sym.declNode.get(`${file}#${d.i}`);
+        const m = p ? sym.memberById.get(p) : undefined;
+        if (!m) continue;
+        const res = sym.propertyType(m);
+        if (res && !res.external) ctx.edge(m.id, "lang.has-type", res.id, 0.9 * res.confidence, [ev(file, d.l, d.t ? "type annotation" : "initializer construction", d.t ?? d.init?.n)]);
+      }
+    }
+  },
+};
+
+const FUNC_KINDS = new Set(["instanceMethod", "staticMethod", "classMethod", "function", "constructor"]);
+
+export const indexReferences: Classifier<IosFacts> = {
+  id: "swift.index.references",
+  after: ["swift.syntax.references", "swift.index.symbols"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { index, sym } = facts;
+    if (!index) return;
+    const affirmed = new Set<string>();
+    for (const [file, occs] of index.byFile) {
+      const f = facts.files.get(file);
+      if (!f) continue;
+      const ctorAt = new Set(occs.filter((o) => o.kind === "constructor" && has(o.roles, ROLE.call) && !has(o.roles, ROLE.implicit)).map((o) => `${o.line}:${o.col}`));
+      const refD = new Map<string, number>();
+      for (const r of f.refs) refD.set(`${r.l}:${r.c}`, r.d);
+      const innermost = (line: number): number => {
+        let best = -1, span = Infinity;
+        for (const d of f.decls) if (line >= d.l && line <= d.el && d.k !== "extension" && !["class", "struct", "enum", "actor", "protocol"].includes(d.k) && d.el - d.l < span) { best = d.i; span = d.el - d.l; }
+        return best;
+      };
+      for (const o of occs) {
+        if (!has(o.roles, ROLE.reference) || has(o.roles, ROLE.implicit) || has(o.roles, ROLE.definition) || has(o.roles, ROLE.declaration)) continue;
+        if (o.rels.some((r) => has(r.roles, ROLE.baseOf) || has(r.roles, ROLE.extendedBy))) continue;
+        const d = refD.get(`${o.line}:${o.col}`) ?? innermost(o.line);
+        const src = sourceOf(facts, file, d);
+        let type: string | undefined, target: string | undefined;
+        if (TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension") {
+          const res = sym.nodeForUsr(o.usr, o.name, o.kind);
+          if (!res) continue;
+          if (res.external && !externalType(o.name) && !DATA_API.api.has(o.name) && !DATA_API.database.has(o.name) && !DATA_API.keyValue.has(o.name) && !DATA_API.file.has(o.name)) continue;
+          target = res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id;
+          type = ctorAt.has(`${o.line}:${o.col}`) ? "lang.instantiates" : "lang.references";
+        } else if (FUNC_KINDS.has(o.kind) && has(o.roles, ROLE.call)) {
+          const node = sym.usrNode.get(o.usr);
+          if (!node) continue;
+          if (o.kind === "constructor") { const m = sym.memberById.get(node); if (!m?.owner) continue; target = m.owner; type = "lang.instantiates"; }
+          else { target = node; type = "lang.calls"; }
+        } else continue;
+        if (!target || target === src) continue;
+        ctx.edge(src, type, target, 1, [ev(file, o.line, "index occurrence", o.name)], { complete: true });
+        affirmed.add(factKey({ kind: "edge", subject: src, type, object: target }));
+      }
+    }
+    // deny project→project syntax edges whose every site lies in indexed files and that the compiler never saw
+    for (const type of ["lang.references", "lang.instantiates", "lang.calls"]) {
+      for (const fnd of ctx.edges(type, { includeUntrusted: true })) {
+        const fact = fnd.fact as { subject: string; object: string; type: string };
+        if (fact.type !== type || affirmed.has(fnd.key)) continue;
+        if (!(sym.isProjectType(fact.object) || sym.memberById.has(fact.object))) continue;
+        const claims = ctx.claimsOf(fnd.key).filter((c) => c.classifier === "swift.syntax.references");
+        if (!claims.length) continue;
+        if (!claims.every((c) => c.evidence.length && c.evidence.every((e) => e.file && sym.indexedFiles.has(e.file)))) continue;
+        ctx.edge(fact.subject, type, fact.object, 0.9, [ev(claims[0]!.evidence[0]!.file, claims[0]!.evidence[0]!.line, "compiler index: no such reference here")], { polarity: "deny", complete: true });
+      }
+    }
+  },
+};

@@ -1,0 +1,372 @@
+{
+ "app": "icecubes",
+ "madeBy": "model-made (Apex, Callstack): 3 blind votes per type, majority wins, ties excluded",
+ "model": "apex",
+ "promptSha256": "4e532065503e57bc8cfa90f5f61457607bb9d37487c307af469498e9c02bab8e",
+ "n": 30,
+ "withTruth": 30,
+ "ties": 0,
+ "unanimous": 26,
+ "items": [
+  {
+   "q": "ShareViewController",
+   "file": "IceCubesShareExtension/ShareViewController.swift",
+   "stratum": "view-controller",
+   "votes": [
+    "ui.screen",
+    "ui.screen",
+    "ui.screen"
+   ],
+   "truth": "ui.screen",
+   "unanimous": true
+  },
+  {
+   "q": "TextViewController",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/UITextView/TextView.swift",
+   "stratum": "view-controller",
+   "votes": [
+    "ui.component",
+    "none",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": false
+  },
+  {
+   "q": "StatusEmbeddedView",
+   "file": "Packages/StatusKit/Sources/StatusKit/Embed/StatusEmbeddedView.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "StatusEditor.PrivacyMenu",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/PrivacyMenu.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "StatusEditor.MediaView",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Components/MediaView.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "StatusRowTagView",
+   "file": "Packages/StatusKit/Sources/StatusKit/Row/Subviews/StatusRowTagView.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "WindowReader.InjectView",
+   "file": "IceCubesApp/App/Router/SafariRouter.swift",
+   "stratum": "uikit-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "UIKitTextView",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/UITextView/TextView.swift",
+   "stratum": "uikit-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "FollowButtonViewModel",
+   "file": "Packages/Account/Sources/Account/Follow/FollowButton.swift",
+   "stratum": "name:viewmodel",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "StatusPollViewModel",
+   "file": "Packages/StatusKit/Sources/StatusKit/Poll/StatusPollViewModel.swift",
+   "stratum": "name:viewmodel",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "Theme.FontState",
+   "file": "Packages/DesignSystem/Sources/DesignSystem/Theme.swift",
+   "stratum": "name:store",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "StatusEditor.EditorFocusState",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/EditorFocusState.swift",
+   "stratum": "name:store",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "StatusEditor.CameraPickerView.Coordinator",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Components/CameraPickerView.swift",
+   "stratum": "name:coordinator",
+   "votes": [
+    "none",
+    "none",
+    "none"
+   ],
+   "truth": "none",
+   "unanimous": true
+  },
+  {
+   "q": "MediaUIZoomableContainer.ZoomableScrollView.Coordinator",
+   "file": "Packages/MediaUI/Sources/MediaUI/MediaUIZoomableContainer.swift",
+   "stratum": "name:coordinator",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "StatusDataController",
+   "file": "Packages/Env/Sources/Env/StatusDataController.swift",
+   "stratum": "name:service",
+   "votes": [
+    "state.holder",
+    "state.holder",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder",
+   "unanimous": false
+  },
+  {
+   "q": "StatusEditor.MediaIngestionService",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Services/MediaIngestionService.swift",
+   "stratum": "name:service",
+   "votes": [
+    "service",
+    "service.use-case",
+    "service.use-case"
+   ],
+   "truth": "service.use-case",
+   "unanimous": false
+  },
+  {
+   "q": "OpenAIClient.Response",
+   "file": "Packages/NetworkClient/Sources/NetworkClient/OpenAIClient.swift",
+   "stratum": "name:model",
+   "votes": [
+    "data.model.dto",
+    "data.model.dto",
+    "data.model.dto"
+   ],
+   "truth": "data.model.dto",
+   "unanimous": true
+  },
+  {
+   "q": "AccountsListViewModel",
+   "file": "Packages/Account/Sources/Account/AccountsList/AccountsListViewModel.swift",
+   "stratum": "name:model",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "MediaUIZoomableContainer",
+   "file": "Packages/MediaUI/Sources/MediaUI/MediaUIZoomableContainer.swift",
+   "stratum": "name:di",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "StatusEditor.CategorizedEmojiContainer",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Components/CategorizedEmojiContainer.swift",
+   "stratum": "name:di",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "FakeDescriptionClient",
+   "file": "Packages/StatusKit/Tests/StatusKitTests/MediaDescriptionServiceTests.swift",
+   "stratum": "test-mock-name",
+   "votes": [
+    "test.mock",
+    "test.mock",
+    "test.mock"
+   ],
+   "truth": "test.mock",
+   "unanimous": true
+  },
+  {
+   "q": "TimelineFilterTests",
+   "file": "Packages/Timeline/Tests/TimelineTests/TimelineFilterTests.swift",
+   "stratum": "test-random",
+   "votes": [
+    "test",
+    "test",
+    "test"
+   ],
+   "truth": "test",
+   "unanimous": true
+  },
+  {
+   "q": "StatusEditor.MediaIngestionService.Result",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Services/MediaIngestionService.swift",
+   "stratum": "random",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "AboutView",
+   "file": "IceCubesApp/App/Tabs/Settings/AboutView.swift",
+   "stratum": "random",
+   "votes": [
+    "ui.screen",
+    "ui.screen",
+    "ui.screen"
+   ],
+   "truth": "ui.screen",
+   "unanimous": true
+  },
+  {
+   "q": "Status",
+   "file": "Packages/Models/Sources/Models/Status.swift",
+   "stratum": "random",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "PushKeys.Constants",
+   "file": "Packages/Env/Sources/Env/PushNotificationsService.swift",
+   "stratum": "random",
+   "votes": [
+    "none",
+    "none",
+    "none"
+   ],
+   "truth": "none",
+   "unanimous": true
+  },
+  {
+   "q": "AccountStatusesListView",
+   "file": "Packages/Account/Sources/Account/StatusesLists/AccountStatusesListView.swift",
+   "stratum": "random",
+   "votes": [
+    "ui.screen",
+    "ui.screen",
+    "ui.screen"
+   ],
+   "truth": "ui.screen",
+   "unanimous": true
+  },
+  {
+   "q": "SelectableText",
+   "file": "Packages/StatusKit/Sources/StatusKit/Share/StatusRowSelectableTextView.swift",
+   "stratum": "random",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "DismissToolbarItem",
+   "file": "Packages/MediaUI/Sources/MediaUI/MediaUIView.swift",
+   "stratum": "random",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "NotificationServiceContentProvider",
+   "file": "IceCubesNotifications/NotificationService.swift",
+   "stratum": "random",
+   "votes": [
+    "service",
+    "service.use-case",
+    "service"
+   ],
+   "truth": "service",
+   "unanimous": false
+  }
+ ]
+}

@@ -1,0 +1,316 @@
+{
+ "app": "countries",
+ "madeBy": "assistant-made (round 1 hand labels, vocabulary mapped by eval/map_countries_labels.py)",
+ "items": [
+  {
+   "q": "MainApp",
+   "file": null,
+   "truth": "none"
+  },
+  {
+   "q": "AppDelegate",
+   "file": null,
+   "truth": "none"
+  },
+  {
+   "q": "SceneDelegate",
+   "file": null,
+   "truth": "none"
+  },
+  {
+   "q": "AppState",
+   "file": null,
+   "truth": "state.holder"
+  },
+  {
+   "q": "AppState.System",
+   "file": null,
+   "truth": "state.holder"
+  },
+  {
+   "q": "AppState.Permissions",
+   "file": null,
+   "truth": "state.holder"
+  },
+  {
+   "q": "DeepLinksHandler",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealDeepLinksHandler",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "PushNotificationsHandler",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealPushNotificationsHandler",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "SystemEventsHandler",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealSystemEventsHandler",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "AppEnvironment",
+   "file": null,
+   "truth": "di.container"
+  },
+  {
+   "q": "DIContainer",
+   "file": null,
+   "truth": "di.container"
+  },
+  {
+   "q": "DIContainer.WebRepositories",
+   "file": null,
+   "truth": "di.container"
+  },
+  {
+   "q": "DIContainer.DBRepositories",
+   "file": null,
+   "truth": "di.container"
+  },
+  {
+   "q": "DIContainer.Interactors",
+   "file": null,
+   "truth": "di.container"
+  },
+  {
+   "q": "CountriesInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealCountriesInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "StubCountriesInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "ImagesInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealImagesInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "StubImagesInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "Permission",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "Permission.Status",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "UserPermissionsInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "SystemNotificationsSettings",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "SystemNotificationsCenter",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealUserPermissionsInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "StubUserPermissionsInteractor",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "CountriesDBRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "MainDBRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "DBModel",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "DBModel.Country",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "ApiModel.Country",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "ApiModel.Country.CodingKeys",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "DBModel.Currency",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "ApiModel.Currency",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "DBModel.CountryDetails",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "ApiModel.CountryDetails",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "CountriesWebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealCountriesWebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealCountriesWebRepository.API",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "ImagesWebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealImagesWebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "PushTokenWebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "RealPushTokenWebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "ApiModel",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "WebRepository",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "APICall",
+   "file": null,
+   "truth": "service"
+  },
+  {
+   "q": "APIError",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "ErrorView",
+   "file": null,
+   "truth": "ui.component"
+  },
+  {
+   "q": "ImageView",
+   "file": null,
+   "truth": "ui.component"
+  },
+  {
+   "q": "QueryViewContainer",
+   "file": null,
+   "truth": "ui.component"
+  },
+  {
+   "q": "QueryView",
+   "file": null,
+   "truth": "ui.component"
+  },
+  {
+   "q": "CountriesList",
+   "file": null,
+   "truth": "ui.screen"
+  },
+  {
+   "q": "CountryCell",
+   "file": null,
+   "truth": "ui.component"
+  },
+  {
+   "q": "CountryDetails",
+   "file": null,
+   "truth": "ui.screen"
+  },
+  {
+   "q": "DetailRow",
+   "file": null,
+   "truth": "ui.component"
+  },
+  {
+   "q": "ModalFlagView",
+   "file": null,
+   "truth": "ui.screen"
+  },
+  {
+   "q": "ValueIsMissingError",
+   "file": null,
+   "truth": "data.model"
+  },
+  {
+   "q": "Store",
+   "file": null,
+   "truth": "state.holder"
+  }
+ ]
+}

@@ -1,0 +1,418 @@
+// Symbol table and name resolution for iOS projects.
+//
+// Identity: SCIP-style module-qualified names (see model/nodes.ts). Extensions are merged into the type they extend:
+// members declared in an extension (any file, any module) belong to the extended type; conformances an extension adds
+// are the type's conformances. Types with the same qualified name in the same module get a file suffix (private
+// duplicates); overloads are told apart by argument labels.
+//
+// Resolution follows Swift's lookup order: enclosing types (innermost first), the file's module, project modules the
+// file imports (or its target depends on), then the framework table for SDK / third-party names. A name that matches
+// nothing stays external. When a compiler index is present, a reference is resolved by the index occurrence at the
+// same line:col first; syntax resolution answers only where the index has nothing (it never denies).
+import { ids } from "../model/nodes.js";
+import { externalType, guessModule } from "./frameworks.js";
+import { has, ROLE, TYPE_SYMBOL_KINDS, usrModule, type IOcc } from "./index/indexstore.js";
+import type { ObjcDecl } from "./objc/reader.js";
+import type { ProjectFacts } from "./project/project.js";
+import { isTypeDecl, type SAttr, type SDecl, type SFile } from "./syntax/types.js";
+
+export type DeclKind = "class" | "struct" | "enum" | "protocol" | "actor" | "typealias";
+
+export interface Supertype { text: string; file: string; line: number; viaExtension: boolean; decl?: number }
+
+export interface TypeSym {
+  id: string;
+  name: string;
+  q: string;
+  module: string;
+  file: string;
+  line: number;
+  endLine: number;
+  declKind: DeclKind;
+  language: "swift" | "objc";
+  attrs: SAttr[];
+  mods: string[];
+  gen?: string;
+  aliasOf?: string;
+  inherits: Supertype[];
+  members: MemberSym[];
+  /** Syntax declarations that make up the type: its own and its extensions'. */
+  parts: { file: string; decl: number }[];
+  /** Enclosing type (nesting). */
+  parent?: string;
+  bodyRoot?: string;
+}
+
+export interface MemberSym {
+  id: string;
+  kind: "func" | "init" | "var" | "case" | "subscript" | "deinit";
+  name: string;
+  sig?: string;
+  /** Owning project type id; undefined for top-level and for members of extensions on external types. */
+  owner?: string;
+  ownerQ?: string;
+  module: string;
+  file: string;
+  decl: SDecl;
+}
+
+export interface Resolution { id: string; external: boolean; confidence: number; via: "index" | "syntax" | "table" }
+
+interface Ctx { file: string; module: string; typeChain: string[]; visible: Set<string>; imports: Set<string>; claimed: boolean }
+
+const MODULE_QUALIFIERS = new Set(["Swift", "SwiftUI", "UIKit", "Foundation", "Combine", "SwiftData", "CoreData", "MapKit", "WidgetKit", "AppIntents", "Observation"]);
+
+/** `UIHostingController<SettingsView>` → base + generic args; `[Foo]` → Foo; strips ?, !, some, any, attributes. */
+export function parseTypeText(text: string): { base: string; qualifier?: string; args: string[] } | undefined {
+  let t = text.trim().replace(/^@\w+(\([^)]*\))?\s+/, "").replace(/^(some|any|inout|borrowing|consuming)\s+/, "").replace(/[?!]+$/, "").trim();
+  if (t.startsWith("~")) return undefined;
+  if (t.startsWith("[") && t.endsWith("]")) { const inner = t.slice(1, -1); if (inner.includes(":")) return undefined; return parseTypeText(inner); }
+  if (t.startsWith("(")) return undefined;
+  let args: string[] = [];
+  const lt = t.indexOf("<");
+  if (lt > 0 && t.endsWith(">")) {
+    const inner = t.slice(lt + 1, -1);
+    let depth = 0, cur = "";
+    for (const ch of inner) { if (ch === "<" || ch === "[" || ch === "(") depth++; if (ch === ">" || ch === "]" || ch === ")") depth--; if (ch === "," && depth === 0) { args.push(cur.trim()); cur = ""; } else cur += ch; }
+    if (cur.trim()) args.push(cur.trim());
+    t = t.slice(0, lt);
+  }
+  if (!/^[A-Za-z_][\w.]*$/.test(t)) return undefined;
+  const parts = t.split(".");
+  const base = parts.pop()!;
+  const qualifier = parts.length ? parts.join(".") : undefined;
+  return { base, ...(qualifier ? { qualifier } : {}), args };
+}
+
+export class SymbolTable {
+  types: TypeSym[] = [];
+  members: MemberSym[] = [];
+  typeById = new Map<string, TypeSym>();
+  memberById = new Map<string, MemberSym>();
+  /** "file#declIndex" → node id (type, member, or the extended type for an extension decl). */
+  declNode = new Map<string, string>();
+  /** module → q → types */
+  private byModuleQ = new Map<string, Map<string, TypeSym[]>>();
+  private byQ = new Map<string, TypeSym[]>();
+  /** owner type id → member name → members */
+  membersByOwner = new Map<string, Map<string, MemberSym[]>>();
+  /** module → top-level functions by name */
+  private topFuncs = new Map<string, MemberSym[]>();
+  /** Index join: usr → node, position → occurrences. */
+  usrNode = new Map<string, string>();
+  private pos = new Map<string, IOcc[]>();
+  indexedFiles = new Set<string>();
+  externals = new Map<string, { module: string; name: string; kind?: string }>();
+  projectModules = new Set<string>();
+
+  constructor(readonly project: ProjectFacts, readonly files: Map<string, SFile>, objc: ObjcDecl[]) {
+    for (const t of project.targets) this.projectModules.add(t.moduleName);
+    this.projectModules.add(project.unclaimedModule);
+    this.build(objc);
+  }
+
+  moduleOf(file: string): string { return this.project.fileModule.get(file) ?? this.project.unclaimedModule; }
+
+  private build(objc: ObjcDecl[]) {
+    // pass 1: type declarations
+    const pending: TypeSym[] = [];
+    for (const [file, f] of this.files) {
+      const module = this.moduleOf(file);
+      for (const d of f.decls) {
+        if (!isTypeDecl(d)) continue;
+        const parentDecl = d.p >= 0 ? f.decls[d.p] : undefined;
+        pending.push({
+          id: "", name: d.n, q: d.q, module, file, line: d.l, endLine: d.el, declKind: d.k as DeclKind, language: "swift",
+          attrs: d.attrs ?? [], mods: d.mods ?? [], ...(d.gen ? { gen: d.gen } : {}), ...(d.k === "typealias" && d.t ? { aliasOf: d.t } : {}),
+          inherits: (d.inh ?? []).map((text) => ({ text, file, line: d.l, viaExtension: false, decl: d.i })), members: [], parts: [{ file, decl: d.i }],
+          ...(parentDecl && (isTypeDecl(parentDecl) || parentDecl.k === "extension") ? { parent: `${file}#${parentDecl.i}` } : {}),
+          ...(d.bodyRoot ? { bodyRoot: d.bodyRoot } : {}),
+        });
+      }
+    }
+    for (const o of objc) {
+      if (o.kind === "category") continue;
+      const module = this.moduleOf(o.file);
+      pending.push({
+        id: "", name: o.name, q: o.name, module, file: o.file, line: o.line, endLine: o.line, declKind: o.kind === "protocol" ? "protocol" : "class", language: "objc",
+        attrs: [], mods: [], inherits: [...(o.superclass ? [o.superclass] : []), ...o.protocols].map((text) => ({ text, file: o.file, line: o.line, viaExtension: false })), members: [], parts: [],
+      });
+    }
+    // identity with collision suffixes. Objective-C: a class is declared in .h and again in .m (@interface X () is a
+    // category); keep one node per name, preferring the header.
+    const key = (t: TypeSym) => `${t.module}|${t.q}`;
+    const groups = new Map<string, TypeSym[]>();
+    for (const t of pending) (groups.get(key(t)) ?? groups.set(key(t), []).get(key(t))!).push(t);
+    for (const [, g] of groups) {
+      const swift = g.filter((t) => t.language === "swift");
+      const objcs = g.filter((t) => t.language === "objc");
+      if (objcs.length > 1) { const keep = objcs.find((t) => t.file.endsWith(".h")) ?? objcs[0]!; for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); } objcs.splice(0, objcs.length, keep); }
+      const all = [...swift, ...objcs];
+      const files = new Set(all.map((t) => t.file));
+      for (const t of all) {
+        t.id = ids.type(t.module, t.q) + (files.size > 1 && all.length > 1 ? `@${t.file}` : "");
+        if (this.typeById.has(t.id)) continue; // same file, same name (#if branches): first wins
+        this.typeById.set(t.id, t);
+        this.types.push(t);
+        const mq = this.byModuleQ.get(t.module) ?? this.byModuleQ.set(t.module, new Map()).get(t.module)!;
+        (mq.get(t.q) ?? mq.set(t.q, []).get(t.q)!).push(t);
+        (this.byQ.get(t.q) ?? this.byQ.set(t.q, []).get(t.q)!).push(t);
+        for (const p of t.parts) this.declNode.set(`${p.file}#${p.decl}`, t.id);
+      }
+    }
+    for (const t of this.types) if (t.parent) t.parent = this.declNode.get(t.parent);
+    // Objective-C categories add protocols to their class
+    for (const o of objc) if (o.kind === "category" && o.protocols.length) {
+      const t = this.findType(o.name, this.ctx(o.file, -1));
+      if (t) for (const p of o.protocols) t.inherits.push({ text: p, file: o.file, line: o.line, viaExtension: true });
+    }
+    // pass 2: extensions → extended type; members
+    for (const [file, f] of this.files) {
+      const module = this.moduleOf(file);
+      for (const d of f.decls) {
+        if (d.k !== "extension") continue;
+        const t = this.resolveExtended(d.n, file);
+        if (t) {
+          this.declNode.set(`${file}#${d.i}`, t.id);
+          t.parts.push({ file, decl: d.i });
+          for (const text of d.inh ?? []) t.inherits.push({ text, file, line: d.l, viaExtension: true, decl: d.i });
+        }
+      }
+      for (const d of f.decls) {
+        if (!["func", "init", "var", "case", "subscript"].includes(d.k)) continue;
+        const parent = d.p >= 0 ? f.decls[d.p] : undefined;
+        let owner: string | undefined;
+        let ownerQ: string | undefined;
+        if (parent) {
+          if (isTypeDecl(parent)) { owner = this.declNode.get(`${file}#${parent.i}`); ownerQ = parent.q; }
+          else if (parent.k === "extension") { owner = this.declNode.get(`${file}#${parent.i}`); ownerQ = owner ? this.typeById.get(owner)!.q : parent.n; }
+          else continue; // members of members (accessors are not decls; nested funcs are not member-level)
+        }
+        const mod = owner ? module : module;
+        const ownerKey = ownerQ;
+        const id = d.k === "var" ? ids.prop(mod, ownerKey, d.n) : d.k === "case" ? ids.enumCase(mod, ownerKey ?? "_", d.n) : ids.func(mod, ownerKey, d.sig ?? `${d.n}()`);
+        const finalId = this.memberById.has(id) && this.memberById.get(id)!.file !== file ? `${id}@${file}` : id;
+        if (this.memberById.has(finalId)) { this.declNode.set(`${file}#${d.i}`, finalId); continue; }
+        const m: MemberSym = { id: finalId, kind: d.k as MemberSym["kind"], name: d.n, ...(d.sig ? { sig: d.sig } : {}), ...(owner ? { owner } : {}), ...(ownerQ ? { ownerQ } : {}), module, file, decl: d };
+        this.members.push(m);
+        this.memberById.set(finalId, m);
+        this.declNode.set(`${file}#${d.i}`, finalId);
+        if (owner) {
+          this.typeById.get(owner)!.members.push(m);
+          const byName = this.membersByOwner.get(owner) ?? this.membersByOwner.set(owner, new Map()).get(owner)!;
+          (byName.get(d.n) ?? byName.set(d.n, []).get(d.n)!).push(m);
+        } else if (!parent && (d.k === "func")) {
+          (this.topFuncs.get(module) ?? this.topFuncs.set(module, []).get(module)!).push(m);
+        }
+      }
+    }
+  }
+
+  private resolveExtended(text: string, file: string): TypeSym | undefined {
+    const p = parseTypeText(text);
+    if (!p) return undefined;
+    return this.findType(p.qualifier ? `${p.qualifier}.${p.base}` : p.base, this.ctx(file, -1));
+  }
+
+  private ctxCache = new Map<string, Ctx>();
+  /** Resolution context for a declaration in a file. */
+  ctx(file: string, decl: number): Ctx {
+    const ck = `${file}#${decl}`;
+    const hit = this.ctxCache.get(ck);
+    if (hit) return hit;
+    const c = this.ctxUncached(file, decl);
+    this.ctxCache.set(ck, c);
+    return c;
+  }
+  private ctxUncached(file: string, decl: number): Ctx {
+    const module = this.moduleOf(file);
+    const f = this.files.get(file);
+    const imports = new Set((f?.imports ?? []).map((i) => i.m.split(".")[0]!));
+    const visible = new Set<string>([module, ...(this.project.moduleDeps.get(module) ?? []), ...[...imports].filter((m) => this.projectModules.has(m))]);
+    const chain: string[] = [];
+    if (f && decl >= 0) {
+      let d: SDecl | undefined = f.decls[decl];
+      while (d) {
+        if (isTypeDecl(d)) chain.unshift(d.q);
+        else if (d.k === "extension") { const t = this.declNode.get(`${file}#${d.i}`); chain.unshift(t ? this.typeById.get(t)!.q : d.n); break; }
+        d = d.p >= 0 ? f.decls[d.p] : undefined;
+      }
+    }
+    return { file, module, typeChain: chain, visible, imports, claimed: (this.project.fileTargets.get(file)?.length ?? 0) > 0 };
+  }
+
+  /** Find a project type by (possibly dotted) name in a context. */
+  findType(name: string, ctx: Ctx): TypeSym | undefined {
+    const parts = name.split(".");
+    if (parts.length > 1 && (this.projectModules.has(parts[0]!) || MODULE_QUALIFIERS.has(parts[0]!))) {
+      const m = parts.shift()!;
+      if (!this.projectModules.has(m)) return undefined;
+      return this.uniq(this.byModuleQ.get(m)?.get(parts.join(".")));
+    }
+    if (parts.length > 1) {
+      // Outer.Inner: resolve the outermost, then descend by qualified name
+      const outer = this.findType(parts[0]!, ctx);
+      if (!outer) return undefined;
+      const q = [outer.q, ...parts.slice(1)].join(".");
+      return this.uniq(this.byModuleQ.get(outer.module)?.get(q)) ?? this.uniq((this.byQ.get(q) ?? []));
+    }
+    // enclosing types, innermost first (nested types of the type and of its extensions in any module)
+    for (let i = ctx.typeChain.length - 1; i >= 0; i--) {
+      const q = `${ctx.typeChain[i]}.${name}`;
+      const hit = this.uniq(this.byModuleQ.get(ctx.module)?.get(q)) ?? this.uniqVisible(this.byQ.get(q), ctx);
+      if (hit) return hit;
+    }
+    const same = this.uniq(this.byModuleQ.get(ctx.module)?.get(name));
+    if (same) return same;
+    const vis = this.uniqVisible(this.byQ.get(name), ctx);
+    if (vis) return vis;
+    // unclaimed files (no target) see every module
+    if (!ctx.claimed) return this.uniq(this.byQ.get(name));
+    return undefined;
+  }
+  private uniq(xs: TypeSym[] | undefined): TypeSym | undefined { return xs && xs.length >= 1 ? (xs.length === 1 ? xs[0] : xs.find((x) => !x.id.includes("@")) ?? xs[0]) : undefined; }
+  private uniqVisible(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym | undefined {
+    if (!xs) return undefined;
+    const v = xs.filter((x) => ctx.visible.has(x.module));
+    if (v.length) return this.uniq(v);
+    return undefined;
+  }
+
+  /** A project type's global fallback when the import graph is incomplete: unique name across project modules, and not a framework name. */
+  globalUnique(name: string, ctx: Ctx): TypeSym | undefined {
+    const xs = this.byQ.get(name);
+    if (!xs || xs.length !== 1) return undefined;
+    if (externalType(name, ctx.imports)) return undefined;
+    return xs[0];
+  }
+
+  /**
+   * External symbols are identified by name under the framework table's module (or `ext`): syntax and index then name
+   * the same SDK type identically (the index reports SwiftUI.View as SwiftUICore.View). The real module is an attribute.
+   */
+  externalId(name: string, module?: string, kind?: string): string {
+    const tableMod = externalType(name)?.module;
+    const id = ids.external(tableMod ?? "ext", name);
+    if (!this.externals.has(id)) this.externals.set(id, { module: tableMod ?? module ?? guessModule(name), name, ...(kind ? { kind } : {}) });
+    return id;
+  }
+
+  /** Resolve type text (as written) from a declaration context. */
+  resolveTypeText(text: string, file: string, decl: number): Resolution | undefined {
+    const p = parseTypeText(text);
+    if (!p) return undefined;
+    return this.resolveName(p.base, p.qualifier, file, decl);
+  }
+
+  resolveName(name: string, qualifier: string | undefined, file: string, decl: number): Resolution | undefined {
+    if (!/^[A-Z_]/.test(name) && !qualifier) return undefined;
+    const ctx = this.ctx(file, decl);
+    if (qualifier && MODULE_QUALIFIERS.has(qualifier)) return { id: this.externalId(name, qualifier), external: true, confidence: 0.99, via: "table" };
+    const t = this.findType(qualifier ? `${qualifier}.${name}` : name, ctx);
+    if (t) {
+      // a typealias to another type resolves through to it (one level) for supertype purposes; the alias node stays
+      return { id: t.id, external: false, confidence: 0.95, via: "syntax" };
+    }
+    if (!qualifier) {
+      const ext = externalType(name, ctx.imports);
+      if (ext) return { id: this.externalId(name, ext.module, ext.kind), external: true, confidence: 0.95, via: "table" };
+      const g = this.globalUnique(name, ctx);
+      if (g) return { id: g.id, external: false, confidence: 0.75, via: "syntax" };
+      return { id: this.externalId(name), external: true, confidence: 0.6, via: "syntax" };
+    }
+    return undefined;
+  }
+
+  // ---------------------------------------------------------------- index join
+  attachIndex(byFile: Map<string, IOcc[]>) {
+    const accessorOf = new Map<string, string>();
+    const extOf = new Map<string, string>(); // extension USR → extended type USR
+    for (const [file, occs] of byFile) {
+      this.indexedFiles.add(file);
+      const f = this.files.get(file);
+      for (const o of occs) {
+        const k = `${file}:${o.line}:${o.col}`;
+        (this.pos.get(k) ?? this.pos.set(k, []).get(k)!).push(o);
+        if (has(o.roles, ROLE.definition) && f) {
+          const node = this.matchDefinition(file, f, o);
+          if (node) this.usrNode.set(o.usr, node);
+        }
+        for (const r of o.rels) {
+          if (has(r.roles, ROLE.accessorOf) && has(o.roles, ROLE.definition)) accessorOf.set(o.usr, r.usr);
+          if (has(r.roles, ROLE.extendedBy)) extOf.set(r.usr, o.usr);
+        }
+      }
+    }
+    for (const [acc, prop] of accessorOf) { const n = this.usrNode.get(prop); if (n && !this.usrNode.has(acc)) this.usrNode.set(acc, n); }
+    for (const [ext, ty] of extOf) { const n = this.usrNode.get(ty); if (n && !this.usrNode.has(ext)) this.usrNode.set(ext, n); }
+    this.extendedTypeUsr = extOf;
+  }
+  extendedTypeUsr = new Map<string, string>();
+
+  private matchDefinition(file: string, f: SFile, o: IOcc): string | undefined {
+    const isType = TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension";
+    const name = o.name.replace(/\(.*$/, "");
+    // innermost syntax declaration with this name whose range contains the line
+    let best: SDecl | undefined;
+    for (const d of f.decls) {
+      if (o.line < d.l || o.line > d.el) continue;
+      const dn = d.k === "init" ? "init" : d.n;
+      if (dn !== name) continue;
+      if (isType !== isTypeDecl(d)) continue;
+      if (!best || d.l >= best.l) best = d;
+    }
+    return best ? this.declNode.get(`${file}#${best.i}`) : undefined;
+  }
+
+  /** Index occurrences at an exact position. */
+  occAt(file: string, line: number, col: number): IOcc[] { return this.pos.get(`${file}:${line}:${col}`) ?? []; }
+
+  /** Node for an index symbol (project node, or an external with its module from the USR). */
+  nodeForUsr(usr: string, name: string, kind: string): Resolution | undefined {
+    const n = this.usrNode.get(usr);
+    if (n) return { id: n, external: false, confidence: 1, via: "index" };
+    if (!TYPE_SYMBOL_KINDS.has(kind)) return undefined;
+    const mod = usrModule(usr);
+    if (mod && this.projectModules.has(mod)) return undefined; // a project symbol we failed to match: do not invent an external
+    const ext = externalType(name);
+    return { id: this.externalId(name, mod ?? ext?.module, kind === "protocol" ? "protocol" : kind === "class" ? "class" : kind), external: true, confidence: 1, via: "index" };
+  }
+
+  /** Resolve the type named at (file, line, col): index first, then syntax. */
+  resolveAt(file: string, line: number, col: number, name: string, qualifier: string | undefined, decl: number): Resolution | undefined {
+    for (const o of this.occAt(file, line, col)) {
+      if (has(o.roles, ROLE.implicit)) continue;
+      if (TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension") {
+        const r = this.nodeForUsr(o.usr, o.name, o.kind);
+        if (r) return r;
+      }
+    }
+    return this.resolveName(name, qualifier, file, decl);
+  }
+
+  // ---------------------------------------------------------------- members
+  membersNamed(owner: string, name: string): MemberSym[] { return this.membersByOwner.get(owner)?.get(name) ?? []; }
+  topLevelFunc(module: string, name: string): MemberSym[] { return (this.topFuncs.get(module) ?? []).filter((m) => m.name === name); }
+
+  /** The type of a stored / computed property (resolved), if declared or initialised with a construction. */
+  propertyType(m: MemberSym): Resolution | undefined {
+    if (m.decl.t) return this.resolveTypeText(m.decl.t, m.file, m.decl.i);
+    // @UIApplicationDelegateAdaptor(AppDelegate.self) var appDelegate, @Environment(Router.self) var router
+    for (const a of m.decl.attrs ?? []) { const x = /^\(?\s*([A-Z][\w.]*)\.self\s*\)?$/.exec(a.a ?? ""); if (x) { const r = this.resolveTypeText(x[1]!, m.file, m.decl.i); if (r) return r; } }
+    const ini = m.decl.init;
+    if (ini?.k === "construct" && ini.n) return this.resolveName(ini.n, ini.q, m.file, m.decl.i);
+    // `X.shared`, `X.bootstrap()`, `X.make(...)`: the static member's declared type, `Self`, else X itself
+    if (ini?.k === "static" && ini.q && ini.n) {
+      const base = this.resolveName(ini.q, undefined, m.file, m.decl.i);
+      if (!base || base.external) return base;
+      const sm = this.membersNamed(base.id, ini.n)[0];
+      const text = sm?.decl.ret ?? sm?.decl.t;
+      if (text && !/^Self\b/.test(text)) { const r = this.resolveTypeText(text, sm!.file, sm!.decl.i); if (r) return r; }
+      return base;
+    }
+    return undefined;
+  }
+
+  /** Walk project supertypes (resolved by syntax) of a type, transitively. Used where the index is absent. */
+  isProjectType(id: string): boolean { return this.typeById.has(id); }
+}

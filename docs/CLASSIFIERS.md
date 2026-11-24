@@ -1,0 +1,543 @@
+# Portage Graph — iOS Classifier Catalog
+
+**Generated** from `src/classifiers/catalog.ts` and the ontology by `portage-graph docs`. What a classifier *emits* is computed from the ontology (each concept and relationship lists its classifiers), so the two catalogs cannot drift. Measured accuracy is in `eval/RESULTS.md`.
+
+A **classifier** assigns labels or identifies typed relationships and states them as claims with confidence and evidence. An **analyzer** (extractor) discovers facts: the project reader, the swift-syntax helper, the index reader, the Objective-C and Interface Builder readers. Classifiers read analyzer facts and earlier classifiers' trusted findings. They never write the graph.
+
+| Classifier | Layers | Target | Method | Group | Status | Emits |
+|---|---|---|---|---|---|---|
+| [`ios.fs.files`](#iosfsfiles) | L0 | both | filesystem | filesystem | implemented | 28 labels, 1 relationships |
+| [`ios.fs.generated`](#iosfsgenerated) | L0 | node | text | filesystem | implemented | 1 labels, 0 relationships |
+| [`ios.fs.test-paths`](#iosfstest-paths) | L0 | node | manifest | manifest | implemented | 1 labels, 0 relationships |
+| [`ios.manifest.xcodeproj`](#iosmanifestxcodeproj) | L0 | both | manifest | manifest | implemented | 22 labels, 7 relationships |
+| [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
+| [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 2 relationships |
+| [`ios.project.kind`](#iosprojectkind) | L0 | node | manifest | manifest | implemented | 4 labels, 0 relationships |
+| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 4 relationships |
+| [`swift.index.symbols`](#swiftindexsymbols) | L1 | node | index | compiler | implemented | 15 labels, 0 relationships |
+| [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 3 relationships |
+| [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 6 relationships |
+| [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 2 relationships |
+| [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
+| [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
+| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 5 relationships |
+| [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 49 labels, 0 relationships |
+| [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
+| [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
+| [`ios.swiftui.composition`](#iosswiftuicomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 4 relationships |
+| [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
+| [`ios.swiftui.state`](#iosswiftuistate) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
+| [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
+| [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
+| [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
+| [`ios.tca.rules`](#iostcarules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
+| [`ios.deeplink.rules`](#iosdeeplinkrules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
+| [`ios.arch.screens`](#iosarchscreens) | L3 | node | structure | structure | implemented | 6 labels, 0 relationships |
+| [`ios.arch.containers`](#iosarchcontainers) | L3 | node | rule | structure | implemented | 4 labels, 0 relationships |
+| [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 4 labels, 0 relationships |
+| [`ios.arch.coordinators`](#iosarchcoordinators) | L3 | both | structure | structure | implemented | 3 labels, 1 relationships |
+| [`ios.arch.flow`](#iosarchflow) | L3, L4 | edge | derived | structure | implemented | 0 labels, 1 relationships |
+| [`ios.arch.data`](#iosarchdata) | L3, L4 | node | structure | structure | implemented | 11 labels, 0 relationships |
+| [`ios.arch.services`](#iosarchservices) | L4 | node | structure | structure | implemented | 2 labels, 0 relationships |
+| [`ios.arch.di`](#iosarchdi) | L4 | node | structure | structure | implemented | 1 labels, 0 relationships |
+| [`ios.arch.tests`](#iosarchtests) | L4 | node | rule | manifest | implemented | 2 labels, 0 relationships |
+| [`ios.naming.roles`](#iosnamingroles) | L4 | node | naming | naming | implemented | 4 labels, 0 relationships |
+| [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 23 labels, 0 relationships |
+| [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 10 labels, 0 relationships |
+| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 13 relationships |
+| [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
+| [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
+| [`swift.buildfree.index`](#swiftbuildfreeindex) | L1 | edge | index | compiler | proposed | 0 labels, 0 relationships |
+| [`objc.index`](#objcindex) | L1 | both | index | compiler | proposed | 0 labels, 0 relationships |
+| [`ios.runtime.trace`](#iosruntimetrace) | L4 | edge | structure | runtime | proposed | 0 labels, 0 relationships |
+
+**Correlation groups.** Claims from one group count once in reconciliation: all syntax rules read one parse, and samples of one model are one opinion. Independent agreement needs two groups, for example `syntax` and `compiler`.
+
+## ios.fs.files
+
+**File kinds** — Label files and folders by kind from their path and extension; record containment.
+
+- Layers: L0.filesystem; scope ios; target both; status **implemented**
+- Method: filesystem; correlation group: `filesystem`; expected reliability: exact; complete for: file kind of every walked file
+- Inputs — facts: file list; labels: —; relationships: —
+- Strategy: filesystem. Alternatives: —
+- Limitations: Info.plist files are recognised by name or by INFOPLIST_FILE; other plists are not config.
+- Emits labels: `fs.directory`, `fs.file`, `fs.source`°, `fs.source.swift`, `fs.source.objc`°, `fs.source.objc-header`, `fs.source.metal`°, `fs.resource`°, `fs.resource.storyboard`, `fs.resource.xib`, `fs.resource.asset-catalog`, `fs.resource.strings`, `fs.resource.coredata-model`°, `fs.resource.font`, `fs.resource.media`, `fs.config`°, `fs.config.info-plist`, `fs.config.entitlements`, `fs.config.xcconfig`, `fs.config.privacy-manifest`, `fs.config.storekit`°, `fs.config.test-plan`, `fs.manifest`°, `fs.manifest.pbxproj`°, `fs.manifest.package-swift`, `fs.manifest.cocoapods`°, `fs.manifest.xcscheme`°, `fs.vendored`
+- Emits relationships: `fs.contains`
+
+## ios.fs.generated
+
+**Generated code** — Mark generated sources (header markers, generator paths).
+
+- Layers: L0.filesystem; scope ios; target node; status **implemented**
+- Method: text; correlation group: `filesystem`; expected reliability: high
+- Inputs — facts: file head (first 2 KB); labels: —; relationships: —
+- Strategy: heuristic. Alternatives: manifest (build-phase scripts that write the file (pbxproj shellScript outputPaths))
+- Limitations: Generated files without a marker or a conventional path are missed.
+- Emits labels: `fs.generated`
+
+## ios.fs.test-paths
+
+**Test sources** — Mark files compiled only into test targets; fall back to test folder / name conventions for unclaimed files.
+
+- Layers: L0.filesystem; scope ios; target node; status **implemented**
+- Method: manifest; correlation group: `manifest`; expected reliability: high
+- Inputs — facts: target membership, product types; labels: —; relationships: —
+- Strategy: manifest. Alternatives: heuristic (folder and file-name conventions only)
+- Limitations: Test helpers compiled into the app target are not test sources.
+- Emits labels: `fs.test-source`
+
+## ios.manifest.xcodeproj
+
+**Xcode projects** — Read project.pbxproj (via plutil): targets, product types, sources, synchronized folders, resources, build settings, dependencies, package products.
+
+- Layers: L0.filesystem; scope ios; target both; status **implemented**
+- Method: manifest; correlation group: `manifest`; expected reliability: exact; complete for: target membership of files listed in a project
+- Inputs — facts: project.pbxproj; labels: —; relationships: —
+- Strategy: manifest. Alternatives: index (the index store's unit files say which module compiled each file)
+- Limitations: Bazel / Buck / Tuist-generated trees without a committed project have no targets; files are unclaimed.
+- Emits labels: `build.project`°, `build.project.xcode`, `build.target`°, `build.target.application`, `build.target.app-clip`°, `build.target.watch-app`°, `build.target.app-extension`°, `build.target.app-extension.widget`, `build.target.app-extension.share`, `build.target.app-extension.notification`, `build.target.app-extension.intents`°, `build.target.app-extension.messages`°, `build.target.framework`, `build.target.library`°, `build.target.bundle`°, `build.target.unit-tests`, `build.target.ui-tests`°, `build.target.tool`, `build.module`, `build.external-module`°, `build.external-module.apple`, `build.external-module.package`
+- Emits relationships: `build.declares-target`, `build.compiles`, `build.bundles`, `build.produces`, `build.depends-on`, `build.embeds`, `build.configured-by`
+
+## ios.manifest.swiftpm
+
+**Swift packages** — Read Package.swift as text (never executed): targets, products, dependencies, paths.
+
+- Layers: L0.filesystem; scope ios; target both; status **implemented**
+- Method: manifest; correlation group: `manifest`; expected reliability: high
+- Inputs — facts: Package.swift; labels: —; relationships: —
+- Strategy: manifest. Alternatives: manifest (`swift package dump-package` (exact, but executes project code))
+- Limitations: Manifests computed by loops or functions are partly unread; reported as issues.
+- Emits labels: `build.project`°, `build.project.swift-package`, `build.target`°, `build.target.package`°, `build.target.package.library`, `build.target.package.executable`°, `build.target.package.test`, `build.target.package.macro`°, `build.target.package.plugin`°, `build.module`
+- Emits relationships: `build.declares-target`, `build.compiles`, `build.bundles`, `build.produces`, `build.depends-on`
+
+## ios.manifest.plist
+
+**Info.plist entry points** — Read Info.plist: extension point and principal class, main storyboard, scene delegate class, URL schemes.
+
+- Layers: L0.filesystem, L2.framework; scope ios; target both; status **implemented**
+- Method: manifest; correlation group: `manifest`; expected reliability: exact
+- Inputs — facts: Info.plist (plutil); labels: —; relationships: —
+- Strategy: manifest. Alternatives: —
+- Limitations: $(PRODUCT_MODULE_NAME).Class is resolved by stripping the module prefix.
+- Emits labels: `ios.extension.principal`
+- Emits relationships: `build.principal-class`, `build.declares-url-scheme`
+
+## ios.project.kind
+
+**Project kind** — Decide what the workspace ships: app, SDK, both, tooling (shipped vs sample vs internal vs build-mirror deliverables).
+
+- Layers: L0.filesystem; scope ios; target node; status **implemented**
+- Method: manifest; correlation group: `manifest`; expected reliability: high
+- Inputs — facts: targets, package products, podspecs, XCFramework scripts; labels: —; relationships: —
+- Strategy: manifest. Alternatives: LLM (README reading for intent (not needed so far))
+- Limitations: Monorepos with several shipped apps are 'app'; per-deliverable kinds are in the attributes.
+- Emits labels: `build.kind.app`, `build.kind.sdk`°, `build.kind.app-and-sdk`°, `build.kind.tooling`°
+
+## swift.syntax.decls
+
+**Swift declarations** — Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: exact; complete for: declarations in parsed Swift files
+- Inputs — facts: swift-syntax tree; labels: —; relationships: —
+- Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
+- Limitations: #if branches are all read (inactive configurations included).
+- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.main-actor`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`
+- Emits relationships: `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.imports`
+
+## swift.index.symbols
+
+**Index definitions** — Definition occurrences from the compiler index: USR, kind, module of every declaration, matched to syntax declarations.
+
+- Layers: L1.language; scope ios; target node; status **implemented**
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: declarations in indexed files
+- Inputs — facts: index store; labels: —; relationships: —
+- Strategy: index. Alternatives: LSP (SourceKit-LSP: same data, one request per symbol, 19–57 s, nothing cold (round 1))
+- Limitations: Only files the indexed scheme compiled. Needs a successful build (prepare) or an existing DerivedData index.
+- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`
+
+## swift.index.relations
+
+**Index supertypes and overrides** — Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).
+
+- Layers: L1.language; scope ios; target edge; status **implemented**
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: supertypes of types defined in indexed files
+- Inputs — facts: index store; labels: —; relationships: —
+- Strategy: index. Alternatives: AST (syntax supertypes + name resolution (swift.syntax.supertypes))
+- Limitations: Conformances added by macros are missing if the macro never ran.
+- Emits relationships: `lang.inherits`, `lang.conforms`, `lang.overrides`
+
+## swift.index.references
+
+**Index references** — Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.
+
+- Layers: L1.language; scope ios; target edge; status **implemented**
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references between indexed files
+- Inputs — facts: index store; labels: —; relationships: —
+- Strategy: index. Alternatives: AST (syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)); index (build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here))
+- Limitations: Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation.
+- Emits relationships: `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`
+
+## swift.syntax.supertypes
+
+**Syntax supertypes** — Inheritance / conformance from inheritance clauses of types and extensions, resolved by name (scoped: nested, same module, imported modules, framework table).
+
+- Layers: L1.language; scope ios; target edge; status **implemented**
+- Method: resolution; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: swift-syntax declarations, module map; labels: —; relationships: —
+- Strategy: AST. Alternatives: index (swift.index.relations (preferred when present))
+- Limitations: Class vs protocol for an unknown external name is decided by the framework table, else by position (first item of a class clause is the superclass when it is not a known protocol).
+- Emits relationships: `lang.inherits`, `lang.conforms`
+
+## swift.syntax.references
+
+**Syntax references** — Type references, constructions and calls attributed to the enclosing declaration by the parser, resolved by scoped name lookup. Fallback where the index has nothing; precision-first.
+
+- Layers: L1.language; scope ios; target edge; status **implemented**
+- Method: resolution; correlation group: `syntax`; expected reliability: medium
+- Inputs — facts: swift-syntax references, symbol table; labels: —; relationships: —
+- Strategy: AST. Alternatives: index (swift.index.references (preferred)); LSP (rejected: cost)
+- Limitations: Member calls through properties and inferred types are unresolved (recall). Same-named types in different modules need the import set.
+- Emits relationships: `lang.references`, `lang.instantiates`, `lang.calls`, `lang.has-type`
+
+## swift.rule.conformance
+
+**Standard-library conformances** — Codable, Error, Identifiable, Sendable, NSObject exposure from the transitive supertype closure.
+
+- Layers: L1.language; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `rules`; expected reliability: high
+- Inputs — facts: —; labels: —; relationships: `lang.inherits`, `lang.conforms`
+- Strategy: framework-rules. Alternatives: —
+- Limitations: Synthesised conformances (e.g. enums without associated values are Hashable) are not labels.
+- Emits labels: `swift.objc-exposed`, `swift.codable`°, `swift.codable.decodable`, `swift.codable.encodable`, `swift.error`, `swift.identifiable`, `swift.sendable`
+
+## objc.text.decls
+
+**Objective-C reader** — @interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: text; correlation group: `objc-text`; expected reliability: high
+- Inputs — facts: Objective-C sources; labels: —; relationships: —
+- Strategy: text. Alternatives: index (clang's index over the same index store (proposed: exact, needs a build)); AST (libclang (needs header search paths))
+- Limitations: No preprocessor: macros that declare classes are missed. No method bodies: no Objective-C references or navigation.
+- Emits labels: `objc.type`°, `objc.class`°, `objc.category`°, `objc.protocol`°, `objc.method`°
+- Emits relationships: `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.imports`
+
+## ios.rule.framework-supertypes
+
+**Framework supertypes** — Label types by the framework types they reach in the transitive supertype closure (table in frameworks.ts: SwiftUI, UIKit, Combine, Core Data, WidgetKit, AppIntents, XCTest, Texture, GRDB, Realm, TCA).
+
+- Layers: L2.framework; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `rules`; expected reliability: exact; complete for: framework labels of types whose supertypes are fully resolved
+- Inputs — facts: —; labels: —; relationships: `lang.inherits`, `lang.conforms`
+- Strategy: framework-rules. Alternatives: LLM (not needed: exact given the closure)
+- Limitations: App-private UI frameworks (Telegram ComponentFlow) need a user table entry.
+- Emits labels: `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
+
+## ios.rule.framework-attributes
+
+**Framework attributes** — Labels from attributes and macros: @Observable, @Model, @Reducer, @DependencyClient, @Suite/@Test, #Preview, property wrappers, @IBOutlet/@IBAction, EnvironmentValues entries.
+
+- Layers: L2.framework; scope ios; target node; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: exact
+- Inputs — facts: attributes, macros; labels: —; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: A project wrapper with the same name as a SwiftUI wrapper is assumed to be SwiftUI's when SwiftUI is imported.
+- Emits labels: `ios.swiftui.environment-entry`, `ios.swiftui.preview`, `ios.swiftui.dynamic-property`°, `ios.swiftui.state`, `ios.swiftui.state-object`, `ios.swiftui.observed-object`, `ios.swiftui.environment-object`°, `ios.swiftui.environment`, `ios.swiftui.binding`, `ios.swiftui.bindable`, `ios.swiftui.app-storage`, `ios.swiftui.scene-storage`°, `ios.swiftui.focus-state`, `ios.swiftui.namespace`, `ios.swiftdata.query`, `ios.uikit.ib-outlet`, `ios.uikit.ib-action`, `ios.combine.published`, `ios.observation.observable`, `ios.observation.tracked`, `ios.swiftdata.model`, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.swift-testing.suite`
+
+## ios.ib.storyboard
+
+**Interface Builder** — Storyboard / xib scenes with custom classes, initial scene, segues (show, present, popover, detail, embed, relationship), outlets.
+
+- Layers: L2.framework; scope ios; target both; status **implemented**
+- Method: ib-xml; correlation group: `ib`; expected reliability: exact; complete for: segues declared in storyboards
+- Inputs — facts: storyboard / xib XML; labels: —; relationships: —
+- Strategy: framework-rules. Alternatives: —
+- Limitations: performSegue(withIdentifier:) call sites are not linked to segues yet.
+- Emits labels: `ios.ib.scene`, `ios.ib.initial-scene`, `ios.ib.nib-view`°
+- Emits relationships: `ios.ib.custom-class`, `ios.ib.outlet`, `ios.ib.segue`°, `ios.ib.embed`
+
+## ios.swiftui.composition
+
+**SwiftUI composition** — Body children, view-builder children, tabs, navigation-stack roots, scene roots, from the parser's view-builder sites resolved to view types.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: view-builder sites; labels: `ios.swiftui.view`, `ios.swiftui.app`, `ios.swiftui.scene`; relationships: —
+- Strategy: AST. Alternatives: index (index constructor references give the target type exactly (joined by position))
+- Limitations: Views passed in as generic content or closures are not followed to their call sites.
+- Emits relationships: `ios.swiftui.body-child`, `ios.swiftui.scene-root`, `ios.swiftui.tab`°, `ios.swiftui.stack-root`
+
+## ios.swiftui.navigation
+
+**SwiftUI navigation** — NavigationLink, navigationDestination, sheet, fullScreenCover, popover: the view constructed in the destination part of each call.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: navigation sites; labels: `ios.swiftui.view`; relationships: —
+- Strategy: AST. Alternatives: hybrid (route enums: follow the `view` / `destination` builder of the route type)
+- Limitations: Destinations built by a router function in another type are reached through the route type, not directly.
+- Emits relationships: `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
+
+## ios.swiftui.state
+
+**SwiftUI state and environment** — Ownership and observation of state holders through property wrappers; environment provision and consumption.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: wrapped properties, modifier sites; labels: `ios.swiftui.view`; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: @Environment(\.keyPath) values are not linked to their EnvironmentKey type.
+- Emits relationships: `ios.swiftui.owns-state-object`, `ios.swiftui.state-observable`, `ios.swiftui.observes-object`, `ios.swiftui.reads-environment-object`°, `ios.swiftui.environment-type`, `ios.swiftui.provides-environment`
+
+## ios.uikit.composition
+
+**UIKit composition** — addSubview / addChild / cell registration / hosting root views / representable wrapping / view-model holding.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: call sites, stored properties; labels: `ios.uikit.view`, `ios.uikit.view-controller`, `ios.swiftui.representable`; relationships: —
+- Strategy: AST. Alternatives: index (constructor references by position)
+- Limitations: Views created in one function and added in another are linked only through a stored property.
+- Emits relationships: `ios.uikit.add-subview`, `ios.uikit.add-child`, `ios.uikit.registers-cell`, `ios.swiftui.hosts-root-view`, `ios.swiftui.wraps-uikit`, `ios.uikit.holds-view-model`
+
+## ios.uikit.navigation
+
+**UIKit navigation** — push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property).
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: call sites, local bindings; labels: `ios.uikit.view-controller`; relationships: —
+- Strategy: AST. Alternatives: index (the index's type of the argument expression is not stored; a constructor occurrence by position is)
+- Limitations: Targets passed through parameters are resolved only when the parameter type is a concrete controller class.
+- Emits relationships: `ios.uikit.root`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`
+
+## ios.di.injection
+
+**Injection** — Initializer injection of project types; TCA @Dependency.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: initializer parameters, stored properties; labels: —; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: Third-party DI containers (Swinject, Factory, Resolver) registrations are not read.
+- Emits relationships: `ios.init-injection`, `ios.tca.dependency`°
+
+## ios.tca.rules
+
+**TCA composition** — Reducer composition (Scope / ifLet / forEach) and views holding a Store of a reducer.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: medium
+- Inputs — facts: call sites, stored properties; labels: `ios.tca.reducer`; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: Child reducers referenced by key path only (Scope(state: \.child)) are resolved through the state's property type.
+- Emits relationships: `ios.tca.scope`°, `ios.tca.store-of`°
+
+## ios.deeplink.rules
+
+**Deep links** — onOpenURL / onContinueUserActivity and open-URL delegate methods.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: modifier sites, method names; labels: —; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: The URL → screen mapping inside the handler is not followed.
+- Emits relationships: `ios.swiftui.on-open-url`, `ios.uikit.open-url-delegate`
+
+## ios.arch.screens
+
+**Screens** — Which UI types are screens, and by which route; embedded controllers.
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: high
+- Inputs — facts: —; labels: `ios.swiftui.view`, `ios.uikit.view-controller`, `ios.swiftui.hosting-controller`, `ios.swiftui.representable`, `ios.ib.scene`; relationships: `app.navigates-to`, `app.hosts`, `ios.swiftui.hosts-root-view`, `ios.swiftui.wraps-uikit`, `ios.uikit.add-child`, `app.renders`
+- Strategy: graph-structure. Alternatives: LLM (role votes on open cases (Apex, 3 votes, unanimous 0.9) — cached answers as a second correlation group); heuristic (names (*Screen, *ViewController): weak prior only)
+- Limitations: Screens reached only through runtime-chosen factories or string-keyed instantiation are missed.
+- Emits labels: `ios.arch.screen`°, `ios.arch.screen.swiftui-destination`, `ios.arch.screen.view-controller`, `ios.arch.screen.hosted-view`, `ios.arch.screen.wrapped-controller`°, `ios.arch.embedded-controller`
+
+## ios.arch.containers
+
+**Navigation containers** — Stack / tab / split / pager containers from supertypes and body roots.
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `structure`; expected reliability: high
+- Inputs — facts: body roots; labels: `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`, `ios.uikit.view-controller.page`, `ios.swiftui.view`; relationships: —
+- Strategy: framework-rules. Alternatives: —
+- Limitations: —
+- Emits labels: `ios.arch.container.navigation-stack`, `ios.arch.container.tabs`, `ios.arch.container.split`°, `ios.arch.container.pager`°
+
+## ios.arch.state-holders
+
+**State holders** — View models (owned or observed by UI), environment-shared stores, TCA features.
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: high
+- Inputs — facts: —; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.tca.reducer`; relationships: `app.owns-state`, `app.observes-state`, `app.injects`, `app.provides`
+- Strategy: graph-structure. Alternatives: heuristic (*ViewModel / *Store names)
+- Limitations: A view model created by a parent and passed as a plain stored property is seen only through the parent's construction site.
+- Emits labels: `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.arch.environment-state`, `ios.arch.tca.feature`°
+
+## ios.arch.coordinators
+
+**Coordinators and routers** — Non-UI types that perform navigation; route value types; observable routers.
+
+- Layers: L3.architecture; scope ios; target both; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: stored properties; labels: `ios.uikit.view-controller`; relationships: `app.navigates-to`
+- Strategy: graph-structure. Alternatives: heuristic (name *Coordinator / *Router only: precision about 0.5)
+- Limitations: A coordinator that only delegates to child coordinators, with no push of its own, is seen only by name.
+- Emits labels: `ios.arch.coordinator`, `ios.arch.router`, `ios.arch.route`
+- Emits relationships: `ios.arch.coordinator-starts`°
+
+## ios.arch.flow
+
+**Navigation through calls** — Derive app.navigates-to from a UI type to the screen that a function it calls pushes / presents (one or two call hops, through coordinators and helpers).
+
+- Layers: L3.architecture, L4.application; scope ios; target edge; status **implemented**
+- Method: derived; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: —; labels: —; relationships: `lang.calls`, `app.navigates-to`
+- Strategy: graph-structure. Alternatives: —
+- Limitations: Needs resolved calls (index); with syntax only, calls are matched by name and argument labels.
+- Emits relationships: `app.navigates-to`
+
+## ios.arch.data
+
+**Data roles** — API clients, databases, key-value and file stores (by the APIs they call), repositories (wrap a data source), data models (Codable / persistence / error types used across boundaries).
+
+- Layers: L3.architecture, L4.application; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: references to Apple / third-party data APIs; labels: `swift.codable`, `swift.error`, `ios.swiftdata.model`, `ios.coredata.managed-object`; relationships: `lang.references`, `lang.calls`, `lang.instantiates`
+- Strategy: graph-structure. Alternatives: LLM (data-model boundary judgments)
+- Limitations: Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs.
+- Emits labels: `ios.arch.persistence-stack`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`
+
+## ios.arch.services
+
+**Behaviour services** — A class or actor with no other role that has methods, uses two or more project types and is used by others.
+
+- Layers: L4.application; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: —; labels: —; relationships: `lang.references`, `lang.calls`
+- Strategy: graph-structure. Alternatives: heuristic (Service/Manager/Client names)
+- Limitations: Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded.
+- Emits labels: `app.service`, `app.service.use-case`
+
+## ios.arch.di
+
+**DI containers** — Types that hold many service-typed properties and are passed to many others.
+
+- Layers: L4.application; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: —; labels: —; relationships: `lang.references`, `ios.init-injection`
+- Strategy: graph-structure. Alternatives: —
+- Limitations: —
+- Emits labels: `app.di.container`
+
+## ios.arch.tests
+
+**Tests and mocks** — Test code and test doubles.
+
+- Layers: L4.application; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `manifest`; expected reliability: high
+- Inputs — facts: —; labels: `fs.test-source`, `ios.xctest.case`, `ios.swift-testing.suite`; relationships: —
+- Strategy: framework-rules. Alternatives: —
+- Limitations: —
+- Emits labels: `app.test`, `app.test.mock`
+
+## ios.naming.roles
+
+**Naming priors** — Weak role priors from type names (…Service, …Repository, …Interactor, …Container). Never decisive alone against structure.
+
+- Layers: L4.application; scope ios; target node; status **implemented**
+- Method: naming; correlation group: `naming`; expected reliability: low
+- Inputs — facts: type names; labels: —; relationships: —
+- Strategy: heuristic. Alternatives: —
+- Limitations: Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did.
+- Emits labels: `app.service`, `app.service.use-case`, `app.data.repository`, `app.di.container`
+
+## unify.labels
+
+**Label unification** — Derive unified node labels from trusted platform findings using the unification rules; keep provenance.
+
+- Layers: L4.application; scope unified; target node; status **implemented**
+- Method: derived; correlation group: `derived`; expected reliability: high
+- Inputs — facts: —; labels: `(every rule's from labels)`; relationships: —
+- Strategy: framework-rules. Alternatives: —
+- Limitations: Unified confidence never exceeds the platform finding's.
+- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.data.source.database`, `app.data.model.entity`, `app.data.model.error`, `app.test`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
+
+## unify.reach
+
+**Reach** — Entry points, root views, navigation destinations, deep-link handlers, test-only and unreachable code.
+
+- Layers: L4.application; scope unified; target node; status **implemented**
+- Method: structure; correlation group: `derived`; expected reliability: high
+- Inputs — facts: —; labels: —; relationships: `app.depends-on`, `app.navigates-to`, `app.hosts`
+- Strategy: graph-structure. Alternatives: —
+- Limitations: Reflection, selectors and string keys reach code invisibly: unreachable is a hint.
+- Emits labels: `app.entry`°, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.root-view`, `app.navigation-destination`, `app.deeplink-handler`, `app.test-only`, `app.unreachable`
+
+## unify.relationships
+
+**Relationship subsumption** — Unified relationship types are the ancestors of platform types; queries match refinements, and materialised edges carry normalised attributes.
+
+- Layers: L4.application; scope unified; target edge; status **implemented**
+- Method: derived; correlation group: `derived`; expected reliability: exact
+- Inputs — facts: —; labels: —; relationships: —
+- Strategy: framework-rules. Alternatives: —
+- Limitations: —
+- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.persists-to`°
+
+## model.roles
+
+**Model role votes** — A language model (Apex) votes on roles for open or disputed types, 3 blind votes with a source excerpt; answers cached, never called by a build.
+
+- Layers: L3.architecture, L4.application; scope unified; target node; status **proposed**
+- Method: model; correlation group: `llm`; expected reliability: medium
+- Inputs — facts: source excerpt; labels: `(open or disputed role findings)`; relationships: —
+- Strategy: LLM. Alternatives: —
+- Limitations: Votes are one correlation group, however many samples. Measured: unanimous right 91–95%, majority 39–51% (round 2).
+
+## human.assert
+
+**Engineer assertions** — An engineer asserts or denies a label or relationship; settles disputes.
+
+- Layers: L0.filesystem, L1.language, L2.framework, L3.architecture, L4.application; scope unified; target both; status **implemented**
+- Method: human; correlation group: `human`; expected reliability: exact
+- Inputs — facts: —; labels: —; relationships: —
+- Strategy: human. Alternatives: —
+- Limitations: Goes stale when the code changes; stale assertions are flagged, not applied.
+
+## swift.buildfree.index
+
+**Build-free index** — Compile all app files as one module with swiftc -c (errors tolerated, stub modules for non-SDK imports) to get an index without building the project.
+
+- Layers: L1.language; scope ios; target edge; status **proposed**
+- Method: index; correlation group: `compiler`; expected reliability: high
+- Inputs — facts: Swift sources, SDK; labels: —; relationships: —
+- Strategy: index. Alternatives: —
+- Limitations: Same-named types in different modules collide. Measured in v0.3 to improve edges (recall 0.68 → 0.82) but not roles.
+
+## objc.index
+
+**Clang index** — Objective-C declarations and references from the same index store.
+
+- Layers: L1.language; scope ios; target both; status **proposed**
+- Method: index; correlation group: `compiler`; expected reliability: exact
+- Inputs — facts: index store; labels: —; relationships: —
+- Strategy: index. Alternatives: —
+- Limitations: Needs a build.
+
+## ios.runtime.trace
+
+**Runtime traces** — Observed navigation and calls from UI tests or instrumentation, to confirm or deny static edges.
+
+- Layers: L4.application; scope ios; target edge; status **proposed**
+- Method: structure; correlation group: `runtime`; expected reliability: high
+- Inputs — facts: —; labels: —; relationships: —
+- Strategy: hybrid. Alternatives: —
+- Limitations: Coverage only of exercised paths.
+
+° not emitted on the evaluation apps (construct absent there, or emitted only through refinements).

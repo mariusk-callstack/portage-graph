@@ -1,0 +1,190 @@
+// The ontology registry: lookups, ancestor closures, and validation. Validation is run by tests and by every build
+// (a build refuses to publish a graph with an undeclared label or relationship type).
+import { CLASSIFIERS, type ClassifierSpec } from "../classifiers/catalog.js";
+import { L0_CONCEPTS } from "./concepts/l0-filesystem.js";
+import { L1_CONCEPTS } from "./concepts/l1-language.js";
+import { L2_CONCEPTS } from "./concepts/l2-framework.js";
+import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
+import { RELATIONSHIPS } from "./relationships.js";
+import { ARTIFACT_KINDS, LAYERS, type ArtifactKind, type Concept, type Layer, type RelationshipType } from "./types.js";
+import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
+
+export * from "./types.js";
+export { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
+
+export const ONTOLOGY_VERSION = "1.0.0";
+
+export const CONCEPTS: Concept[] = [...L0_CONCEPTS, ...L1_CONCEPTS, ...L2_CONCEPTS, ...L3_CONCEPTS, ...L4_CONCEPTS];
+
+const conceptById = new Map(CONCEPTS.map((c) => [c.id, c]));
+const relById = new Map(RELATIONSHIPS.map((r) => [r.id, r]));
+const classifierById = new Map(CLASSIFIERS.map((c) => [c.id, c]));
+
+export const concept = (id: string): Concept | undefined => conceptById.get(id);
+export const relationship = (id: string): RelationshipType | undefined => relById.get(id);
+export const classifierSpec = (id: string): ClassifierSpec | undefined => classifierById.get(id);
+export const isConcept = (id: string): boolean => conceptById.has(id);
+export const isRelationship = (id: string): boolean => relById.has(id);
+export { CLASSIFIERS, RELATIONSHIPS };
+
+const ancestorCache = new Map<string, string[]>();
+/** The label and all its IS-A ancestors (multiple inheritance), nearest first. */
+export function conceptAncestors(id: string): string[] {
+  const hit = ancestorCache.get(id);
+  if (hit) return hit;
+  const out: string[] = [];
+  const queue = [id];
+  const seen = new Set<string>();
+  while (queue.length) {
+    const x = queue.shift()!;
+    if (seen.has(x)) continue;
+    seen.add(x);
+    out.push(x);
+    for (const p of conceptById.get(x)?.parents ?? []) queue.push(p);
+  }
+  ancestorCache.set(id, out);
+  return out;
+}
+
+/** The relationship type and its refinement ancestors, nearest first: ios.uikit.push → app.navigates-to → app.depends-on. */
+export function relationshipAncestors(id: string): string[] {
+  const out: string[] = [];
+  let cur: string | undefined = id;
+  const seen = new Set<string>();
+  while (cur && !seen.has(cur)) {
+    seen.add(cur);
+    out.push(cur);
+    cur = relById.get(cur)?.parent;
+  }
+  return out;
+}
+
+/** The nearest unified (L4) ancestor of a relationship type, if any. */
+export function unifiedRelationship(id: string): string | undefined {
+  return relationshipAncestors(id).find((r) => relById.get(r)?.scope === "unified" && r !== "app.depends-on") ?? (relationshipAncestors(id).includes("app.depends-on") ? "app.depends-on" : undefined);
+}
+
+/** All concepts that are `id` or below it. */
+export function conceptDescendants(id: string): string[] {
+  return CONCEPTS.filter((c) => conceptAncestors(c.id).includes(id)).map((c) => c.id);
+}
+export function relationshipDescendants(id: string): string[] {
+  return RELATIONSHIPS.filter((r) => relationshipAncestors(r.id).includes(id)).map((r) => r.id);
+}
+
+/** True when two labels cannot both hold on one artifact (declared on either side, inherited through ancestors). */
+export function excludes(a: string, b: string): boolean {
+  const A = conceptAncestors(a), B = conceptAncestors(b);
+  if (A.includes(b) || B.includes(a)) return false;
+  for (const x of A) for (const e of conceptById.get(x)?.excludes ?? []) if (B.includes(e)) return true;
+  for (const x of B) for (const e of conceptById.get(x)?.excludes ?? []) if (A.includes(e)) return true;
+  return false;
+}
+
+/** Labels / relationships each classifier can emit, computed from the ontology. */
+export function emissionsOf(classifierId: string): { labels: string[]; relationships: string[] } {
+  return {
+    labels: CONCEPTS.filter((c) => c.classifiers.includes(classifierId)).map((c) => c.id),
+    relationships: RELATIONSHIPS.filter((r) => r.classifiers.includes(classifierId)).map((r) => r.id),
+  };
+}
+
+export function layerOfConcept(id: string): Layer | undefined {
+  return conceptById.get(id)?.layer;
+}
+
+export interface OntologyIssue { severity: "error" | "warning"; where: string; message: string }
+
+/** Structural validation of the whole ontology + classifier catalog. Errors make a build refuse to publish. */
+export function validateOntology(): OntologyIssue[] {
+  const issues: OntologyIssue[] = [];
+  const err = (where: string, message: string) => issues.push({ severity: "error", where, message });
+  const warn = (where: string, message: string) => issues.push({ severity: "warning", where, message });
+  const kinds = new Set<ArtifactKind>(ARTIFACT_KINDS);
+  const seen = new Set<string>();
+  for (const c of CONCEPTS) {
+    if (seen.has(c.id)) err(c.id, "duplicate concept id");
+    seen.add(c.id);
+    if (relById.has(c.id)) err(c.id, "id used for both a concept and a relationship");
+    if (!LAYERS.includes(c.layer)) err(c.id, `unknown layer ${c.layer}`);
+    if (c.scope === "unified" && !c.id.startsWith("app.")) err(c.id, "unified concepts live in the app.* namespace");
+    if (c.scope === "ios" && c.id.startsWith("app.")) err(c.id, "app.* is reserved for unified concepts");
+    if (c.scope === "unified" && c.layer !== "L4.application") err(c.id, "unified concepts are L4");
+    if (!c.definition || c.definition.length < 10) err(c.id, "missing definition");
+    if (!c.appliesTo.length) err(c.id, "appliesTo is empty");
+    for (const k of c.appliesTo) if (!kinds.has(k)) err(c.id, `unknown artifact kind ${k}`);
+    for (const p of c.parents) if (!conceptById.has(p)) err(c.id, `unknown parent ${p}`);
+    for (const e of c.excludes ?? []) if (!conceptById.has(e)) err(c.id, `unknown excluded concept ${e}`);
+    if (!c.detection.length) err(c.id, "no detection route");
+    if (!c.classifiers.length) err(c.id, "no classifier");
+    for (const k of c.classifiers) if (!classifierById.has(k)) err(c.id, `unknown classifier ${k}`);
+    for (const p of c.parents) {
+      const pl = conceptById.get(p)?.layer;
+      if (pl && LAYERS.indexOf(pl) > LAYERS.indexOf(c.layer)) err(c.id, `parent ${p} is on a higher layer (${pl})`);
+    }
+  }
+  // acyclic concept hierarchy
+  const visiting = new Set<string>(), done = new Set<string>();
+  const dfs = (id: string, path: string[]) => {
+    if (done.has(id)) return;
+    if (visiting.has(id)) { err(id, `cycle in IS-A: ${[...path, id].join(" → ")}`); return; }
+    visiting.add(id);
+    for (const p of conceptById.get(id)?.parents ?? []) dfs(p, [...path, id]);
+    visiting.delete(id);
+    done.add(id);
+  };
+  for (const c of CONCEPTS) dfs(c.id, []);
+
+  const rseen = new Set<string>();
+  for (const r of RELATIONSHIPS) {
+    if (rseen.has(r.id)) err(r.id, "duplicate relationship id");
+    rseen.add(r.id);
+    if (r.scope === "unified" && !r.id.startsWith("app.")) err(r.id, "unified relationships live in the app.* namespace");
+    if (r.parent && !relById.has(r.parent)) err(r.id, `unknown parent ${r.parent}`);
+    if (r.parent) {
+      const pl = relById.get(r.parent)?.layer;
+      if (pl && r.scope === "unified" && relById.get(r.parent)?.scope !== "unified") err(r.id, "a unified relationship cannot refine a platform one");
+    }
+    for (const end of [r.source, r.target]) {
+      if (!end.kinds.length) err(r.id, "endpoint with no kinds");
+      for (const k of end.kinds) if (!kinds.has(k)) err(r.id, `unknown artifact kind ${k}`);
+      for (const l of end.expectLabels ?? []) if (!conceptById.has(l)) err(r.id, `endpoint expects unknown label ${l}`);
+    }
+    if (!r.classifiers.length) err(r.id, "no classifier");
+    for (const k of r.classifiers) if (!classifierById.has(k)) err(r.id, `unknown classifier ${k}`);
+    if (r.scope === "ios" && !unifiedRelationship(r.id) && !r.noUnifiedEquivalent) err(r.id, "platform relationship with no unified ancestor must say why (noUnifiedEquivalent)");
+    if (r.parent && r.noUnifiedEquivalent && unifiedRelationship(r.id)) err(r.id, "has a unified ancestor and also claims no unified equivalent");
+    // a refinement must not widen the parent's endpoints
+    if (r.parent) {
+      const p = relById.get(r.parent);
+      if (p) for (const [a, b, side] of [[r.source, p.source, "source"], [r.target, p.target, "target"]] as const) {
+        for (const k of a.kinds) if (!b.kinds.includes(k)) warn(r.id, `${side} kind ${k} is not allowed by parent ${p.id}`);
+      }
+    }
+  }
+  for (const r of RELATIONSHIPS) {
+    const chain = relationshipAncestors(r.id);
+    if (new Set(chain).size !== chain.length) err(r.id, "cycle in refinements");
+  }
+
+  for (const u of UNIFICATION_RULES) {
+    if (!conceptById.has(u.target)) err(u.id, `unknown target ${u.target}`);
+    else if (conceptById.get(u.target)!.scope !== "unified") err(u.id, `target ${u.target} is not unified`);
+    for (const f of u.from) if (!conceptById.has(f)) err(u.id, `unknown source concept ${f}`);
+    if (!(u.ceiling > 0 && u.ceiling <= 1)) err(u.id, "ceiling must be in (0, 1]");
+    if (conceptById.has(u.target) && !conceptById.get(u.target)!.classifiers.includes("unify.labels")) err(u.id, `target ${u.target} must list unify.labels as a classifier`);
+  }
+  for (const m of RELATIONSHIP_MAPPINGS) {
+    if (!relById.has(m.platform)) err(`mapping ${m.platform}`, "unknown platform relationship");
+    if (!relById.has(m.unified)) err(`mapping ${m.platform}`, `unknown unified relationship ${m.unified}`);
+    else if (!relationshipAncestors(m.platform).includes(m.unified)) err(`mapping ${m.platform}`, `${m.unified} is not an ancestor of ${m.platform}: declare the refinement in relationships.ts`);
+  }
+
+  for (const k of CLASSIFIERS) {
+    const em = emissionsOf(k.id);
+    if (k.status === "implemented" && !em.labels.length && !em.relationships.length && !["human.assert"].includes(k.id)) warn(k.id, "implemented classifier emits nothing in the ontology");
+    if (k.target === "node" && em.relationships.length) warn(k.id, "declared node-only but emits relationships");
+    if (k.target === "edge" && em.labels.length) warn(k.id, "declared edge-only but emits labels");
+  }
+  return issues;
+}

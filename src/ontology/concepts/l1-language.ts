@@ -1,0 +1,123 @@
+// L1: language. Swift and Objective-C declarations and language-level facts. Declaration kinds are exact from the
+// parser; conformance-derived labels (Codable, Error) need the supertype closure, which the compiler index gives
+// exactly and the syntax resolver approximates.
+import type { Concept } from "../types.js";
+
+const decl = (id: string, name: string, kinds: Concept["appliesTo"], definition: string, parents: string[], examples: string[] = [], extra: Partial<Concept> = {}): Concept => ({
+  id, layer: "L1.language", scope: "ios", name, definition, appliesTo: kinds, parents,
+  detection: [
+    { method: "syntax", reliability: "exact", how: "swift-syntax declaration node" },
+    { method: "index", reliability: "exact", how: "index symbol kind of the definition occurrence" },
+  ],
+  classifiers: ["swift.syntax.decls", "swift.index.symbols"], examples, ...extra,
+});
+
+const conformance = (id: string, name: string, protocols: string, definition: string, parents: string[] = [], examples: string[] = [], extra: Partial<Concept> = {}): Concept => ({
+  id, layer: "L1.language", scope: "ios", name, definition, appliesTo: ["type"], parents,
+  detection: [
+    { method: "index", reliability: "exact", how: `the compiler's baseOf/conformance relations reach ${protocols} (transitively through project types)` },
+    { method: "resolution", reliability: "high", how: `the inheritance clauses (type and extensions, any file) reach ${protocols} through resolved project types` },
+  ],
+  classifiers: ["swift.rule.conformance"], examples, ...extra,
+});
+
+export const L1_CONCEPTS: Concept[] = [
+  // ---- Swift declarations ------------------------------------------------------------------------------
+  decl("swift.type", "Swift type", ["type"], "A nominal type declared in Swift (class, struct, enum, protocol, actor) or a typealias.", []),
+  decl("swift.class", "Class", ["type"], "A Swift class.", ["swift.type"], ["final class AppAccountsManager"], { excludes: ["swift.struct", "swift.enum", "swift.protocol", "swift.actor"] }),
+  decl("swift.struct", "Struct", ["type"], "A Swift struct.", ["swift.type"], ["struct AppView: View"], { excludes: ["swift.class", "swift.enum", "swift.protocol", "swift.actor"] }),
+  decl("swift.enum", "Enum", ["type"], "A Swift enum.", ["swift.type"], ["enum AppTab"], { excludes: ["swift.class", "swift.struct", "swift.protocol", "swift.actor"] }),
+  decl("swift.protocol", "Protocol", ["type"], "A Swift protocol.", ["swift.type"], ["protocol CountriesWebRepository"], { excludes: ["swift.class", "swift.struct", "swift.enum", "swift.actor"] }),
+  decl("swift.actor", "Actor", ["type"], "A Swift actor (reference type with isolated state).", ["swift.type"], ["actor ImageCache"], { excludes: ["swift.class", "swift.struct", "swift.enum", "swift.protocol"] }),
+  decl("swift.typealias", "Type alias", ["type"], "A typealias declaration.", ["swift.type"], ["typealias Store = StoreOf<AppFeature>"]),
+  decl("swift.function", "Function", ["function"], "A free (top-level) function.", []),
+  decl("swift.method", "Method", ["function"], "A function declared inside a type or extension.", [], ["func loadCountries()"]),
+  decl("swift.initializer", "Initializer", ["function"], "An init declared in a type or extension.", ["swift.method"]),
+  decl("swift.property", "Property", ["property"], "A variable declared in a type or extension, or a global variable.", []),
+  decl("swift.property.stored", "Stored property", ["property"], "A property with storage (no getter-only accessor block).", ["swift.property"], [], { excludes: ["swift.property.computed"] }),
+  decl("swift.property.computed", "Computed property", ["property"], "A property computed by a getter.", ["swift.property"], ["var body: some View"], { excludes: ["swift.property.stored"] }),
+  decl("swift.property.static", "Static property", ["property"], "A static or class property.", ["swift.property"]),
+  decl("swift.enum-case", "Enum case", ["enum-case"], "A case of an enum.", []),
+  {
+    id: "swift.property.wrapped", layer: "L1.language", scope: "ios", name: "Wrapped property",
+    definition: "A property declared with a property-wrapper attribute (@State, @Published, @AppStorage, a project wrapper, ...). The framework meaning of the wrapper is an L2 label.",
+    appliesTo: ["property"], parents: ["swift.property"],
+    detection: [{ method: "syntax", reliability: "exact", how: "an attribute on the variable declaration whose name resolves to a property wrapper (any attribute that is not a known declaration attribute)" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@State private var selectedTab"],
+  },
+
+  // ---- Swift attributes and declaration modifiers --------------------------------------------------------
+  {
+    id: "swift.main-entry", layer: "L1.language", scope: "ios", name: "@main entry type", definition: "A type annotated @main (or @UIApplicationMain / @NSApplicationMain): the program's entry point.",
+    appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute main / UIApplicationMain on the type" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@main struct IceCubesApp: App"],
+  },
+  {
+    id: "swift.main-actor", layer: "L1.language", scope: "ios", name: "Main-actor isolated type", definition: "A type annotated @MainActor (all its members are main-actor isolated).",
+    appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute MainActor on the type declaration" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@MainActor @Observable final class RouterPath"],
+  },
+  {
+    id: "swift.objc-exposed", layer: "L1.language", scope: "ios", name: "Objective-C exposed", definition: "A Swift class visible to the Objective-C runtime: annotated @objc / @objcMembers, or inheriting from NSObject.",
+    appliesTo: ["type"], parents: [],
+    detection: [
+      { method: "syntax", reliability: "exact", how: "attribute objc / objcMembers on the type" },
+      { method: "index", reliability: "exact", how: "superclass chain reaches NSObject" },
+    ],
+    classifiers: ["swift.syntax.decls", "swift.rule.conformance"], examples: ["class AppDelegate: NSObject, UIApplicationDelegate"],
+  },
+  {
+    id: "swift.property-wrapper-type", layer: "L1.language", scope: "ios", name: "Property wrapper type", definition: "A type annotated @propertyWrapper (it defines a wrapper).",
+    appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute propertyWrapper" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@propertyWrapper struct Injected<T>"],
+  },
+  {
+    id: "swift.result-builder", layer: "L1.language", scope: "ios", name: "Result builder type", definition: "A type annotated @resultBuilder.",
+    appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute resultBuilder" }],
+    classifiers: ["swift.syntax.decls"], examples: [],
+  },
+  {
+    id: "swift.macro-expanded", layer: "L1.language", scope: "ios", name: "Macro-annotated declaration",
+    definition: "A declaration with an attached macro whose expansion adds members or conformances not visible in source (@Observable, @Model, @Reducer, @DependencyClient, ...).",
+    appliesTo: ["type", "property"], parents: [],
+    detection: [{ method: "syntax", reliability: "high", how: "attribute in the known attached-macro table (framework knowledge as data)" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@Reducer struct AppFeature"],
+    notes: "The index sees macro-synthesised conformances only when the build ran the macro; the syntax pass reads the attribute.",
+  },
+
+  // ---- language-level conformances (Swift standard library) ------------------------------------------
+  conformance("swift.codable", "Codable", "Codable, Decodable or Encodable", "A type that conforms to Decodable and/or Encodable (directly, through Codable, or through a project protocol that refines them).", [], ["struct Country: Codable"]),
+  conformance("swift.codable.decodable", "Decodable", "Decodable", "A Decodable conformer.", ["swift.codable"]),
+  conformance("swift.codable.encodable", "Encodable", "Encodable", "An Encodable conformer.", ["swift.codable"]),
+  conformance("swift.error", "Error type", "Error / LocalizedError", "A type that conforms to Swift.Error.", [], ["enum APIError: Error"]),
+  conformance("swift.identifiable", "Identifiable", "Identifiable", "A type that conforms to Identifiable.", []),
+  conformance("swift.sendable", "Sendable", "Sendable", "A type that explicitly conforms to Sendable.", []),
+
+  // ---- Objective-C ---------------------------------------------------------------------------------------
+  {
+    id: "objc.type", layer: "L1.language", scope: "ios", name: "Objective-C type", definition: "A type declared in Objective-C.",
+    appliesTo: ["type"], parents: [], detection: [{ method: "text", reliability: "high", how: "@interface / @protocol in .h/.m/.mm, read lexically (no preprocessor)" }],
+    classifiers: ["objc.text.decls"], examples: [],
+  },
+  {
+    id: "objc.class", layer: "L1.language", scope: "ios", name: "Objective-C class", definition: "An @interface X : Super declaration.",
+    appliesTo: ["type"], parents: ["objc.type"], detection: [{ method: "text", reliability: "high", how: "@interface Name : Super" }],
+    classifiers: ["objc.text.decls"], examples: ["@interface WMFArticleViewController : UIViewController"],
+  },
+  {
+    id: "objc.category", layer: "L1.language", scope: "ios", name: "Objective-C category", definition: "A category or class extension @interface X (Name) adding members or conformances to X.",
+    appliesTo: ["type"], parents: ["objc.type"], detection: [{ method: "text", reliability: "high", how: "@interface Name (Category)" }],
+    classifiers: ["objc.text.decls"], examples: [],
+    notes: "Conformances declared in a class extension `@interface X ()` belong to X itself and are inherited by its subclasses.",
+  },
+  {
+    id: "objc.protocol", layer: "L1.language", scope: "ios", name: "Objective-C protocol", definition: "An @protocol declaration.",
+    appliesTo: ["type"], parents: ["objc.type"], detection: [{ method: "text", reliability: "high", how: "@protocol Name <...>" }],
+    classifiers: ["objc.text.decls"], examples: [],
+  },
+  {
+    id: "objc.method", layer: "L1.language", scope: "ios", name: "Objective-C method", definition: "A - or + method declared in an @interface / @protocol.",
+    appliesTo: ["function"], parents: [], detection: [{ method: "text", reliability: "medium", how: "a line starting with - ( or + ( inside @interface ... @end" }],
+    classifiers: ["objc.text.decls"], examples: [], proposed: true,
+  },
+];

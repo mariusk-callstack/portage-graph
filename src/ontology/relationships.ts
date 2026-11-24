@@ -1,0 +1,162 @@
+// Relationship types. Every edge in the graph has one of these types. Refinements (`parent`) express the same
+// relationship at a more specific level: `ios.uikit.push` IS-A `app.navigates-to`. A refinement is declared only when
+// the platform relationship entails the unified one in every case; otherwise the platform type stays without a unified
+// parent and says why (`noUnifiedEquivalent`). Edges are semantic; the sites that evidence them are claim evidence.
+import type { ArtifactKind, Endpoint, RelationshipType } from "./types.js";
+
+const K = (...kinds: ArtifactKind[]): Endpoint => ({ kinds });
+const KL = (kinds: ArtifactKind[], ...expectLabels: string[]): Endpoint => ({ kinds, expectLabels });
+const DECL: ArtifactKind[] = ["type", "function", "property"];
+const CODE: ArtifactKind[] = ["type", "function", "property", "file"];
+const UI_SRC: ArtifactKind[] = ["type", "function", "property", "file"]; // a body, a builder func, a #Preview file
+type R = Omit<RelationshipType, "layer" | "scope"> & Partial<Pick<RelationshipType, "scope">>;
+const l0 = (r: R): RelationshipType => ({ layer: "L0.filesystem", scope: "ios", ...r });
+const l1 = (r: R): RelationshipType => ({ layer: "L1.language", scope: "ios", ...r });
+const l2 = (r: R): RelationshipType => ({ layer: "L2.framework", scope: "ios", ...r });
+const l3 = (r: R): RelationshipType => ({ layer: "L3.architecture", scope: "ios", ...r });
+const l4 = (r: R): RelationshipType => ({ layer: "L4.application", scope: "unified", ...r });
+
+export const RELATIONSHIPS: RelationshipType[] = [
+  // =========================== L4 unified (roots) ===========================
+  l4({
+    id: "app.depends-on", name: "depends on",
+    definition: "A needs B to build or run. The most general dependency; every structural, language and framework dependency refines it, at its own level (target → target, type → type).",
+    source: K("target", "module", "file", "type", "function", "property", "resource"), target: K("target", "module", "file", "type", "function", "property", "enum-case", "resource", "external"),
+    classifiers: ["unify.relationships"], examples: [],
+    notes: "DEPENDS_ON exists at several abstraction levels; the endpoints' kinds say which. Query by parent to get all.",
+  }),
+  l4({
+    id: "app.extends", name: "specializes",
+    definition: "A is a specialization of B: subclassing or protocol conformance. A type-system dependency.",
+    parent: "app.depends-on", source: K("type"), target: K("type", "external"), classifiers: ["unify.relationships"], examples: [],
+    notes: "Extending a type with a Swift extension is NOT specialization: `swift.extends-type` has no unified parent.",
+  }),
+  l4({
+    id: "app.calls", name: "calls", definition: "Code in A invokes behaviour defined by B.", parent: "app.depends-on",
+    source: K(...CODE), target: K("function", "type", "external"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.renders", name: "renders",
+    definition: "A's user interface includes B's user interface (composition, embedding, hosting across UI toolkits).",
+    parent: "app.depends-on", source: KL(UI_SRC, "app.ui"), target: KL(["type", "external", "resource"], "app.ui"),
+    attrs: { conditional: "true when inside if / switch / optional binding", bridge: "uikit→swiftui or swiftui→uikit", via: "body | builder | subview | child | cell | root-view" },
+    classifiers: ["unify.relationships"], examples: [], multi: false,
+  }),
+  l4({
+    id: "app.navigates-to", name: "navigates to",
+    definition: "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).",
+    parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui", "app.navigation.coordinator"), target: KL(["type", "resource", "external"], "app.screen"),
+    attrs: { presentation: "push | modal | sheet | full-screen | popover | detail | replace | segue | link", conditional: "true", via: "flow (through calls)" },
+    classifiers: ["unify.relationships", "ios.arch.flow"], examples: [], multi: true,
+    notes: "A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.",
+  }),
+  l4({
+    id: "app.presents-dialog", name: "presents dialog", definition: "A shows transient dialog B (alert, confirmation, action sheet) over itself.",
+    parent: "app.depends-on", source: K(...UI_SRC), target: KL(["type", "external"], "app.dialog"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.hosts", name: "hosts", definition: "Container or scene A holds screen B as a root, tab or column.",
+    parent: "app.depends-on", source: KL(["type", "function", "property", "target", "file", "resource"], "app.navigator", "app.entry"), target: KL(["type", "external", "resource"], "app.screen", "app.navigator"),
+    attrs: { slot: "root | tab | column | scene-root" }, classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.owns-state", name: "owns state", definition: "A creates and owns the lifetime of state holder B.",
+    parent: "app.depends-on", source: KL(["type", "property"], "app.ui"), target: KL(["type"], "app.state.holder"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.observes-state", name: "observes state", definition: "A reads state holder B and updates when it changes; B's lifetime is owned elsewhere.",
+    parent: "app.depends-on", source: KL(["type", "property"], "app.ui"), target: KL(["type"], "app.state.holder"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.injects", name: "receives injected", definition: "A receives an instance of B from outside (environment, initializer parameter, DI container) instead of creating it.",
+    parent: "app.depends-on", source: K("type", "property"), target: K("type", "external"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.provides", name: "provides", definition: "A makes an instance of B available to its descendants or dependents (environment provider, DI registration).",
+    parent: "app.depends-on", source: K("type", "function", "property", "file"), target: K("type", "external"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.handles-deeplink", name: "handles deep link", definition: "A receives an opened URL / user activity and routes it.",
+    source: K("type", "function", "property", "file"), target: K("type", "resource", "external", "target"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.persists-to", name: "persists to", definition: "A reads or writes persistent storage B.", parent: "app.depends-on",
+    source: K("type", "function"), target: K("type", "external"), classifiers: ["unify.relationships"], examples: [], proposed: true,
+  }),
+
+  // =========================== L0 filesystem / build ===========================
+  l0({ id: "fs.contains", name: "contains", definition: "Directory A directly contains file or directory B.", source: K("directory", "workspace"), target: K("directory", "file"), classifiers: ["ios.fs.files"], examples: [], noUnifiedEquivalent: "physical containment carries no application meaning" }),
+  l0({ id: "build.declares-target", name: "declares target", definition: "Project A declares target B.", source: K("project"), target: K("target"), classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [], noUnifiedEquivalent: "build structure" }),
+  l0({ id: "build.compiles", name: "compiles", definition: "Target A compiles source file B.", source: K("target"), target: K("file"), classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [], noUnifiedEquivalent: "membership, not dependency (a file does not depend on its target)" }),
+  l0({ id: "build.bundles", name: "bundles resource", definition: "Target A copies resource file B into its product.", source: K("target"), target: K("file"), classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [], noUnifiedEquivalent: "membership" }),
+  l0({ id: "build.produces", name: "produces module", definition: "Target A produces module B.", source: K("target"), target: K("module"), classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [], noUnifiedEquivalent: "identity of a build product" }),
+  l0({ id: "build.depends-on", name: "target depends on", definition: "Target A depends on target / package product / module B at build time.", parent: "app.depends-on", source: K("target"), target: K("target", "module", "external"), classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [] }),
+  l0({ id: "build.embeds", name: "embeds", definition: "App target A embeds extension / framework / watch target B in its bundle.", parent: "build.depends-on", source: K("target"), target: K("target"), classifiers: ["ios.manifest.xcodeproj"], examples: [] }),
+  l0({ id: "build.configured-by", name: "configured by", definition: "Target A is configured by Info.plist / entitlements / xcconfig file B.", source: K("target"), target: K("file"), classifiers: ["ios.manifest.xcodeproj"], examples: [], noUnifiedEquivalent: "configuration binding" }),
+  l0({ id: "build.principal-class", name: "principal class", definition: "Extension target A names type B as its NSExtensionPrincipalClass (or main storyboard / scene delegate class in Info.plist).", parent: "app.hosts", source: K("target"), target: K("type", "resource"), classifiers: ["ios.manifest.plist"], examples: [] }),
+  l0({ id: "build.declares-url-scheme", name: "declares URL scheme", definition: "Target A's Info.plist registers a URL scheme / associated domain (attribute `scheme`).", source: K("target"), target: K("file"), attrs: { scheme: "the scheme or domain" }, classifiers: ["ios.manifest.plist"], examples: [], noUnifiedEquivalent: "OS registration; the in-app half is app.handles-deeplink" }),
+
+  // =========================== L1 language ===========================
+  l1({ id: "lang.declares", name: "declares", definition: "File A contains the declaration of B (a type, top-level function or global).", source: K("file"), target: K(...DECL, "enum-case"), classifiers: ["swift.syntax.decls", "objc.text.decls"], examples: [], noUnifiedEquivalent: "physical location of a declaration" }),
+  l1({ id: "lang.has-member", name: "has member", definition: "Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension.", source: K("type"), target: K("type", "function", "property", "enum-case"), classifiers: ["swift.syntax.decls", "objc.text.decls"], examples: [], noUnifiedEquivalent: "structural containment" }),
+  l1({ id: "swift.extends-type", name: "extends (Swift extension)", definition: "File A contains an `extension B` that adds members or conformances to type B.", source: K("file"), target: K("type", "external"), classifiers: ["swift.syntax.decls"], examples: ["extension AppView: Sendable"], noUnifiedEquivalent: "adding members to a type is not specialization; the conformances it adds are separate lang.conforms edges" }),
+  l1({ id: "lang.inherits", name: "inherits from", definition: "Class A's superclass is B.", parent: "app.extends", source: K("type"), target: K("type", "external"), classifiers: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls"], examples: ["class AppDelegate: UIResponder"] }),
+  l1({ id: "lang.conforms", name: "conforms to", definition: "Type A conforms to protocol B (declared on the type or in any extension of it), or protocol A refines protocol B.", parent: "app.extends", source: K("type"), target: K("type", "external"), classifiers: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls"], examples: ["struct AppView: View"], multi: false }),
+  l1({ id: "lang.overrides", name: "overrides", definition: "Method A overrides method B.", parent: "app.depends-on", source: K("function", "property"), target: K("function", "property", "external"), classifiers: ["swift.index.relations"], examples: [] }),
+  l1({ id: "lang.references", name: "references type", definition: "Declaration A names type B (annotation, generic argument, static member access, cast).", parent: "app.depends-on", source: K(...CODE), target: K("type", "external"), classifiers: ["swift.index.references", "swift.syntax.references"], examples: [] }),
+  l1({ id: "lang.instantiates", name: "instantiates", definition: "Code in A constructs an instance of B (calls one of its initializers).", parent: "app.calls", source: K(...CODE), target: K("type", "external"), classifiers: ["swift.index.references", "swift.syntax.references"], examples: ["let vc = ProjectPageViewController()"] }),
+  l1({ id: "lang.calls", name: "calls function", definition: "Code in A calls function or method B.", parent: "app.calls", source: K(...CODE), target: K("function", "external"), classifiers: ["swift.index.references", "swift.syntax.references"], examples: [] }),
+  l1({ id: "lang.reads", name: "reads property", definition: "Code in A reads property B.", parent: "app.depends-on", source: K(...CODE), target: K("property", "enum-case", "external"), classifiers: ["swift.index.references"], examples: [] }),
+  l1({ id: "lang.writes", name: "writes property", definition: "Code in A assigns property B.", parent: "app.depends-on", source: K(...CODE), target: K("property", "external"), classifiers: ["swift.index.references"], examples: [] }),
+  l1({ id: "lang.has-type", name: "has type", definition: "Property A is declared with (or initialised to) type B.", parent: "lang.references", source: K("property"), target: K("type", "external"), classifiers: ["swift.syntax.references", "swift.index.references"], examples: [] }),
+  l1({ id: "lang.imports", name: "imports", definition: "File A imports module B.", parent: "app.depends-on", source: K("file"), target: K("module", "external"), classifiers: ["swift.syntax.decls", "objc.text.decls"], examples: [] }),
+
+  // =========================== L2 framework (iOS) ===========================
+  // composition
+  l2({ id: "ios.swiftui.body-child", name: "body child", definition: "SwiftUI view A constructs view B in its body (or in a @ViewBuilder member it calls).", parent: "app.renders", source: KL(UI_SRC, "ios.swiftui.view"), target: KL(["type"], "ios.swiftui.view"), attrs: { conditional: "true", via: "body | builder" }, classifiers: ["ios.swiftui.composition"], examples: ["var body: some View { VStack { HeaderView() } }"] }),
+  l2({ id: "ios.uikit.add-subview", name: "adds subview", definition: "UIKit type A adds an instance of view B to its hierarchy (addSubview, addArrangedSubview, insertSubview) or holds it as a view-typed stored subview.", parent: "app.renders", source: KL(["type"], "ios.uikit.view", "ios.uikit.view-controller"), target: KL(["type"], "ios.uikit.view"), classifiers: ["ios.uikit.composition"], examples: ["view.addSubview(headerView)"] }),
+  l2({ id: "ios.uikit.add-child", name: "embeds child controller", definition: "View controller A embeds view controller B (addChild, viewControllers of a container).", parent: "app.renders", source: KL(["type"], "ios.uikit.view-controller"), target: KL(["type"], "ios.uikit.view-controller"), classifiers: ["ios.uikit.composition"], examples: ["addChild(pageVC)"] }),
+  l2({ id: "ios.uikit.registers-cell", name: "registers cell", definition: "A registers or dequeues cell / reusable view class B for a table or collection.", parent: "app.renders", source: K("type"), target: KL(["type"], "ios.uikit.view.table-cell", "ios.uikit.view.collection-cell"), classifiers: ["ios.uikit.composition"], examples: ["tableView.register(ProjectCell.self, ...)"] }),
+  l2({ id: "ios.swiftui.hosts-root-view", name: "hosts SwiftUI root view", definition: "Code in A creates a UIHostingController (or subclass) whose rootView is SwiftUI view B; or hosting-controller subclass A is generic over B.", parent: "app.renders", source: K(...CODE), target: KL(["type"], "ios.swiftui.view"), attrs: { bridge: "uikit→swiftui" }, classifiers: ["ios.uikit.composition"], examples: ["UIHostingController(rootView: SettingsView())"] }),
+  l2({ id: "ios.swiftui.wraps-uikit", name: "wraps UIKit", definition: "Representable A returns UIKit view or controller B from makeUIView / makeUIViewController.", parent: "app.renders", source: KL(["type"], "ios.swiftui.representable"), target: KL(["type", "external"], "ios.uikit.view", "ios.uikit.view-controller"), attrs: { bridge: "swiftui→uikit" }, classifiers: ["ios.uikit.composition"], examples: [] }),
+  l2({ id: "ios.ib.custom-class", name: "IB custom class", definition: "Storyboard scene / xib object A is an instance of class B.", source: K("resource"), target: K("type", "external"), classifiers: ["ios.ib.storyboard"], examples: [], noUnifiedEquivalent: "identity binding between a nib object and its class; the class carries the semantics" }),
+  l2({ id: "ios.ib.outlet", name: "outlet type", definition: "Type A has an @IBOutlet of type B.", parent: "lang.references", source: K("type"), target: K("type", "external"), classifiers: ["ios.ib.storyboard"], examples: [] }),
+  // hosting
+  l2({ id: "ios.swiftui.scene-root", name: "scene root", definition: "App or Scene A shows view B as a WindowGroup / Window / DocumentGroup root.", parent: "app.hosts", source: KL(["type"], "ios.swiftui.app", "ios.swiftui.scene"), target: KL(["type"], "ios.swiftui.view"), attrs: { slot: "scene-root" }, classifiers: ["ios.swiftui.composition"], examples: ["WindowGroup { AppView() }"] }),
+  l2({ id: "ios.swiftui.tab", name: "tab", definition: "View A's TabView shows view B as a tab.", parent: "app.hosts", source: KL(UI_SRC, "ios.swiftui.view"), target: KL(["type"], "ios.swiftui.view"), attrs: { slot: "tab" }, classifiers: ["ios.swiftui.composition"], examples: ["TabView { TimelineTab().tabItem { ... } }"] }),
+  l2({ id: "ios.swiftui.stack-root", name: "navigation stack root", definition: "View A's NavigationStack / NavigationView / NavigationSplitView shows view B as its root or a column.", parent: "app.hosts", source: KL(UI_SRC, "ios.swiftui.view"), target: KL(["type"], "ios.swiftui.view"), attrs: { slot: "root | column" }, classifiers: ["ios.swiftui.composition"], examples: ["NavigationStack { CountriesList() }"] }),
+  l2({ id: "ios.uikit.root", name: "UIKit root", definition: "A sets view controller B as a window root, a navigation controller's root (init(rootViewController:), setViewControllers) or a tab bar controller's tab.", parent: "app.hosts", source: K(...CODE), target: KL(["type"], "ios.uikit.view-controller"), attrs: { slot: "root | tab" }, classifiers: ["ios.uikit.navigation"], examples: ["window.rootViewController = RootTabBarViewController()"] }),
+  // navigation
+  l2({ id: "ios.swiftui.navigation-link", name: "NavigationLink", definition: "View A has a NavigationLink whose destination constructs view B.", parent: "app.navigates-to", source: K(...UI_SRC), target: KL(["type"], "ios.swiftui.view"), attrs: { presentation: "push" }, classifiers: ["ios.swiftui.navigation"], examples: ["NavigationLink(destination: CountryDetails(...))"], multi: true }),
+  l2({ id: "ios.swiftui.navigation-destination", name: "navigationDestination", definition: "View A registers .navigationDestination whose content constructs view B (for a route type, isPresented or item).", parent: "app.navigates-to", source: K(...UI_SRC), target: KL(["type"], "ios.swiftui.view"), attrs: { presentation: "push", forType: "the route type" }, classifiers: ["ios.swiftui.navigation"], examples: [".navigationDestination(for: RouterDestination.self) { $0.view }"], multi: true }),
+  l2({ id: "ios.swiftui.sheet", name: "sheet", definition: "View A presents view B with .sheet.", parent: "app.navigates-to", source: K(...UI_SRC), target: KL(["type"], "ios.swiftui.view"), attrs: { presentation: "sheet" }, classifiers: ["ios.swiftui.navigation"], examples: [], multi: true }),
+  l2({ id: "ios.swiftui.full-screen-cover", name: "fullScreenCover", definition: "View A presents view B with .fullScreenCover.", parent: "app.navigates-to", source: K(...UI_SRC), target: KL(["type"], "ios.swiftui.view"), attrs: { presentation: "full-screen" }, classifiers: ["ios.swiftui.navigation"], examples: [], multi: true }),
+  l2({ id: "ios.swiftui.popover", name: "popover", definition: "View A presents view B with .popover (or .inspector).", parent: "app.navigates-to", source: K(...UI_SRC), target: KL(["type"], "ios.swiftui.view"), attrs: { presentation: "popover" }, classifiers: ["ios.swiftui.navigation"], examples: [], multi: true }),
+  l2({ id: "ios.uikit.push", name: "push", definition: "Code in A pushes view controller B (pushViewController, show(_:sender:)).", parent: "app.navigates-to", source: K(...CODE), target: KL(["type"], "ios.uikit.view-controller"), attrs: { presentation: "push" }, classifiers: ["ios.uikit.navigation"], examples: [], multi: true }),
+  l2({ id: "ios.uikit.present", name: "present", definition: "Code in A presents view controller B modally (present(_:animated:)).", parent: "app.navigates-to", source: K(...CODE), target: KL(["type"], "ios.uikit.view-controller"), attrs: { presentation: "modal" }, classifiers: ["ios.uikit.navigation"], examples: [], multi: true }),
+  l2({ id: "ios.uikit.show-detail", name: "show detail", definition: "Code in A shows view controller B as split detail (showDetailViewController).", parent: "app.navigates-to", source: K(...CODE), target: KL(["type"], "ios.uikit.view-controller"), attrs: { presentation: "detail" }, classifiers: ["ios.uikit.navigation"], examples: [], multi: true }),
+  l2({ id: "ios.uikit.present-dialog", name: "present alert", definition: "Code in A presents a UIAlertController (or subclass B).", parent: "app.presents-dialog", source: K(...CODE), target: K("type", "external"), classifiers: ["ios.uikit.navigation"], examples: ["present(UIAlertController(...), animated: true)"] }),
+  l2({ id: "ios.ib.segue", name: "storyboard segue", definition: "Storyboard scene (or its class) A has a segue to scene / class B (kind show, presentation, popover, showDetail, custom, embed excluded).", parent: "app.navigates-to", source: K("resource", "type"), target: K("resource", "type"), attrs: { presentation: "segue", kind: "storyboard segue kind" }, classifiers: ["ios.ib.storyboard"], examples: [] }),
+  l2({ id: "ios.ib.embed", name: "storyboard embed", definition: "Storyboard scene A embeds scene B (embed segue, relationship segue rootViewController / viewControllers).", parent: "app.hosts", source: K("resource", "type"), target: K("resource", "type"), classifiers: ["ios.ib.storyboard"], examples: [] }),
+  // state and injection
+  l2({ id: "ios.swiftui.owns-state-object", name: "owns @StateObject", definition: "View A owns ObservableObject B through @StateObject.", parent: "app.owns-state", source: KL(["type"], "ios.swiftui.view"), target: KL(["type"], "ios.combine.observable-object"), classifiers: ["ios.swiftui.state"], examples: [] }),
+  l2({ id: "ios.swiftui.state-observable", name: "owns @State object", definition: "View A owns @Observable object B through @State.", parent: "app.owns-state", source: KL(["type"], "ios.swiftui.view"), target: KL(["type"], "ios.observation.observable"), classifiers: ["ios.swiftui.state"], examples: ["@State private var viewModel = TimelineViewModel()"] }),
+  l2({ id: "ios.swiftui.observes-object", name: "observes @ObservedObject", definition: "View A observes ObservableObject B through @ObservedObject or @Bindable.", parent: "app.observes-state", source: KL(["type"], "ios.swiftui.view"), target: K("type"), classifiers: ["ios.swiftui.state"], examples: [] }),
+  l2({ id: "ios.swiftui.reads-environment-object", name: "reads @EnvironmentObject", definition: "View A reads ObservableObject B from the environment.", parent: "app.injects", source: KL(["type"], "ios.swiftui.view"), target: K("type", "external"), classifiers: ["ios.swiftui.state"], examples: [] }),
+  l2({ id: "ios.swiftui.environment-type", name: "reads @Environment(T.self)", definition: "View A reads @Observable object B from the environment by type.", parent: "app.injects", source: KL(["type"], "ios.swiftui.view"), target: K("type", "external"), classifiers: ["ios.swiftui.state"], examples: ["@Environment(RouterPath.self) private var routerPath"] }),
+  l2({ id: "ios.swiftui.provides-environment", name: "provides environment", definition: "Code in A injects an instance of B into the environment (.environment(obj) / .environmentObject(obj)).", parent: "app.provides", source: K(...CODE), target: K("type", "external"), classifiers: ["ios.swiftui.state"], examples: [".environment(routerPath)"] }),
+  l2({ id: "ios.uikit.holds-view-model", name: "holds view model", definition: "View controller A stores B (a non-UI project type) in a stored property it creates or receives at init.", parent: "app.owns-state", source: KL(["type"], "ios.uikit.view-controller"), target: K("type"), classifiers: ["ios.uikit.composition"], examples: ["private let viewModel: ProjectPageViewModelType = ProjectPageViewModel()"] }),
+  l2({ id: "ios.init-injection", name: "initializer injection", definition: "Type A receives B as an initializer parameter and stores it.", parent: "app.injects", source: K("type"), target: K("type", "external"), classifiers: ["ios.di.injection"], examples: ["init(interactor: CountriesInteractor)"] }),
+  l2({ id: "ios.tca.dependency", name: "@Dependency", definition: "Reducer A reads dependency client B through @Dependency.", parent: "app.injects", source: K("type"), target: K("type", "external"), classifiers: ["ios.di.injection"], examples: [] }),
+  l2({ id: "ios.tca.scope", name: "TCA scope", definition: "Reducer A composes child reducer B (Scope, ifLet, forEach, .reducer).", parent: "app.depends-on", source: KL(["type"], "ios.tca.reducer"), target: KL(["type"], "ios.tca.reducer"), classifiers: ["ios.tca.rules"], examples: [] }),
+  l2({ id: "ios.tca.store-of", name: "TCA store", definition: "View A holds a Store / StoreOf of reducer B.", parent: "app.observes-state", source: KL(["type"], "ios.swiftui.view"), target: KL(["type"], "ios.tca.reducer"), classifiers: ["ios.tca.rules"], examples: ["let store: StoreOf<GameFeature>"] }),
+  // deep links
+  l2({ id: "ios.swiftui.on-open-url", name: "onOpenURL", definition: "View / scene A handles opened URLs with .onOpenURL (or .onContinueUserActivity).", parent: "app.handles-deeplink", source: K(...UI_SRC), target: K("type", "external", "target"), classifiers: ["ios.deeplink.rules"], examples: [] }),
+  l2({ id: "ios.uikit.open-url-delegate", name: "openURL delegate", definition: "App / scene delegate A implements application(_:open:options:) / scene(_:openURLContexts:) / continue userActivity.", parent: "app.handles-deeplink", source: K("type", "function"), target: K("type", "external", "target"), classifiers: ["ios.deeplink.rules"], examples: [] }),
+
+  // =========================== L3 iOS architecture ===========================
+  l3({ id: "ios.arch.coordinator-starts", name: "coordinator starts", definition: "Coordinator A creates and starts child coordinator B.", parent: "app.depends-on", source: KL(["type"], "ios.arch.coordinator"), target: KL(["type"], "ios.arch.coordinator"), classifiers: ["ios.arch.coordinators"], examples: [], proposed: true }),
+];
+
+/** Relationship types that are only produced by reading other findings (never from a source site directly). */
+export const DERIVED_RELATIONSHIPS = new Set(["app.navigates-to"]);

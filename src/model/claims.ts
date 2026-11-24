@@ -1,0 +1,76 @@
+// Claims, evidence and findings: the epistemic core.
+//
+// A CLAIM is one classifier's statement about one fact: "node N has label L" or "N --type--> M". It has a polarity
+// (affirm, deny, or unknown = looked and could not decide), the classifier's own confidence (uncalibrated unless the
+// calibration table says otherwise), evidence sites, and provenance (derivedFrom: the findings it consumed).
+// Claims are immutable and never overwrite each other.
+//
+// A FINDING is the reconciled view of all claims about one fact, with a status and an aggregated confidence. The
+// graph shows findings; the claims behind every finding stay inspectable.
+
+export type Polarity = "affirm" | "deny" | "unknown";
+
+export interface Evidence {
+  file?: string;
+  line?: number;
+  col?: number;
+  endLine?: number;
+  /** What was seen: "inheritance clause", "NavigationLink destination", "index baseOf relation", ... */
+  construct: string;
+  note?: string;
+}
+
+export interface LabelFact { kind: "label"; subject: string; label: string }
+export interface EdgeFact { kind: "edge"; subject: string; type: string; object: string }
+export type Fact = LabelFact | EdgeFact;
+
+export interface Claim {
+  id: string;
+  fact: Fact;
+  classifier: string;
+  /** Correlation group (from the classifier catalog). */
+  group: string;
+  polarity: Polarity;
+  /** The classifier's stated confidence in [0, 1]. Not a probability unless calibrated. */
+  confidence: number;
+  /** True when the classifier is complete for this fact: its silence or denial is a "no" (e.g. the index for a type it compiled). */
+  complete?: boolean;
+  evidence: Evidence[];
+  /** Ids of findings (fact keys) this claim was derived from. */
+  derivedFrom?: string[];
+  /** Attributes the classifier attaches (presentation, conditional, via, sourceSemantics, ...). */
+  attrs?: Record<string, string | number | boolean>;
+}
+
+export type FindingStatus =
+  | "agreed" //    two or more independent correlation groups affirm; nobody credible denies
+  | "single" //    one group affirms; nobody denies
+  | "resolved" //  sources contradict but one side wins by policy (human, complete classifier, clear margin); losers listed
+  | "disputed" //  sources contradict and nobody wins: shown, not trusted, escalated
+  | "denied" //    the credible sources deny it
+  | "conditional" // derived from an input that is itself not trusted
+  | "unknown"; //  someone looked and could not decide
+
+export const TRUSTED: ReadonlySet<FindingStatus> = new Set(["agreed", "single", "resolved"]);
+
+export interface Finding {
+  key: string;
+  fact: Fact;
+  status: FindingStatus;
+  /** Aggregated confidence for the fact being true (calibrated per-classifier inputs, correlated evidence collapsed). */
+  confidence: number;
+  /** Claims supporting the outcome / opposing it. */
+  support: string[];
+  against: string[];
+  /** Independent groups that affirm. */
+  groups: string[];
+  /** The classifier whose claim decided the outcome. */
+  decidedBy?: string;
+  /** Merged attributes from supporting claims. */
+  attrs?: Record<string, string | number | boolean>;
+  /** Why the policy reached this status. */
+  reason: string;
+}
+
+export const factKey = (f: Fact): string => (f.kind === "label" ? `L|${f.subject}|${f.label}` : `E|${f.subject}|${f.type}|${f.object}`);
+export const isTrusted = (f: Finding | undefined): boolean => !!f && TRUSTED.has(f.status);

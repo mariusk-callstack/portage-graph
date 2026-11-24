@@ -1,0 +1,144 @@
+// The build pipeline: extract → classify (claims) → reconcile (findings) → validate → materialise → snapshot.
+import { existsSync, readFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import { runClassifiers, type Classifier } from "./classifiers/contract.js";
+import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
+import { writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
+import { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
+import { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
+import { factKey, type EdgeFact, type Finding, type LabelFact } from "./model/claims.js";
+import type { NodeRegistry } from "./model/nodes.js";
+import { concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { ClaimStore } from "./reconcile/store.js";
+
+/** An engineer's decision (.portage/decisions.json). */
+export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string }
+
+export interface BuildOptions extends IosOptions {
+  /** Where to write the snapshot (default <root>/.portage/graph). `false` = do not write. */
+  out?: string | false;
+  decisions?: Decision[];
+  /** Extra classifiers (plugins): reconciled with the built-ins as independent claim sources. */
+  classifiers?: Classifier<IosFacts>[];
+  /** Built-in classifiers to switch off by id. */
+  disable?: string[];
+}
+
+export interface Escalation { key: string; status: string; fact: LabelFact | EdgeFact; confidence: number; reason: string; claims: { classifier: string; polarity: string; confidence: number }[] }
+
+export interface BuildResult {
+  graph: WorkspaceGraph;
+  store: ClaimStore;
+  nodes: NodeRegistry;
+  facts: IosFacts;
+  header: SnapshotHeader;
+  escalations: Escalation[];
+  files?: { graphFile: string; claimsFile: string };
+  timings: Record<string, number>;
+}
+
+/** Facts whose disputes are worth a model's or an engineer's time: the ones that decide migration seams. */
+const IMPORTANT = new Set(["app.screen", "app.component", "app.navigator", "app.state.holder.view-model", "app.state.holder.store", "app.navigation.coordinator", "app.service", "app.data.repository", "app.data.model", "app.navigates-to", "ios.arch.screen", "lang.inherits", "lang.conforms"]);
+
+export async function build(rootArg: string, opts: BuildOptions = {}): Promise<BuildResult> {
+  const root = resolve(rootArg);
+  const log = opts.log ?? (() => {});
+  const issues = validateOntology().filter((i) => i.severity === "error");
+  if (issues.length) throw new Error(`ontology invalid: ${issues.map((i) => `${i.where}: ${i.message}`).join("; ")}`);
+  const t0 = performance.now();
+  const { facts, nodes } = await extractIos(root, opts);
+  const tExtract = performance.now() - t0;
+
+  const store = new ClaimStore();
+  const decisions = opts.decisions ?? loadDecisions(root);
+  const human: Classifier<IosFacts> = {
+    id: "human.assert",
+    after: IOS_CLASSIFIERS.map((c) => c.id),
+    run(ctx) {
+      for (const d of decisions) {
+        if (!nodes.has(d.subject)) { log(`decision skipped (unknown node ${d.subject})`); continue; }
+        const e = [{ construct: "engineer decision", ...(d.note ? { note: d.note } : {}) }];
+        if (d.label) ctx.label(d.subject, d.label, 1, e, { polarity: d.polarity ?? "affirm" });
+        else if (d.type && d.object && nodes.has(d.object)) ctx.edge(d.subject, d.type, d.object, 1, e, { polarity: d.polarity ?? "affirm" });
+      }
+    },
+  };
+  const disabled = new Set(opts.disable ?? []);
+  const classifiers = [...IOS_CLASSIFIERS.filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : [])];
+  const t1 = performance.now();
+  const run = await runClassifiers(classifiers, facts, nodes, store, log);
+  const tClassify = performance.now() - t1;
+
+  const t2 = performance.now();
+  const findings = store.allFindings();
+  for (const f of findings) {
+    const id = f.fact.kind === "label" ? f.fact.label : f.fact.type;
+    if (!(f.fact.kind === "label" ? isConcept(id) : isRelationship(id))) throw new Error(`undeclared ${f.fact.kind} ${id}`);
+  }
+  const graph = materialise(nodes, findings, store);
+  const escalations: Escalation[] = findings.filter((f) => (f.status === "disputed" || f.status === "conditional") && IMPORTANT.has(f.fact.kind === "label" ? f.fact.label : unifiedRelationship(f.fact.type) ?? f.fact.type))
+    .map((f) => ({ key: f.key, status: f.status, fact: f.fact as LabelFact | EdgeFact, confidence: f.confidence, reason: f.reason, claims: store.claimsFor(f.key).map((c) => ({ classifier: c.classifier, polarity: c.polarity, confidence: c.confidence })) }));
+  const tMaterialise = performance.now() - t2;
+
+  const stats = graphStats(graph, findings, store);
+  const header: SnapshotHeader = {
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, platform: "ios",
+    stats: { ...stats, projectKind: facts.kind.primary, index: facts.index ? { files: facts.index.files, occurrences: facts.index.occurrences } : null, classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, extractTimingsMs: facts.timings },
+  };
+  const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
+  const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
+  const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
+  return { graph, store, nodes, facts, header, escalations, ...(files ? { files } : {}), timings };
+}
+
+function loadDecisions(root: string): Decision[] {
+  const p = join(root, ".portage", "decisions.json");
+  if (!existsSync(p)) return [];
+  try { return JSON.parse(readFileSync(p, "utf8")) as Decision[]; } catch { return []; }
+}
+
+const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m]));
+
+function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore): WorkspaceGraph {
+  const g = new WorkspaceGraph();
+  const labels = new Map<string, MaterialNode["labels"]>();
+  for (const f of findings) {
+    if (f.fact.kind !== "label" || f.status === "denied") continue;
+    const c = concept(f.fact.label)!;
+    const classifiers = [...new Set(store.claimsFor(f.key).filter((x) => f.support.includes(x.id)).map((x) => x.classifier))].sort();
+    (labels.get(f.fact.subject) ?? labels.set(f.fact.subject, []).get(f.fact.subject)!).push({
+      label: f.fact.label, layer: c.layer, status: f.status, confidence: round(f.confidence), classifiers,
+      ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
+    });
+  }
+  for (const n of nodes.all()) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
+  for (const f of findings) {
+    if (f.fact.kind !== "edge" || f.status === "denied") continue;
+    const claims = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));
+    const m = MAPPING.get(f.fact.type);
+    const unified = unifiedRelationship(f.fact.type);
+    const e: MaterialEdge = {
+      id: factKey(f.fact).slice(2), type: f.fact.type, source: f.fact.subject, target: f.fact.object, status: f.status, confidence: round(f.confidence),
+      classifiers: [...new Set(claims.map((x) => x.classifier))].sort(),
+      ...(unified && unified !== f.fact.type ? { unified } : {}),
+      ...(f.attrs || m?.attrs ? { attrs: { ...(m?.attrs ?? {}), ...(f.attrs ?? {}) } } : {}),
+      evidence: claims.flatMap((c) => c.evidence).slice(0, 3).map((x) => ({ ...(x.file ? { file: x.file } : {}), ...(x.line ? { line: x.line } : {}), construct: x.construct })),
+    };
+    g.addEdge(e);
+  }
+  return g;
+}
+
+const round = (x: number) => Math.round(x * 1000) / 1000;
+
+export function graphStats(g: WorkspaceGraph, findings: Finding[], store: ClaimStore): Record<string, unknown> {
+  const status: Record<string, number> = {};
+  for (const f of findings) status[`${f.fact.kind}:${f.status}`] = (status[`${f.fact.kind}:${f.status}`] ?? 0) + 1;
+  const kinds: Record<string, number> = {};
+  for (const n of g.nodes()) kinds[n.kind] = (kinds[n.kind] ?? 0) + 1;
+  const edgeTypes: Record<string, number> = {};
+  for (const e of g.edges()) edgeTypes[e.type] = (edgeTypes[e.type] ?? 0) + 1;
+  const labelCounts: Record<string, number> = {};
+  for (const n of g.nodes()) for (const l of n.labels) if (l.status === "agreed" || l.status === "single" || l.status === "resolved") labelCounts[l.label] = (labelCounts[l.label] ?? 0) + 1;
+  return { nodes: g.order, edges: g.size, claims: store.size.claims, facts: store.size.facts, findingStatus: status, nodeKinds: kinds, edgeTypes, labelCounts };
+}

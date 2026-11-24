@@ -1,0 +1,70 @@
+{
+ "app": "icecubes",
+ "madeBy": "assistant-made (Claude hand labels from the same excerpt Apex sees, blind to Apex votes)",
+ "items": [
+  {
+   "q": "StatusEmbeddedView",
+   "file": "Packages/StatusKit/Sources/StatusKit/Embed/StatusEmbeddedView.swift",
+   "stratum": "swiftui-view",
+   "truth": "ui.component",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "UIKitTextView",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/UITextView/TextView.swift",
+   "stratum": "uikit-view",
+   "truth": "ui.component",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "MediaUIZoomableContainer.ZoomableScrollView.Coordinator",
+   "file": "Packages/MediaUI/Sources/MediaUI/MediaUIZoomableContainer.swift",
+   "stratum": "name:coordinator",
+   "truth": "none",
+   "note": "representable coordinator",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "StatusEditor.MediaIngestionService",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Services/MediaIngestionService.swift",
+   "stratum": "name:service",
+   "truth": "service",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "MediaUIZoomableContainer",
+   "file": "Packages/MediaUI/Sources/MediaUI/MediaUIZoomableContainer.swift",
+   "stratum": "name:di",
+   "truth": "ui.component",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "StatusEditor.CategorizedEmojiContainer",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Components/CategorizedEmojiContainer.swift",
+   "stratum": "name:di",
+   "truth": "data.model",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "StatusEditor.MediaIngestionService.Result",
+   "file": "Packages/StatusKit/Sources/StatusKit/Editor/Services/MediaIngestionService.swift",
+   "stratum": "random",
+   "truth": "data.model",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  },
+  {
+   "q": "NotificationServiceContentProvider",
+   "file": "IceCubesNotifications/NotificationService.swift",
+   "stratum": "random",
+   "truth": "service",
+   "note": "",
+   "at": "2026-11-23T15:53:44Z"
+  }
+ ]
+}

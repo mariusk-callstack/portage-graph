@@ -1,0 +1,11 @@
+{
+  "madeBy": "assistant-made: each sampled edge judged by reading the source at its evidence line (eval/sample_edges.py seed 11, 10 per group, before the fixes made after reading them)",
+  "groups": {
+    "navigation":      {"right": 10, "n": 10, "notes": ["#7 right; its evidence line pointed at the start of the modifier chain (fixed: sites now anchor at the member name)"]},
+    "navigation-flow": {"right": 10, "n": 10, "notes": ["edges mean 'registered destination reachable from this stack' (withAppRouter / withSheetDestinations), true in that sense"]},
+    "renders":         {"right": 10, "n": 10, "notes": []},
+    "hosts":           {"right": 10, "n": 10, "notes": []},
+    "state":           {"right": 9,  "n": 10, "notes": ["#2 `@State var contentFilter = TimelineContentFilter.shared` is a singleton held in @State: observed, not owned (fixed afterwards)"]}
+  },
+  "total": {"right": 49, "n": 50}
+}

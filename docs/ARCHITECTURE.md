@@ -1,0 +1,287 @@
+# Portage Graph — Classification and Relationship Architecture (iOS)
+
+This document specifies how Portage Graph turns an iOS workspace into a graph. It covers the classifier abstraction and how classifiers compose, confidence aggregation, dispute resolution, relationship discovery, and unification. Node classifications and relationships are treated alike throughout: both are **claims** made by classifiers and reconciled into **findings**.
+
+Companion documents, both generated from the code's data:
+- [ONTOLOGY.md](ONTOLOGY.md): the vocabulary.
+- [CLASSIFIERS.md](CLASSIFIERS.md): every classifier.
+
+Measured accuracy is in [../eval/RESULTS.md](../eval/RESULTS.md).
+
+Contents:
+1. Where the design comes from
+2. Graph construction pipeline (iOS)
+3. The claim model
+4. The classifier contract
+5. Composition and scheduling
+6. Relationship discovery
+7. Confidence and calibration
+8. Reconciliation and dispute resolution
+9. Unification
+10. Efficiency and escalation
+11. Extending
+12. What is deliberately not done
+
+---
+
+## 1. Where the design comes from
+
+Every design choice below was measured in the research rounds under `research/`, and only the winning variant was kept:
+
+| Decision | Kept | Rejected | Evidence |
+|---|---|---|---|
+| Structure parser | swift-syntax helper (0 parse failures) | tree-sitter-swift (fails on up to 18% of modern Swift files), Joern (recall ≤ 0.31, 8 GB) | discovery 1–2 |
+| Resolved references | compiler index store (F1 0.93–1.00) | SourceKit-LSP (19–57 s per app, nothing when cold) | discovery 2 §3 |
+| Fallback without an index | precision-first syntax resolution | permissive scoped resolution (higher recall, lower precision) | discovery 2 §3 |
+| Identity | module-qualified name + kind descriptor; file suffix only on collision | path-based ids (239× more churn), position-based ids (14,632×) | discovery 2 §5 |
+| Store | Graphology behind a domain wrapper with secondary indexes | ngraph, graphlib, Cytoscape.js | discovery 2 §4 |
+| Snapshot | canonical NDJSON | a single JSON document (fails near 500k nodes) | discovery 2 §7 |
+| Labels | multi-layer findings with status and provenance | a single class per node | knowledge-graph deck |
+| Dispute policy | `contested`: engineer, then complete source, then specific beats general by margin; losers named | silent overrides, majority vote | discovery 4 |
+| More cheap classifiers | only independent and good ones | folder conventions lowered accuracy from 0.846 to 0.727 | discovery 3 §7 |
+| Roles | structural evidence; names only as weak priors in their own group | name rules (rules stated at 0.95 were right 58–71% of the time) | discovery 2 §6, ontology v0.3 |
+
+This library keeps the measured choices and rebuilds the extractor for accuracy (§6.1).
+
+---
+
+## 2. Graph construction pipeline (iOS)
+
+```
+extract (analyzers: facts + node identity)
+  project reader  → targets, modules, file membership, Info.plist entry points, project kind
+  swiftsyntax-extract v2 (Swift helper) → declarations, scope-attributed references, call sites, bindings
+  indexstore-extract (Swift helper) → compiler index occurrences (optional, from an existing DerivedData store)
+  Objective-C text reader, Interface Builder reader
+classify (classifiers: claims)    — 44 classifiers, ordered by declared dependencies
+reconcile (findings)             — incremental per fact, then ontology constraints per node / node pair
+validate                         — every finding's label / relationship is declared in the ontology
+materialise                      — Graphology multigraph; edges carry unified type + normalised attributes
+snapshot                         — graph.ndjson (header, nodes, edges), claims.ndjson (every claim + evidence), escalations.json
+```
+
+The build never runs project code. Package.swift is read as text, and there are no xcodebuild side effects. It writes only to its output folder.
+
+---
+
+## 3. The claim model
+
+```ts
+type Polarity = "affirm" | "deny" | "unknown";          // unknown = "looked, could not decide"
+interface Evidence { file?: string; line?: number; col?: number; construct: string; note?: string }
+type Fact = { kind: "label"; subject: string; label: string }
+          | { kind: "edge"; subject: string; type: string; object: string };
+
+interface Claim {
+  id: string; fact: Fact;
+  classifier: string; group: string;   // correlation group (catalog)
+  polarity: Polarity;
+  confidence: number;                  // the classifier's own score; calibrated only where measured
+  complete?: boolean;                  // this classifier would have seen it: its denial is a "no"
+  evidence: Evidence[];
+  derivedFrom?: string[];              // finding keys this claim consumed (provenance across layers)
+  attrs?: Record<string, string | number | boolean>;   // presentation, conditional, via, sourceSemantics...
+}
+
+interface Finding {
+  key: string; fact: Fact;
+  status: "agreed" | "single" | "resolved" | "disputed" | "denied" | "conditional" | "unknown";
+  confidence: number;                  // aggregated (§7), not a raw score
+  support: string[]; against: string[];// claim ids on each side: nobody wins silently
+  groups: string[]; decidedBy?: string; reason: string;
+}
+```
+
+- A node can carry any number of labels from any layer, and two nodes can be joined by any number of typed relationships. Each label and each relationship is its own finding.
+- Claims are immutable. Repeated sites from one classifier merge into one claim that collects the evidence (up to 8 sites).
+- `agreed`, `single` and `resolved` findings are **trusted**: queries return them by default, and downstream classifiers read only these. Disputed and conditional findings are returned separately as "uncertain". Denied findings are kept in `claims.ndjson` and left out of the graph.
+
+---
+
+## 4. The classifier contract
+
+```ts
+interface Classifier<F> {
+  id: string;                 // must exist in the catalog
+  after?: string[];           // classifiers whose findings it consumes
+  run(ctx: ClassifierContext<F>): void | Promise<void>;
+}
+interface ClassifierContext<F> {
+  facts: F; nodes: NodeRegistry;
+  label(subject, label, confidence, evidence, opts?): void;          // opts: polarity, complete, derivedFrom, attrs
+  edge(subject, type, object, confidence, evidence, opts?): void;
+  hasLabel(node, label): boolean;            // trusted, label or any descendant
+  labels(node, includeUntrusted?): Finding[];
+  nodesWithLabel(label): string[];
+  edges(type, { from?, to?, includeUntrusted? }): Finding[];   // type matches its refinements
+  finding(fact): Finding | undefined;
+  claimsOf(findingKey): readonly Claim[];    // read-only provenance
+}
+```
+
+The runtime enforces the contract on every call:
+- An undeclared label or relationship is rejected.
+- A label or relationship the ontology does not list for this classifier is rejected. During development this caught two real ontology gaps: the macro-synthesised `Observable` conformance, and unification targets with no emitter.
+- Unknown nodes and out-of-range confidences are rejected.
+
+What the contract supports:
+
+| Need | How |
+|---|---|
+| Classify one artifact or a group | A classifier iterates whatever it likes and claims per artifact. Group-level facts are claims on a group node (workspace, target, module). |
+| Discover and classify relationships | `edge()` with a typed relationship. Several relationships between the same two nodes are independent findings. |
+| Several labels per artifact | Independent findings per label; only declared `excludes` constrain them. |
+| Confidence and evidence on everything | Required arguments. |
+| Unknown or inconclusive outcomes | `polarity: "unknown"`. Absence is never a denial unless the classifier is `complete` for the fact. |
+| Depend on earlier labels or relationships | `after` plus the read API, which returns trusted findings only. |
+| Independent execution and replacement | Classifiers share nothing but the store. A competing implementation of the same question is another claim source in its own correlation group, reconciled with the first. `BuildOptions.disable` switches a built-in off, and `classifiers` adds plugins. |
+| Engineer decisions | `human.assert` reads `.portage/decisions.json` and wins reconciliation. It is the only source allowed to claim any declared fact. |
+
+---
+
+## 5. Composition and scheduling
+
+Classifiers are topologically ordered by `after`, and cycles are an error. Higher layers consume lower ones: L0/L1 facts → L2 framework labels and relationships → L3 architecture → L4 unification and reach.
+
+**Example: a unified navigation edge composed from lower layers.** `ProjectPageViewController.swift:921` contains `self.present(UINavigationController(rootViewController: dialog))`. The edge it produces is built in six steps:
+
+1. **Syntax (analyzer).** The call site is recorded with structured arguments: a construction `UINavigationController` wrapping identifier `dialog`, bound locally to `MessageDialogViewController.configuredWith(...)`.
+2. **L1.** The compiler index confirms `MessageDialogViewController` is a project class, and `swift.index.relations` gives its superclass chain.
+3. **L2 label.** `ios.rule.framework-supertypes` labels it `ios.uikit.view-controller` (closure reaches `UIViewController`).
+4. **L2 relationship.** `ios.uikit.navigation` resolves the argument through the wrapper and the static factory and claims `ProjectPageViewController —ios.uikit.present→ MessageDialogViewController`. The edge carries `presentation=modal` and `fn=` the function that presents.
+5. **L3.** `ios.arch.screens` reads the trusted present edge and claims `ios.arch.screen.view-controller`, with `derivedFrom` the edge.
+6. **L4.** `unify.labels` claims `app.screen` (rule `u.screen.uikit`, `sourceSemantics=ios.arch.screen.view-controller`). The edge is an `app.navigates-to` by subsumption, so a query for `app.navigates-to` finds it.
+
+Each step reads only trusted findings from the step before, and each claim records what it consumed.
+
+Flow composition goes one step further. `ios.arch.flow` derives `app.navigates-to` from `lang.calls` plus a navigation edge performed in the called function. For example, IceCubes tabs call `withAppRouter()`, which registers the destinations. The derived edge carries `via=flow`, the hop count, and the derivation.
+
+---
+
+## 6. Relationship discovery
+
+### 6.1 Extraction built for exact attribution
+
+The swift-syntax helper (v2, `swift/swiftsyntax-extract`) differs from the earlier research extractor in what makes relationships accurate:
+
+- **Exact attribution.** Every reference is attributed by the parser to its innermost type- or member-level declaration, not by line ranges. It carries `line:col`, so it joins exactly with compiler-index occurrences.
+- **Region.** Each reference knows its region: rendered view-builder content, a navigation destination (`.sheet { X }`, `NavigationLink(destination: X)`), an action closure (`Button { }`, `.task { }`), or a label. A view constructed in a sheet is presented, not rendered. A view constructed in a `Button` action is neither.
+- **Builder path.** Each reference records its path of enclosing constructions and modifiers (`NavigationStack › List`, `.sheet2`) and whether it is conditional (`if` / `switch` / `?:`).
+- **Structured call sites.** Navigation, composition, state and injection sites record their arguments: constructions, identifiers, maker calls, static factories, casts, `X.self`, wrapped root controllers. Local bindings (`let vc = X.configuredWith(...)`, including operator pipelines such as `|> \.a .~ b`) are recorded per declaration.
+- **Property references in builder positions.** `var body: some View { content }` and `WindowGroup { appDelegate.rootView }` are recorded, so builders reached through properties are followed.
+
+### 6.2 Resolution
+
+A name is resolved in Swift's lookup order:
+1. enclosing types, innermost first;
+2. the file's module;
+3. project modules the file imports or its target depends on;
+4. the framework knowledge table (`src/ios/frameworks.ts`, SDK and third-party types as data).
+
+Static factories and makers are followed to their return type (`X.make()`, `Self`). With an index, the occurrence at the same position wins. Syntax answers only where the index has nothing, and the index never denies outside the files it compiled.
+
+### 6.3 Two independent sources for L1 edges
+
+Inheritance, conformance, references, constructions and calls are claimed by both `swift.syntax.*` (group `syntax`) and `swift.index.*` (group `compiler`). Where the index covers a file it is **complete**:
+- it confirms syntax edges, which become `agreed`;
+- it denies those it never saw, provided every syntax site lies in indexed files. Typical denials are code in inactive `#if` branches and a name that syntax resolved to the wrong type.
+
+On Kickstarter this produced 42k agreed edges and 4.9k denials.
+
+### 6.4 Framework relationships
+
+Navigation is resolved from destinations, including indirect routes:
+- builder members and route switches;
+- presenting wrappers learned from their bodies, e.g. `.sheet2(content:)` → `InspectableSheet(popupBuilder:)` → `.sheet(content: popupBuilder)`;
+- UIKit push/present whose argument is a construction, a binding, a factory, a navigation controller wrapping a controller, or a hosting controller wrapping a SwiftUI view;
+- alerts presented as dialogs (not navigation).
+
+Composition covers:
+- body children (conditional flagged);
+- tabs, stack roots and scene roots, including custom containers learned from their bodies (`NavigationTab { X }`);
+- subviews, child controllers, cells, hosting root views and representables.
+
+State covers ownership vs observation (`@StateObject`, `@State` of an `@Observable` object, `@ObservedObject` / `@Bindable`, a singleton held in `@State` counted as observed), environment provision and consumption, initializer injection and TCA dependencies.
+
+---
+
+## 7. Confidence and calibration
+
+- A classifier's stated confidence is a **ranking, not a probability**, unless the calibration table (`src/reconcile/calibration.ts`) has a measured accuracy for that classifier and fact type. Then the measurement replaces it, with the source cited (for example, syntax `renders` edges were measured right 99.6% of the time against the index).
+- **Individual vs aggregated.** Claims keep their own confidence. A finding's confidence is the aggregate (§8), and reports never present one as the other.
+- **Correlated evidence** is collapsed before combining. Within a correlation group the strongest claim speaks. A group whose members contradict each other speaks only if one side leads by the margin; otherwise it abstains.
+- **Combination** across independent groups is a log-odds sum of calibrated inputs, capped at 0.99. Two weak independent sources make a stronger one. Ten samples of one model do not.
+- **Derived claims** never exceed their inputs. Unification uses min(rule ceiling, platform finding).
+- **Not done (needs gold data).** Per-cell isotonic calibration and a learned label model (Dawid–Skene / Snorkel) per predicate. The survey (`research/ontology/survey.md` §3) recommends switching to them once a predicate has three or more independent sources over a large corpus. Today most facts have one or two.
+
+---
+
+## 8. Reconciliation and dispute resolution
+
+Deterministic and order-independent (`src/reconcile/reconcile.ts`, `store.ts`). Per fact:
+
+1. **Engineer.** A `human.assert` claim decides. The other side is listed as overridden.
+2. **Unknowns only** → `unknown` (someone looked and could not decide). No claim at all → no finding: absence is not denial.
+3. **Collapse per correlation group** (§7).
+4. **Completeness.** A classifier complete for the fact settles it either way. Examples: the index for the supertypes of a type it compiled; the manifest for target membership.
+5. **Agreement.** Affirming groups and no denial → `agreed` (two or more groups) or `single`, with the combined confidence.
+6. **Contradiction between groups.** The side with the higher combined confidence wins only by a clear margin (0.25) → `resolved` (affirmed) or `denied`, with the losers named. Within the margin → `disputed`: the finding is kept and shown, but not trusted, and it is escalated (§10).
+
+Then **ontology constraints**, per node and per node pair:
+- **Exclusive labels** (`app.screen` vs `app.component`, `app.state.holder` vs `app.service`). A margin of half the base margin (0.125) denies the weaker label, with the reason "excluded by …"; otherwise both are disputed.
+- **Exclusive relationship types.** `lang.inherits` vs `lang.conforms` between the same pair: the complete source wins, else by margin, else disputed.
+- These constraints apply between symbols, never to file-level aggregate edges (discovery 3: 1,264 false disputes came from that).
+
+How each case the brief names is handled:
+
+| Case | Handling |
+|---|---|
+| Several classifiers find the same label / relationship | Independent groups → `agreed`, confidence combined; the same group → counted once |
+| Same finding, different confidences | Strongest claim per group; calibrated values replace stated ones where measured |
+| Contradictory labels | Exclusivity constraint: clear margin decides, otherwise both `disputed` |
+| Disagreement on existence | Affirm vs deny across groups: completeness, then margin, otherwise `disputed` |
+| Disagreement on type | Exclusive relationship types (`inherits` / `conforms`): completeness, then margin |
+| Disagreement on direction | A → B and B → A are separate facts. Both can be true (mutual navigation). Where the ontology forbids it (inheritance cycles), the complete index decides |
+| Some classifiers cannot decide | `unknown` claims are kept and shown; they never count as denial |
+| Higher layer depends on uncertain lower layer | Readers see trusted findings only, so nothing is derived from a disputed input. A classifier that chooses to read untrusted input must mark its claim `conditional` |
+
+The policy is unit-tested case by case (`test/reconcile.test.ts`, including the knowledge-graph deck's ProfileCard example).
+
+---
+
+## 9. Unification
+
+Specified with its full tables in [ONTOLOGY.md § Unification](ONTOLOGY.md#unification). The process in brief:
+
+1. **Nodes.** For each rule (`src/ontology/unification.ts`): find nodes carrying a trusted `from` label, check the rule's condition, and claim the `app.*` label. The claim carries `derivedFrom`, `sourceSemantics`, `platform` and `rule`, at confidence min(ceiling, platform finding). Screens and navigators are unified before components, because a component is a UI construct with no screen, navigator or dialog finding.
+2. **Relationships.** Subsumption: platform types refine unified ones (`ios.swiftui.sheet` IS-A `app.navigates-to`). Materialised edges carry `unified` plus normalised attributes (`presentation=sheet`). Multi-hop unified edges are derived claims with provenance (`ios.arch.flow`).
+3. **No equivalent.** `noUnifiedEquivalent` with the reason, e.g. `ios.ib.custom-class` is an identity binding and `swift.extends-type` is not specialization.
+4. **Semantic compatibility before naming.** Each relationship mapping states why the semantics are compatible. Each node rule states what the unified label loses: a TCA reducer unifies to the parent `app.state.holder`, because neither view model nor store fits.
+5. **Contradictions** between unified interpretations are resolved by the same reconciliation, using unified `excludes`.
+6. **Future platforms** add their own L2/L3 concepts and rules mapping to the same `app.*` vocabulary. The unified layer contains nothing iOS-specific.
+
+---
+
+## 10. Efficiency and escalation
+
+- Findings are recomputed lazily, only for facts touched since the last read. Constraints are rechecked only on the nodes and pairs those facts touch.
+- One claim per (classifier, polarity, fact): repeated sites only add evidence.
+- No model is called during a build. Disputed and conditional findings on facts that decide migration seams are written to `escalations.json` with their claims. These are screen, component, navigator, view model, store, coordinator, service, repository, data model, `navigates-to` and supertypes. An adjudicator (`model.roles`, proposed) answers only those, from cached answers, as a separate correlation group. That is selective escalation: research measured unanimous votes right 91–95% of the time and majority votes 39–51%, so only unanimous answers are worth trusting.
+- The index store is read once per build (Kickstarter: 2,022 files, 612k occurrences in 0.9 s). The Swift helpers are built once and rebuilt incrementally when their source changes.
+
+---
+
+## 11. Extending
+
+- **New concept or relationship.** Add it to `src/ontology/` with a definition, detection routes, valid endpoints and classifiers. `npm test` validates. `portage-graph docs` regenerates the catalogs.
+- **New framework.** Add rows to `src/ios/frameworks.ts` (external type → module, kind, concepts, supertypes). App-private UI frameworks belong in a user table, not built in.
+- **New classifier.** Add a catalog entry (group, method, inputs, completeness, limitations), list it on the concepts and relationships it may emit, and implement `Classifier<IosFacts>`. Pass it in `BuildOptions.classifiers` for a plugin. It is reconciled with the built-ins and never overrides them silently.
+
+---
+
+## 12. What is deliberately not done
+
+- **Index preparation** (running `xcodebuild` to produce a store). The library reads an existing DerivedData store. Research round 3 found that building the index is the hard part (3 of 11 repos built unassisted).
+- **Build-free index** (swiftc with stub modules). Measured in research to improve edges (recall 0.68 → 0.82) but not roles. It is a proposed classifier in the same correlation group as the index.
+- **Objective-C references.** Declarations and supertypes are read; method bodies are not (`objc.index` proposed).
+- **Runtime evidence and joint whole-graph inference.** Proposed (`ios.runtime.trace`). The constraint pass is the deterministic subset of joint inference.

@@ -1,0 +1,49 @@
+// Compiler index (index store) reading and role decoding. The index is the type-checked view: resolved references,
+// supertypes, calls. A file with no occurrences was not compiled by the indexed scheme: the index says nothing about it
+// (it never denies there).
+import { existsSync, readdirSync, statSync } from "node:fs";
+import { join } from "node:path";
+import { ensureTool, runTool } from "../tools.js";
+
+export interface IRel { usr: string; name: string; kind: string; roles: number }
+export interface IOcc { usr: string; name: string; kind: string; roles: number; line: number; col: number; module: string; system: boolean; rels: IRel[] }
+export interface IFile { file: string; occurrences: IOcc[] }
+
+// IndexStoreDB SymbolRole raw values
+export const ROLE = {
+  declaration: 1, definition: 2, reference: 4, read: 8, write: 16, call: 32, dynamic: 64, addressOf: 128, implicit: 256,
+  childOf: 512, baseOf: 1024, overrideOf: 2048, receivedBy: 4096, calledBy: 8192, extendedBy: 16384, accessorOf: 32768, containedBy: 65536, ibTypeOf: 131072,
+} as const;
+export const has = (roles: number, r: number) => (roles & r) !== 0;
+
+export const TYPE_SYMBOL_KINDS = new Set(["class", "struct", "enum", "protocol", "typealias", "extension"]);
+
+/** Module of a Swift USR (`s:7SwiftUI4ViewP` → SwiftUI); undefined for Clang USRs. */
+export function usrModule(usr: string): string | undefined {
+  const m = /^s:(?:e:s:)?(\d+)/.exec(usr);
+  if (!m) return undefined;
+  const len = Number(m[1]);
+  const start = m.index + m[0].length;
+  return usr.slice(start, start + len);
+}
+
+/** Find an index DataStore: explicit path, a DerivedData folder, or a build folder containing Index.noindex/DataStore. */
+export function findDataStore(p: string): string | undefined {
+  const cands = [p, join(p, "DataStore"), join(p, "Index.noindex", "DataStore"), join(p, "Index", "DataStore")];
+  for (const c of cands) if (existsSync(join(c, "v5")) || existsSync(join(c, "records"))) return c;
+  // DerivedData/<Project-hash>/Index.noindex/DataStore
+  try {
+    for (const e of readdirSync(p)) {
+      const d = join(p, e, "Index.noindex", "DataStore");
+      if (existsSync(d) && statSync(d).isDirectory()) return d;
+    }
+  } catch { /* not a dir */ }
+  return undefined;
+}
+
+export async function readIndex(store: string, root: string, absFiles: string[], log: (m: string) => void = () => {}): Promise<Map<string, IOcc[]>> {
+  const bin = ensureTool("indexstore-extract", log);
+  const out = new Map<string, IOcc[]>();
+  await runTool<IFile>(bin, [store, root], absFiles, (f) => { if (f.occurrences.length) out.set(f.file, f.occurrences); });
+  return out;
+}

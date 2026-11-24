@@ -1,0 +1,11 @@
+{
+  "madeBy": "assistant-made: fresh sample (eval/sample_edges.py seed 23, 6 per group) drawn after the seed-11 fixes, judged by reading the source; not looked at while tuning",
+  "groups": {
+    "navigation":      {"right": 5, "n": 6, "notes": ["#4 present(nav) where nav is a project NavigationController subclass: target should be the wrapped root screen (fixed afterwards)", "#2 right edge, but confidence 0.5 and inline=true: a route switch inside Group was not recognised (fixed afterwards)"]},
+    "navigation-flow": {"right": 6, "n": 6, "notes": []},
+    "renders":         {"right": 5, "n": 6, "notes": ["#3 CountryDetails body-child ModalFlagView: the builder modalDetailsView() is only used as sheet content (fixed afterwards: builder outputs count as rendered only if the builder is used in a render position)"]},
+    "hosts":           {"right": 6, "n": 6, "notes": ["#6 source is test code (true edge)"]},
+    "state":           {"right": 6, "n": 6, "notes": []}
+  },
+  "total": {"right": 28, "n": 30}
+}

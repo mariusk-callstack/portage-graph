@@ -1,0 +1,56 @@
+// Output of swiftsyntax-extract v2 (see swift/swiftsyntax-extract/Sources/swiftsyntax-extract/main.swift).
+
+export interface SAttr { n: string; a?: string }
+export interface SParam { l?: string; n: string; t?: string }
+export interface SDecl {
+  i: number;
+  k: "class" | "struct" | "enum" | "actor" | "protocol" | "extension" | "typealias" | "func" | "init" | "deinit" | "subscript" | "var" | "case";
+  n: string;
+  q: string;
+  p: number;
+  l: number;
+  el: number;
+  inh?: string[];
+  attrs?: SAttr[];
+  mods?: string[];
+  t?: string;
+  init?: { k: string; n?: string; q?: string };
+  computed?: boolean;
+  params?: SParam[];
+  sig?: string;
+  ret?: string;
+  gen?: string;
+  whereClause?: string;
+  bodyRoot?: string;
+}
+export interface SRef {
+  d: number;
+  n: string;
+  k: "type" | "construct" | "call" | "mcall" | "static" | "expr" | "member" | "prop";
+  l: number;
+  c: number;
+  q?: string;
+  r?: string;
+  path?: string[];
+  cond?: boolean;
+  lbl?: string;
+}
+export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean }
+export interface SSite { d: number; callee: string; base?: string; l: number; c: number; args: SArg[]; r?: string }
+export interface SBinding { d: number; n: string; l: number; ctor?: string; ctorQ?: string; call?: string; callBase?: string; t?: string; cast?: string }
+export interface SFile {
+  file: string;
+  loc: number;
+  errors: boolean;
+  failed?: boolean;
+  head: string;
+  imports: { m: string; l: number; testable?: boolean }[];
+  decls: SDecl[];
+  refs: SRef[];
+  sites: SSite[];
+  bindings: SBinding[];
+  macros: { n: string; l: number; d: number }[];
+}
+
+export const TYPE_KINDS = new Set(["class", "struct", "enum", "actor", "protocol", "typealias"]);
+export const isTypeDecl = (d: SDecl) => TYPE_KINDS.has(d.k);

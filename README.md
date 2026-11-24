@@ -1,0 +1,69 @@
+# portage-graph
+
+A knowledge graph of an **iOS** workspace, built for migration work. It produces a typed property multigraph of files, targets, modules, types and members, in which:
+- every node carries several labels at once, on five semantic layers (filesystem, language, framework, iOS architecture, unified application semantics);
+- relationships are typed at the same layers;
+- every label and relationship is a **claim** from a named classifier, with confidence and evidence, reconciled into a **finding** with a status (`agreed`, `single`, `resolved`, `disputed`, `denied`, `conditional`, `unknown`).
+
+The three deliverables of this round:
+
+| Document | What it is |
+|---|---|
+| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog: 227 concepts, 73 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
+| [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 44 classifiers (40 implemented, 4 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
+| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
+
+Measured accuracy on three apps is in [eval/RESULTS.md](eval/RESULTS.md). Highlights:
+- **Constructs:** precision 0.985–0.993, recall 0.964–1.000 against independent text and compiler-index truth.
+- **Syntax-only references:** F1 0.85–0.88 against the compiler index (research baseline: Kickstarter recall 0.51; now 0.79).
+- **Semantic edges:** 49 of 50 and 28 of 30 judged right in two sampled reads.
+- **Roles:** precision on labelled types 33/33, 22/22, 24/25.
+
+## Use
+
+Requirements: macOS with Xcode (Swift 6 toolchain), Node ≥ 22. The first build compiles two small Swift helpers into `~/.portage-graph/tools/` (2–3 minutes, once).
+
+```sh
+npm install
+npx tsx src/cli/main.ts build --root path/to/App --index ~/Library/Developer/Xcode/DerivedData/App-xxxx   # --index is optional
+npx tsx src/cli/main.ts nodes --label app.screen                 # screens (disputed ones listed separately)
+npx tsx src/cli/main.ts node ProjectPageViewController           # labels per layer with status, classifiers, reasons; edges
+npx tsx src/cli/main.ts neighbors CountriesList --types app.navigates-to,app.renders --depth 2
+npx tsx src/cli/main.ts path MainApp CountryDetails
+npx tsx src/cli/main.ts disputes
+npx tsx src/cli/main.ts ontology --check
+npx tsx src/cli/main.ts docs --out docs                          # regenerate the catalogs (status from eval/emission.json)
+```
+
+The graph is written to `<root>/.portage/graph/` (or `--out`):
+- `graph.ndjson`: canonical NDJSON (header, nodes with labels, edges with unified type and attributes);
+- `claims.ndjson`: every claim with evidence;
+- `escalations.json`: disputed facts worth a model's or an engineer's time.
+
+Engineer decisions go in `<root>/.portage/decisions.json` and win reconciliation.
+
+As a library:
+
+```ts
+import { build } from "portage-graph";
+const { graph, store, escalations } = await build("path/to/App", { indexStore: "…/DerivedData/App-xxxx", out: false });
+graph.withLabel("app.screen").items;                          // trusted screens
+graph.neighbors(id, { types: ["app.navigates-to"], depth: 2 });
+store.claimsFor(findingKey);                                  // provenance behind any finding
+```
+
+## Layout
+
+```
+src/ontology/     concepts (L0–L4), relationships, unification rules, registry + validator
+src/classifiers/  classifier catalog and contract (runtime-enforced), scheduler
+src/reconcile/    claim store, reconciliation policy, calibration, ontology constraints
+src/ios/          project reader, framework table, symbol table + resolver, extraction, iOS classifiers
+src/graph/        Graphology-backed WorkspaceGraph with label/kind indexes, typed traversal, NDJSON snapshots
+src/build.ts      pipeline;  src/cli/main.ts  CLI;  src/docs/render.ts  catalog generator
+swift/            swiftsyntax-extract (scope-aware syntax facts), indexstore-extract (compiler index reader)
+eval/             truth (independent), scorer, edge evaluation, sampled judgments, RESULTS.md
+test/             ontology validation, reconciliation policy, framework table, end-to-end fixture app
+```
+
+`npm test` runs the ontology validator, the reconciliation cases, the framework-table consistency check, and an end-to-end build of `test/fixtures/MiniApp`.

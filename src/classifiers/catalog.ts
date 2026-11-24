@@ -1,0 +1,289 @@
+// The classifier catalog: every classifier the library implements or proposes, as data. What a classifier EMITS is
+// not repeated here: it is computed from the ontology (each concept and relationship names its classifiers), so the
+// two catalogs cannot drift. `validateOntology()` checks both directions.
+import type { Layer, Method, Reliability } from "../ontology/types.js";
+
+export type Strategy = "manifest" | "filesystem" | "AST" | "index" | "LSP" | "text" | "framework-rules" | "graph-structure" | "heuristic" | "LLM" | "human" | "hybrid";
+
+export interface ClassifierSpec {
+  id: string;
+  name: string;
+  purpose: string;
+  layers: Layer[];
+  scope: "ios" | "unified";
+  /** Node labels, relationships, or both. */
+  target: "node" | "edge" | "both";
+  method: Method;
+  /**
+   * Correlation group: classifiers that read the same evidence (same parse, same model family) share a group, and
+   * agreement inside a group counts once. Independent agreement needs two groups.
+   */
+  group: string;
+  /** What it reads. Facts are extractor outputs; labels / relationships are other classifiers' trusted findings. */
+  inputs: { facts: string[]; labels: string[]; relationships: string[] };
+  /** Implementation strategy used, and the alternatives that could replace it. */
+  strategy: Strategy;
+  alternatives: { strategy: Strategy; note: string }[];
+  reliability: Reliability;
+  /** Completeness: for which questions a silence from this classifier is a "no". */
+  complete?: string;
+  limitations: string[];
+  status: "implemented" | "proposed";
+}
+
+const NONE = { facts: [], labels: [], relationships: [] };
+
+export const CLASSIFIERS: ClassifierSpec[] = [
+  // ======================= L0 =======================
+  {
+    id: "ios.fs.files", name: "File kinds", purpose: "Label files and folders by kind from their path and extension; record containment.",
+    layers: ["L0.filesystem"], scope: "ios", target: "both", method: "filesystem", group: "filesystem", inputs: { ...NONE, facts: ["file list"] },
+    strategy: "filesystem", alternatives: [], reliability: "exact", complete: "file kind of every walked file",
+    limitations: ["Info.plist files are recognised by name or by INFOPLIST_FILE; other plists are not config."], status: "implemented",
+  },
+  {
+    id: "ios.fs.generated", name: "Generated code", purpose: "Mark generated sources (header markers, generator paths).",
+    layers: ["L0.filesystem"], scope: "ios", target: "node", method: "text", group: "filesystem", inputs: { ...NONE, facts: ["file head (first 2 KB)"] },
+    strategy: "heuristic", alternatives: [{ strategy: "manifest", note: "build-phase scripts that write the file (pbxproj shellScript outputPaths)" }], reliability: "high",
+    limitations: ["Generated files without a marker or a conventional path are missed."], status: "implemented",
+  },
+  {
+    id: "ios.fs.test-paths", name: "Test sources", purpose: "Mark files compiled only into test targets; fall back to test folder / name conventions for unclaimed files.",
+    layers: ["L0.filesystem"], scope: "ios", target: "node", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["target membership", "product types"] },
+    strategy: "manifest", alternatives: [{ strategy: "heuristic", note: "folder and file-name conventions only" }], reliability: "high",
+    limitations: ["Test helpers compiled into the app target are not test sources."], status: "implemented",
+  },
+  {
+    id: "ios.manifest.xcodeproj", name: "Xcode projects", purpose: "Read project.pbxproj (via plutil): targets, product types, sources, synchronized folders, resources, build settings, dependencies, package products.",
+    layers: ["L0.filesystem"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["project.pbxproj"] },
+    strategy: "manifest", alternatives: [{ strategy: "index", note: "the index store's unit files say which module compiled each file" }], reliability: "exact",
+    complete: "target membership of files listed in a project", limitations: ["Bazel / Buck / Tuist-generated trees without a committed project have no targets; files are unclaimed."], status: "implemented",
+  },
+  {
+    id: "ios.manifest.swiftpm", name: "Swift packages", purpose: "Read Package.swift as text (never executed): targets, products, dependencies, paths.",
+    layers: ["L0.filesystem"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["Package.swift"] },
+    strategy: "manifest", alternatives: [{ strategy: "manifest", note: "`swift package dump-package` (exact, but executes project code)" }], reliability: "high",
+    limitations: ["Manifests computed by loops or functions are partly unread; reported as issues."], status: "implemented",
+  },
+  {
+    id: "ios.manifest.plist", name: "Info.plist entry points", purpose: "Read Info.plist: extension point and principal class, main storyboard, scene delegate class, URL schemes.",
+    layers: ["L0.filesystem", "L2.framework"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["Info.plist (plutil)"] },
+    strategy: "manifest", alternatives: [], reliability: "exact", limitations: ["$(PRODUCT_MODULE_NAME).Class is resolved by stripping the module prefix."], status: "implemented",
+  },
+  {
+    id: "ios.project.kind", name: "Project kind", purpose: "Decide what the workspace ships: app, SDK, both, tooling (shipped vs sample vs internal vs build-mirror deliverables).",
+    layers: ["L0.filesystem"], scope: "ios", target: "node", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["targets", "package products", "podspecs", "XCFramework scripts"] },
+    strategy: "manifest", alternatives: [{ strategy: "LLM", note: "README reading for intent (not needed so far)" }], reliability: "high", limitations: ["Monorepos with several shipped apps are 'app'; per-deliverable kinds are in the attributes."], status: "implemented",
+  },
+
+  // ======================= L1 =======================
+  {
+    id: "swift.syntax.decls", name: "Swift declarations", purpose: "Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["swift-syntax tree"] },
+    strategy: "AST", alternatives: [{ strategy: "AST", note: "tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)" }, { strategy: "index", note: "index definitions (kinds only, no attributes)" }],
+    reliability: "exact", complete: "declarations in parsed Swift files", limitations: ["#if branches are all read (inactive configurations included)."], status: "implemented",
+  },
+  {
+    id: "swift.index.symbols", name: "Index definitions", purpose: "Definition occurrences from the compiler index: USR, kind, module of every declaration, matched to syntax declarations.",
+    layers: ["L1.language"], scope: "ios", target: "node", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] },
+    strategy: "index", alternatives: [{ strategy: "LSP", note: "SourceKit-LSP: same data, one request per symbol, 19–57 s, nothing cold (round 1)" }], reliability: "exact",
+    complete: "declarations in indexed files", limitations: ["Only files the indexed scheme compiled.", "Needs a successful build (prepare) or an existing DerivedData index."], status: "implemented",
+  },
+  {
+    id: "swift.index.relations", name: "Index supertypes and overrides", purpose: "Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).",
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] },
+    strategy: "index", alternatives: [{ strategy: "AST", note: "syntax supertypes + name resolution (swift.syntax.supertypes)" }], reliability: "exact",
+    complete: "supertypes of types defined in indexed files", limitations: ["Conformances added by macros are missing if the macro never ran."], status: "implemented",
+  },
+  {
+    id: "swift.index.references", name: "Index references", purpose: "Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.",
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] },
+    strategy: "index", alternatives: [{ strategy: "AST", note: "syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)" }, { strategy: "index", note: "build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here)" }],
+    reliability: "exact", complete: "references between indexed files", limitations: ["Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation."], status: "implemented",
+  },
+  {
+    id: "swift.syntax.supertypes", name: "Syntax supertypes", purpose: "Inheritance / conformance from inheritance clauses of types and extensions, resolved by name (scoped: nested, same module, imported modules, framework table).",
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "resolution", group: "syntax", inputs: { ...NONE, facts: ["swift-syntax declarations", "module map"] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "swift.index.relations (preferred when present)" }], reliability: "high",
+    limitations: ["Class vs protocol for an unknown external name is decided by the framework table, else by position (first item of a class clause is the superclass when it is not a known protocol)."], status: "implemented",
+  },
+  {
+    id: "swift.syntax.references", name: "Syntax references", purpose: "Type references, constructions and calls attributed to the enclosing declaration by the parser, resolved by scoped name lookup. Fallback where the index has nothing; precision-first.",
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "resolution", group: "syntax", inputs: { ...NONE, facts: ["swift-syntax references", "symbol table"] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "swift.index.references (preferred)" }, { strategy: "LSP", note: "rejected: cost" }], reliability: "medium",
+    limitations: ["Member calls through properties and inferred types are unresolved (recall).", "Same-named types in different modules need the import set."], status: "implemented",
+  },
+  {
+    id: "swift.rule.conformance", name: "Standard-library conformances", purpose: "Codable, Error, Identifiable, Sendable, NSObject exposure from the transitive supertype closure.",
+    layers: ["L1.language"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, relationships: ["lang.inherits", "lang.conforms"] },
+    strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Synthesised conformances (e.g. enums without associated values are Hashable) are not labels."], status: "implemented",
+  },
+  {
+    id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "text", group: "objc-text", inputs: { ...NONE, facts: ["Objective-C sources"] },
+    strategy: "text", alternatives: [{ strategy: "index", note: "clang's index over the same index store (proposed: exact, needs a build)" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
+    reliability: "high", limitations: ["No preprocessor: macros that declare classes are missed.", "No method bodies: no Objective-C references or navigation."], status: "implemented",
+  },
+
+  // ======================= L2 =======================
+  {
+    id: "ios.rule.framework-supertypes", name: "Framework supertypes", purpose: "Label types by the framework types they reach in the transitive supertype closure (table in frameworks.ts: SwiftUI, UIKit, Combine, Core Data, WidgetKit, AppIntents, XCTest, Texture, GRDB, Realm, TCA).",
+    layers: ["L2.framework"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, relationships: ["lang.inherits", "lang.conforms"] },
+    strategy: "framework-rules", alternatives: [{ strategy: "LLM", note: "not needed: exact given the closure" }], reliability: "exact",
+    complete: "framework labels of types whose supertypes are fully resolved", limitations: ["App-private UI frameworks (Telegram ComponentFlow) need a user table entry."], status: "implemented",
+  },
+  {
+    id: "ios.rule.framework-attributes", name: "Framework attributes", purpose: "Labels from attributes and macros: @Observable, @Model, @Reducer, @DependencyClient, @Suite/@Test, #Preview, property wrappers, @IBOutlet/@IBAction, EnvironmentValues entries.",
+    layers: ["L2.framework"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["attributes", "macros"] },
+    strategy: "AST", alternatives: [], reliability: "exact", limitations: ["A project wrapper with the same name as a SwiftUI wrapper is assumed to be SwiftUI's when SwiftUI is imported."], status: "implemented",
+  },
+  {
+    id: "ios.ib.storyboard", name: "Interface Builder", purpose: "Storyboard / xib scenes with custom classes, initial scene, segues (show, present, popover, detail, embed, relationship), outlets.",
+    layers: ["L2.framework"], scope: "ios", target: "both", method: "ib-xml", group: "ib", inputs: { ...NONE, facts: ["storyboard / xib XML"] },
+    strategy: "framework-rules", alternatives: [], reliability: "exact", complete: "segues declared in storyboards", limitations: ["performSegue(withIdentifier:) call sites are not linked to segues yet."], status: "implemented",
+  },
+  {
+    id: "ios.swiftui.composition", name: "SwiftUI composition", purpose: "Body children, view-builder children, tabs, navigation-stack roots, scene roots, from the parser's view-builder sites resolved to view types.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["view-builder sites"], labels: ["ios.swiftui.view", "ios.swiftui.app", "ios.swiftui.scene"], relationships: [] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "index constructor references give the target type exactly (joined by position)" }], reliability: "high",
+    limitations: ["Views passed in as generic content or closures are not followed to their call sites."], status: "implemented",
+  },
+  {
+    id: "ios.swiftui.navigation", name: "SwiftUI navigation", purpose: "NavigationLink, navigationDestination, sheet, fullScreenCover, popover: the view constructed in the destination part of each call.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["navigation sites"], labels: ["ios.swiftui.view"], relationships: [] },
+    strategy: "AST", alternatives: [{ strategy: "hybrid", note: "route enums: follow the `view` / `destination` builder of the route type" }], reliability: "high",
+    limitations: ["Destinations built by a router function in another type are reached through the route type, not directly."], status: "implemented",
+  },
+  {
+    id: "ios.swiftui.state", name: "SwiftUI state and environment", purpose: "Ownership and observation of state holders through property wrappers; environment provision and consumption.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["wrapped properties", "modifier sites"], labels: ["ios.swiftui.view"], relationships: [] },
+    strategy: "AST", alternatives: [], reliability: "high", limitations: ["@Environment(\\.keyPath) values are not linked to their EnvironmentKey type."], status: "implemented",
+  },
+  {
+    id: "ios.uikit.composition", name: "UIKit composition", purpose: "addSubview / addChild / cell registration / hosting root views / representable wrapping / view-model holding.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.uikit.view", "ios.uikit.view-controller", "ios.swiftui.representable"], relationships: [] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "constructor references by position" }], reliability: "high", limitations: ["Views created in one function and added in another are linked only through a stored property."], status: "implemented",
+  },
+  {
+    id: "ios.uikit.navigation", name: "UIKit navigation", purpose: "push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property).",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "local bindings"], labels: ["ios.uikit.view-controller"], relationships: [] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "the index's type of the argument expression is not stored; a constructor occurrence by position is" }], reliability: "high",
+    limitations: ["Targets passed through parameters are resolved only when the parameter type is a concrete controller class."], status: "implemented",
+  },
+  {
+    id: "ios.di.injection", name: "Injection", purpose: "Initializer injection of project types; TCA @Dependency.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["initializer parameters", "stored properties"] },
+    strategy: "AST", alternatives: [], reliability: "high", limitations: ["Third-party DI containers (Swinject, Factory, Resolver) registrations are not read."], status: "implemented",
+  },
+  {
+    id: "ios.tca.rules", name: "TCA composition", purpose: "Reducer composition (Scope / ifLet / forEach) and views holding a Store of a reducer.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.tca.reducer"], relationships: [] },
+    strategy: "AST", alternatives: [], reliability: "medium", limitations: ["Child reducers referenced by key path only (Scope(state: \\.child)) are resolved through the state's property type."], status: "implemented",
+  },
+  {
+    id: "ios.deeplink.rules", name: "Deep links", purpose: "onOpenURL / onContinueUserActivity and open-URL delegate methods.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["modifier sites", "method names"] },
+    strategy: "AST", alternatives: [], reliability: "high", limitations: ["The URL → screen mapping inside the handler is not followed."], status: "implemented",
+  },
+
+  // ======================= L3 =======================
+  {
+    id: "ios.arch.screens", name: "Screens", purpose: "Which UI types are screens, and by which route; embedded controllers.",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
+    inputs: { facts: [], labels: ["ios.swiftui.view", "ios.uikit.view-controller", "ios.swiftui.hosting-controller", "ios.swiftui.representable", "ios.ib.scene"], relationships: ["app.navigates-to", "app.hosts", "ios.swiftui.hosts-root-view", "ios.swiftui.wraps-uikit", "ios.uikit.add-child", "app.renders"] },
+    strategy: "graph-structure", alternatives: [{ strategy: "LLM", note: "role votes on open cases (Apex, 3 votes, unanimous 0.9) — cached answers as a second correlation group" }, { strategy: "heuristic", note: "names (*Screen, *ViewController): weak prior only" }],
+    reliability: "high", limitations: ["Screens reached only through runtime-chosen factories or string-keyed instantiation are missed."], status: "implemented",
+  },
+  {
+    id: "ios.arch.containers", name: "Navigation containers", purpose: "Stack / tab / split / pager containers from supertypes and body roots.",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "structure", inputs: { facts: ["body roots"], labels: ["ios.uikit.view-controller.navigation", "ios.uikit.view-controller.tab-bar", "ios.uikit.view-controller.split", "ios.uikit.view-controller.page", "ios.swiftui.view"], relationships: [] },
+    strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
+  },
+  {
+    id: "ios.arch.state-holders", name: "State holders", purpose: "View models (owned or observed by UI), environment-shared stores, TCA features.",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
+    inputs: { facts: [], labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.tca.reducer"], relationships: ["app.owns-state", "app.observes-state", "app.injects", "app.provides"] },
+    strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "*ViewModel / *Store names" }], reliability: "high", limitations: ["A view model created by a parent and passed as a plain stored property is seen only through the parent's construction site."], status: "implemented",
+  },
+  {
+    id: "ios.arch.coordinators", name: "Coordinators and routers", purpose: "Non-UI types that perform navigation; route value types; observable routers.",
+    layers: ["L3.architecture"], scope: "ios", target: "both", method: "structure", group: "structure", inputs: { facts: ["stored properties"], labels: ["ios.uikit.view-controller"], relationships: ["app.navigates-to"] },
+    strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "name *Coordinator / *Router only: precision about 0.5" }], reliability: "medium",
+    limitations: ["A coordinator that only delegates to child coordinators, with no push of its own, is seen only by name."], status: "implemented",
+  },
+  {
+    id: "ios.arch.flow", name: "Navigation through calls", purpose: "Derive app.navigates-to from a UI type to the screen that a function it calls pushes / presents (one or two call hops, through coordinators and helpers).",
+    layers: ["L3.architecture", "L4.application"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "app.navigates-to"] },
+    strategy: "graph-structure", alternatives: [], reliability: "medium",
+    limitations: ["Needs resolved calls (index); with syntax only, calls are matched by name and argument labels."], status: "implemented",
+  },
+  {
+    id: "ios.arch.data", name: "Data roles", purpose: "API clients, databases, key-value and file stores (by the APIs they call), repositories (wrap a data source), data models (Codable / persistence / error types used across boundaries).",
+    layers: ["L3.architecture", "L4.application"], scope: "ios", target: "node", method: "structure", group: "structure",
+    inputs: { facts: ["references to Apple / third-party data APIs"], labels: ["swift.codable", "swift.error", "ios.swiftdata.model", "ios.coredata.managed-object"], relationships: ["lang.references", "lang.calls", "lang.instantiates"] },
+    strategy: "graph-structure", alternatives: [{ strategy: "LLM", note: "data-model boundary judgments" }], reliability: "medium", limitations: ["Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs."], status: "implemented",
+  },
+  {
+    id: "ios.arch.services", name: "Behaviour services", purpose: "A class or actor with no other role that has methods, uses two or more project types and is used by others.",
+    layers: ["L4.application"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "lang.calls"] },
+    strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "Service/Manager/Client names" }], reliability: "medium",
+    limitations: ["Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded."], status: "implemented",
+  },
+  {
+    id: "ios.arch.di", name: "DI containers", purpose: "Types that hold many service-typed properties and are passed to many others.",
+    layers: ["L4.application"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "ios.init-injection"] },
+    strategy: "graph-structure", alternatives: [], reliability: "medium", limitations: [], status: "implemented",
+  },
+  {
+    id: "ios.arch.tests", name: "Tests and mocks", purpose: "Test code and test doubles.",
+    layers: ["L4.application"], scope: "ios", target: "node", method: "rule", group: "manifest", inputs: { ...NONE, labels: ["fs.test-source", "ios.xctest.case", "ios.swift-testing.suite"] },
+    strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
+  },
+  {
+    id: "ios.naming.roles", name: "Naming priors", purpose: "Weak role priors from type names (…Service, …Repository, …Interactor, …Container). Never decisive alone against structure.",
+    layers: ["L4.application"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { ...NONE, facts: ["type names"] },
+    strategy: "heuristic", alternatives: [], reliability: "low", limitations: ["Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did."], status: "implemented",
+  },
+
+  // ======================= L4 =======================
+  {
+    id: "unify.labels", name: "Label unification", purpose: "Derive unified node labels from trusted platform findings using the unification rules; keep provenance.",
+    layers: ["L4.application"], scope: "unified", target: "node", method: "derived", group: "derived", inputs: { ...NONE, labels: ["(every rule's from labels)"] },
+    strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Unified confidence never exceeds the platform finding's."], status: "implemented",
+  },
+  {
+    id: "unify.reach", name: "Reach", purpose: "Entry points, root views, navigation destinations, deep-link handlers, test-only and unreachable code.",
+    layers: ["L4.application"], scope: "unified", target: "node", method: "structure", group: "derived", inputs: { ...NONE, relationships: ["app.depends-on", "app.navigates-to", "app.hosts"] },
+    strategy: "graph-structure", alternatives: [], reliability: "high", limitations: ["Reflection, selectors and string keys reach code invisibly: unreachable is a hint."], status: "implemented",
+  },
+  {
+    id: "unify.relationships", name: "Relationship subsumption", purpose: "Unified relationship types are the ancestors of platform types; queries match refinements, and materialised edges carry normalised attributes.",
+    layers: ["L4.application"], scope: "unified", target: "edge", method: "derived", group: "derived", inputs: NONE,
+    strategy: "framework-rules", alternatives: [], reliability: "exact", limitations: [], status: "implemented",
+  },
+
+  // ======================= proposed =======================
+  {
+    id: "model.roles", name: "Model role votes", purpose: "A language model (Apex) votes on roles for open or disputed types, 3 blind votes with a source excerpt; answers cached, never called by a build.",
+    layers: ["L3.architecture", "L4.application"], scope: "unified", target: "node", method: "model", group: "llm", inputs: { facts: ["source excerpt"], labels: ["(open or disputed role findings)"], relationships: [] },
+    strategy: "LLM", alternatives: [], reliability: "medium", limitations: ["Votes are one correlation group, however many samples.", "Measured: unanimous right 91–95%, majority 39–51% (round 2)."], status: "proposed",
+  },
+  {
+    id: "human.assert", name: "Engineer assertions", purpose: "An engineer asserts or denies a label or relationship; settles disputes.",
+    layers: ["L0.filesystem", "L1.language", "L2.framework", "L3.architecture", "L4.application"], scope: "unified", target: "both", method: "human", group: "human", inputs: NONE,
+    strategy: "human", alternatives: [], reliability: "exact", limitations: ["Goes stale when the code changes; stale assertions are flagged, not applied."], status: "implemented",
+  },
+  {
+    id: "swift.buildfree.index", name: "Build-free index", purpose: "Compile all app files as one module with swiftc -c (errors tolerated, stub modules for non-SDK imports) to get an index without building the project.",
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { ...NONE, facts: ["Swift sources", "SDK"] },
+    strategy: "index", alternatives: [], reliability: "high", limitations: ["Same-named types in different modules collide.", "Measured in v0.3 to improve edges (recall 0.68 → 0.82) but not roles."], status: "proposed",
+  },
+  {
+    id: "objc.index", name: "Clang index", purpose: "Objective-C declarations and references from the same index store.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] }, strategy: "index", alternatives: [], reliability: "exact", limitations: ["Needs a build."], status: "proposed",
+  },
+  {
+    id: "ios.runtime.trace", name: "Runtime traces", purpose: "Observed navigation and calls from UI tests or instrumentation, to confirm or deny static edges.",
+    layers: ["L4.application"], scope: "ios", target: "edge", method: "structure", group: "runtime", inputs: NONE, strategy: "hybrid", alternatives: [], reliability: "high", limitations: ["Coverage only of exercised paths."], status: "proposed",
+  },
+];

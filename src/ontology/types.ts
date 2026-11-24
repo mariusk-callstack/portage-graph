@@ -1,0 +1,169 @@
+// The ontology's own type system. The ontology is data: every node label (concept) and every relationship type
+// the library can emit is declared here, with its layer, scope, hierarchy, valid endpoints, the classifiers that
+// can produce it, and how it maps to the unified layer. Code never invents a label: an undeclared id is a bug,
+// enforced by `validateOntology()` and by tests over real graphs.
+
+/**
+ * Semantic layers, bottom to top. A node carries labels from several layers at once (a SwiftUI view is a Swift
+ * struct at L1, a SwiftUI View at L2, a screen at L3/L4). Layers are views over one store, not copies.
+ */
+export type Layer =
+  | "L0.filesystem" // files, folders, resources, build structure (projects, targets, packages, modules)
+  | "L1.language" //   Swift / Objective-C declarations and language-level facts (inheritance, conformance, calls)
+  | "L2.framework" //  Apple and third-party framework constructs (SwiftUI, UIKit, Combine, SwiftData, TCA, ...)
+  | "L3.architecture" // iOS-specific architectural interpretation (a pushed view controller, an owned view model)
+  | "L4.application"; // unified, platform-independent application semantics (screen, navigates-to)
+
+export const LAYERS: readonly Layer[] = ["L0.filesystem", "L1.language", "L2.framework", "L3.architecture", "L4.application"];
+
+/**
+ * Where a concept is defined. `ios` = meaningful only for iOS projects (includes Swift and Objective-C language
+ * concepts, which this library only meets in iOS code). `unified` = platform-independent; another platform's
+ * analyzer may emit it from its own evidence. This library is iOS-only, so unified concepts are documented with
+ * their iOS derivation, and are designed to admit other platforms later without change.
+ */
+export type Scope = "ios" | "unified";
+
+/** Structural kinds of graph nodes. A kind is identity-level (what the node *is* as an artifact); labels are interpretation. */
+export type ArtifactKind =
+  | "workspace" // the analysed root
+  | "project" // an .xcodeproj, a Package.swift package, a podspec
+  | "target" // an Xcode target or SwiftPM target
+  | "module" // a Swift / Clang module (what `import X` names)
+  | "directory"
+  | "file"
+  | "type" // class, struct, enum, protocol, actor, typealias (Swift or Objective-C)
+  | "function" // free function, method, initializer
+  | "property" // stored or computed variable, enum case is not a property
+  | "enum-case"
+  | "resource" // an element inside a resource file: storyboard scene, asset, localized table, Core Data entity
+  | "external" // a symbol or module outside the workspace (UIKit.UIViewController, Alamofire)
+  | "concept"; // a canonical concept node (approach B): only when a concept spans several artifacts
+
+export const ARTIFACT_KINDS: readonly ArtifactKind[] = [
+  "workspace", "project", "target", "module", "directory", "file", "type", "function", "property", "enum-case", "resource", "external", "concept",
+];
+
+/** How a fact is established. Ordered roughly from most to least reliable for the facts each can see. */
+export type Method =
+  | "filesystem" // path, extension, folder structure
+  | "manifest" // project.pbxproj, Package.swift, Info.plist, entitlements, xcscheme
+  | "ib-xml" // storyboard / xib XML
+  | "index" // the compiler's index store (type-checked, resolved)
+  | "syntax" // swift-syntax AST (exact structure, unresolved names)
+  | "text" // a lexical reader (Objective-C headers, no preprocessor)
+  | "resolution" // name resolution over the syntax symbol table (no compiler)
+  | "rule" // a framework or architecture rule over facts and labels
+  | "structure" // graph structure (who navigates to / owns / calls whom)
+  | "derived" // a projection of lower-layer findings (unification)
+  | "naming" // names and folders: weak priors only
+  | "model" // a language model (opt-in, cached; never called by a build)
+  | "human"; // an engineer's assertion
+
+/** Qualitative reliability of one detection route, before measurement. Measured precision/recall live in the classifier catalog. */
+export type Reliability = "exact" | "high" | "medium" | "low";
+
+/** Emission status, generated from corpus runs — never hand-claimed. */
+export type ConceptStatus = "emitted" | "defined" | "proposed";
+
+export interface Detection {
+  method: Method;
+  reliability: Reliability;
+  /** What exactly is checked, in one sentence. */
+  how: string;
+}
+
+export interface Concept {
+  id: string;
+  layer: Layer;
+  scope: Scope;
+  /** Short human name. */
+  name: string;
+  /** What qualifies an artifact for this label. Written to be decidable from evidence, not from names. */
+  definition: string;
+  /** Which artifact kinds may carry the label. */
+  appliesTo: ArtifactKind[];
+  /** IS-A parents (multiple inheritance allowed). A label implies all its ancestors. */
+  parents: string[];
+  /** Labels that cannot hold on the same artifact. Used by reconciliation as a hard constraint. */
+  excludes?: string[];
+  detection: Detection[];
+  /** Classifier ids that can emit it. Must exist in the classifier catalog. */
+  classifiers: string[];
+  /** Real code shapes (from the research corpus) that carry the label. */
+  examples: string[];
+  /** Notes on traps, ambiguity, what does NOT qualify. */
+  notes?: string;
+  /** `proposed` = defined and wanted, but no classifier emits it yet (the gap is visible to consumers). */
+  proposed?: boolean;
+}
+
+/** One endpoint constraint of a relationship type. */
+export interface Endpoint {
+  kinds: ArtifactKind[];
+  /**
+   * Labels the endpoint is expected to carry. A *consistency check*, never a gate: a relationship whose endpoint lacks
+   * the label is kept and flagged (it usually means an upstream label is missing). Hard gates on derived labels made
+   * reconciliation circular in discovery 3 (6,141 false disputes).
+   */
+  expectLabels?: string[];
+}
+
+export interface RelationshipType {
+  id: string;
+  layer: Layer;
+  scope: Scope;
+  name: string;
+  definition: string;
+  /**
+   * The more general relationship this one refines (subsumption: every instance of this type IS an instance of the
+   * parent). A query for the parent matches all refinements. Only declared when the semantics are entailed in every
+   * case, never because names are similar.
+   */
+  parent?: string;
+  source: Endpoint;
+  target: Endpoint;
+  /** Attributes instances may carry (e.g. presentation = push | modal; conditional = true). */
+  attrs?: Record<string, string>;
+  classifiers: string[];
+  examples: string[];
+  notes?: string;
+  /**
+   * For platform relationships with no unified ancestor: why not. Keeps "no equivalent" an explicit decision, not an
+   * omission.
+   */
+  noUnifiedEquivalent?: string;
+  /** Edges of this type can be multiple between the same nodes (one per distinct site or attribute set). */
+  multi?: boolean;
+  proposed?: boolean;
+}
+
+/**
+ * How a unified label is derived from platform labels and relationships. Unification is performed by L4 classifiers
+ * that read these rules; the table is also the documentation of the mapping.
+ */
+export interface UnificationRule {
+  id: string;
+  /** Unified concept produced. */
+  target: string;
+  /** Platform concepts (any of) that are evidence for it. */
+  from: string[];
+  /** Additional conditions that must hold (evaluated by the classifier); in words. */
+  condition: string;
+  /** Platform semantics that survive only as attributes / provenance on the unified label. */
+  preserved: string[];
+  /** What the unified label loses, if anything. */
+  lossy?: string;
+  /** Confidence transform: unified confidence = min(rule ceiling, input finding confidence). */
+  ceiling: number;
+}
+
+/** How a platform relationship maps to a unified one: subsumption plus attribute normalisation. */
+export interface RelationshipMapping {
+  platform: string;
+  unified: string;
+  /** Normalised attributes set on the unified view (e.g. presentation: "push"). */
+  attrs?: Record<string, string>;
+  /** Why the semantics are compatible (or what differs). */
+  compatibility: string;
+}

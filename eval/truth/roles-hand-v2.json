@@ -1,0 +1,6 @@
+{"madeBy":"assistant-made relabel of data shapes under the 2026-11-23 definition (data that crosses network, storage or a feature boundary; UI state and small option enums are not). Written before the rules of this round.",
+"changes":{
+"firefox-ios|ComponentState":"none","firefox-ios|DefaultBrowserOnboardingModel":"none","icecubes|StatusEditor.CategorizedEmojiContainer":"none",
+"isowords|CubeFaceNode.ViewState":"none","isowords|FetchVocabLeaderboardRequest":"none","mastodon-ios|NotificationSourceAccounts":"none",
+"mastodon-ios|HashtagEntry":"none","nextcloud-ios|PreviewStore":"none"},
+"kept":["icecubes|StatusEditor.MediaIngestionService.Result","netnewswire|TimelineWindowState","nextcloud-ios|NCShareRecentFoldersStore.Item","nextcloud-ios|tableActivityLatestId"]}

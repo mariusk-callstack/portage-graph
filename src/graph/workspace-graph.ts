@@ -1,0 +1,115 @@
+// The materialised graph: a typed property multigraph (Graphology) behind a small domain wrapper with secondary
+// indexes (label + ancestors, kind, file). Nothing outside this file touches Graphology. Labels and edges carry their
+// finding status; queries return trusted results by default and list what they left out.
+import Graphology from "graphology";
+import type { FindingStatus } from "../model/claims.js";
+import { TRUSTED } from "../model/claims.js";
+import type { GraphNode } from "../model/nodes.js";
+import { conceptAncestors, relationshipAncestors } from "../ontology/index.js";
+import type { Layer } from "../ontology/types.js";
+
+const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: new (opts?: object) => import("graphology-types").default };
+
+export interface NodeLabel { label: string; layer: Layer; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
+export interface MaterialNode extends GraphNode { labels: NodeLabel[] }
+export interface MaterialEdge { id: string; type: string; source: string; target: string; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; attrs?: Record<string, unknown>; evidence?: { file?: string; line?: number; construct: string }[] }
+
+export interface Neighbor { node: MaterialNode; edge: MaterialEdge; hop: number; direction: "out" | "in" }
+
+export class WorkspaceGraph {
+  private g = new MultiDirectedGraph({ allowSelfLoops: true });
+  private byLabel = new Map<string, Set<string>>();
+  private byKind = new Map<string, Set<string>>();
+  private byFile = new Map<string, Set<string>>();
+
+  addNode(n: MaterialNode) {
+    this.g.mergeNode(n.id, n);
+    const put = (m: Map<string, Set<string>>, k: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(n.id);
+    put(this.byKind, n.kind);
+    if (n.file) put(this.byFile, n.file);
+    for (const l of n.labels) for (const a of conceptAncestors(l.label)) put(this.byLabel, a);
+  }
+  addEdge(e: MaterialEdge) {
+    if (!this.g.hasNode(e.source) || !this.g.hasNode(e.target)) return;
+    this.g.addEdgeWithKey(e.id, e.source, e.target, e);
+  }
+
+  node(id: string): MaterialNode | undefined { return this.g.hasNode(id) ? (this.g.getNodeAttributes(id) as MaterialNode) : undefined; }
+  nodes(): MaterialNode[] { return this.g.mapNodes((_, a) => a as MaterialNode); }
+  edges(): MaterialEdge[] { return this.g.mapEdges((_, a) => a as MaterialEdge); }
+  get order(): number { return this.g.order; }
+  get size(): number { return this.g.size; }
+
+  /** Nodes carrying `label` (or a descendant). Trusted by default; disputed ones are returned separately. */
+  withLabel(label: string, opts: { includeUntrusted?: boolean } = {}): { items: MaterialNode[]; uncertain: MaterialNode[] } {
+    const items: MaterialNode[] = [], uncertain: MaterialNode[] = [];
+    for (const id of this.byLabel.get(label) ?? []) {
+      const n = this.node(id)!;
+      const ls = n.labels.filter((l) => conceptAncestors(l.label).includes(label));
+      if (ls.some((l) => TRUSTED.has(l.status))) items.push(n);
+      else if (ls.some((l) => l.status === "disputed" || l.status === "conditional")) (opts.includeUntrusted ? items : uncertain).push(n);
+    }
+    const by = (a: MaterialNode, b: MaterialNode) => a.id.localeCompare(b.id);
+    return { items: items.sort(by), uncertain: uncertain.sort(by) };
+  }
+  ofKind(kind: string): MaterialNode[] { return [...(this.byKind.get(kind) ?? [])].map((id) => this.node(id)!); }
+  inFile(file: string): MaterialNode[] { return [...(this.byFile.get(file) ?? [])].map((id) => this.node(id)!); }
+
+  /** Find by id, exact name or qualified name. */
+  resolve(ref: string): MaterialNode[] {
+    if (this.g.hasNode(ref)) return [this.node(ref)!];
+    const out = this.nodes().filter((n) => n.name === ref || n.qname === ref);
+    return out.sort((a, b) => (a.kind === "type" ? 0 : 1) - (b.kind === "type" ? 0 : 1) || a.id.localeCompare(b.id));
+  }
+
+  /** Typed breadth-first traversal: follow edge types (and their refinements) in a direction up to a depth. */
+  neighbors(start: string, opts: { types?: string[]; direction?: "out" | "in" | "both"; depth?: number; includeUntrusted?: boolean; limit?: number } = {}): Neighbor[] {
+    const depth = opts.depth ?? 1, dir = opts.direction ?? "out", limit = opts.limit ?? 500;
+    const matches = (e: MaterialEdge) => (!opts.types?.length || relationshipAncestors(e.type).some((t) => opts.types!.includes(t))) && (opts.includeUntrusted || TRUSTED.has(e.status));
+    const out: Neighbor[] = [];
+    const seen = new Set([start]);
+    let frontier = [start];
+    for (let hop = 1; hop <= depth && frontier.length; hop++) {
+      const next: string[] = [];
+      for (const id of frontier) {
+        const visit = (edgeKey: string, other: string, d: "out" | "in") => {
+          const e = this.g.getEdgeAttributes(edgeKey) as MaterialEdge;
+          if (!matches(e) || seen.has(other)) return;
+          seen.add(other);
+          out.push({ node: this.node(other)!, edge: e, hop, direction: d });
+          next.push(other);
+        };
+        if (dir !== "in") this.g.forEachOutEdge(id, (k, _a, _s, t) => visit(k, t, "out"));
+        if (dir !== "out") this.g.forEachInEdge(id, (k, _a, s) => visit(k, s, "in"));
+        if (out.length >= limit) return out.slice(0, limit);
+      }
+      frontier = next.sort();
+    }
+    return out;
+  }
+
+  /** Shortest typed path. */
+  path(from: string, to: string, opts: { types?: string[]; maxDepth?: number } = {}): MaterialEdge[] | undefined {
+    const prev = new Map<string, MaterialEdge>();
+    const seen = new Set([from]);
+    let frontier = [from];
+    for (let d = 0; d < (opts.maxDepth ?? 8) && frontier.length; d++) {
+      const next: string[] = [];
+      for (const id of frontier) this.g.forEachOutEdge(id, (k, _a, _s, t) => {
+        const e = this.g.getEdgeAttributes(k) as MaterialEdge;
+        if (seen.has(t) || !TRUSTED.has(e.status) || (opts.types?.length && !relationshipAncestors(e.type).some((x) => opts.types!.includes(x)))) return;
+        seen.add(t); prev.set(t, e); next.push(t);
+      });
+      if (seen.has(to)) break;
+      frontier = next;
+    }
+    if (!prev.has(to)) return undefined;
+    const path: MaterialEdge[] = [];
+    let cur = to;
+    while (cur !== from) { const e = prev.get(cur)!; path.unshift(e); cur = e.source; }
+    return path;
+  }
+
+  outEdges(id: string): MaterialEdge[] { return this.g.hasNode(id) ? this.g.mapOutEdges(id, (_, a) => a as MaterialEdge) : []; }
+  inEdges(id: string): MaterialEdge[] { return this.g.hasNode(id) ? this.g.mapInEdges(id, (_, a) => a as MaterialEdge) : []; }
+}

@@ -1,0 +1,372 @@
+{
+ "app": "kickstarter",
+ "madeBy": "model-made (Apex, Callstack): 3 blind votes per type, majority wins, ties excluded",
+ "model": "apex",
+ "promptSha256": "4e532065503e57bc8cfa90f5f61457607bb9d37487c307af469498e9c02bab8e",
+ "n": 30,
+ "withTruth": 30,
+ "ties": 0,
+ "unanimous": 25,
+ "items": [
+  {
+   "q": "FeatureFlagToolsViewController",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/FeatureFlagTools/Controller/FeatureFlagToolsViewController.swift",
+   "stratum": "view-controller",
+   "votes": [
+    "ui.screen",
+    "ui.screen",
+    "ui.screen"
+   ],
+   "truth": "ui.screen",
+   "unanimous": true
+  },
+  {
+   "q": "RewardPledgeNavigationController",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/RewardPledgeNavigation/RewardPledgeNavigationController.swift",
+   "stratum": "view-controller",
+   "votes": [
+    "ui.navigation",
+    "ui.navigation",
+    "ui.navigation"
+   ],
+   "truth": "ui.navigation",
+   "unanimous": true
+  },
+  {
+   "q": "PledgeAmountSummaryViewController",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/PledgeAmountSummary/PledgeAmountSummaryViewController.swift",
+   "stratum": "view-controller",
+   "votes": [
+    "ui.component",
+    "ui.screen",
+    "ui.screen"
+   ],
+   "truth": "ui.screen",
+   "unanimous": false
+  },
+  {
+   "q": "SettingsNewslettersViewController",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/SettingsNewsletters/Controller/SettingsNewslettersViewController.swift",
+   "stratum": "view-controller",
+   "votes": [
+    "ui.screen",
+    "ui.screen",
+    "ui.screen"
+   ],
+   "truth": "ui.screen",
+   "unanimous": true
+  },
+  {
+   "q": "FeedPillView",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/VideoFeed/Overlay/VideoFeedBottomOverlayView.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "PPOProjectCreator",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/PledgedProjectsOverview/CardView/PPOProjectCreator.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "MessageBannerView",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/MessageBanner/Views/MessageBannerView.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "TextBlock",
+   "file": "ServerDrivenUI/Sources/ServerDrivenUI/Blocks/TextBlock.swift",
+   "stratum": "swiftui-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "ProjectCardView",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/ProjectCard/ProjectCardView.swift",
+   "stratum": "uikit-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "VideoFeedPlayerView",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/VideoFeed/VideoPlayer/VideoFeedPlayerView.swift",
+   "stratum": "uikit-view",
+   "votes": [
+    "ui.component",
+    "ui.component",
+    "ui.component"
+   ],
+   "truth": "ui.component",
+   "unanimous": true
+  },
+  {
+   "q": "ProjectCreatorViewModel",
+   "file": "Library/Sources/Library/Library/ViewModels/ProjectCreatorViewModel.swift",
+   "stratum": "name:viewmodel",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "PPOViewModel",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/PledgedProjectsOverview/PPOViewModel.swift",
+   "stratum": "name:viewmodel",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "CommentTableViewFooterViewState",
+   "file": "Library/Sources/Library/Library/ViewModels/CommentTableViewFooterViewModel.swift",
+   "stratum": "name:store",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "Project.State",
+   "file": "KsApi/Sources/KsApi/models/Project.swift",
+   "stratum": "name:store",
+   "votes": [
+    "data.model",
+    "data.model.dto",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": false
+  },
+  {
+   "q": "OEmbedWebView.Coordinator",
+   "file": "ServerDrivenUI/Sources/ServerDrivenUI/Blocks/OEmbedBlock.swift",
+   "stratum": "name:coordinator",
+   "votes": [
+    "none",
+    "none",
+    "none"
+   ],
+   "truth": "none",
+   "unanimous": true
+  },
+  {
+   "q": "DeepLinkNavigationRouter",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/DeepLinkNavigationRouter.swift",
+   "stratum": "name:coordinator",
+   "votes": [
+    "navigation.coordinator",
+    "navigation.coordinator",
+    "navigation.coordinator"
+   ],
+   "truth": "navigation.coordinator",
+   "unanimous": true
+  },
+  {
+   "q": "AsyncApolloClient",
+   "file": "KsApi/Sources/KsApi/AsyncApolloClient.swift",
+   "stratum": "name:service",
+   "votes": [
+    "data.source.api",
+    "data.source.api",
+    "data.source.api"
+   ],
+   "truth": "data.source.api",
+   "unanimous": true
+  },
+  {
+   "q": "MockRemoteConfigClient",
+   "file": "Library/Sources/Library/Library/MockRemoteConfigClient.swift",
+   "stratum": "name:service",
+   "votes": [
+    "test.mock",
+    "test.mock",
+    "test.mock"
+   ],
+   "truth": "test.mock",
+   "unanimous": true
+  },
+  {
+   "q": "CancelBackingPayload",
+   "file": "GraphAPI/GraphAPITestMocks/CancelBackingPayload+Mock.graphql.swift",
+   "stratum": "name:model",
+   "votes": [
+    "test.mock",
+    "test.mock",
+    "test.mock"
+   ],
+   "truth": "test.mock",
+   "unanimous": true
+  },
+  {
+   "q": "DiscoveryFiltersViewModel",
+   "file": "Library/Sources/Library/Library/ViewModels/DiscoveryFiltersViewModel.swift",
+   "stratum": "name:model",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "OnboardingUseCase",
+   "file": "Library/Sources/Library/Library/OnboardingUseCase.swift",
+   "stratum": "name:usecase",
+   "votes": [
+    "state.holder.view-model",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": true
+  },
+  {
+   "q": "PaymentMethodsUseCase",
+   "file": "Library/Sources/Library/Library/ViewModels/PaymentMethodsUseCase.swift",
+   "stratum": "name:usecase",
+   "votes": [
+    "service.use-case",
+    "state.holder.view-model",
+    "state.holder.view-model"
+   ],
+   "truth": "state.holder.view-model",
+   "unanimous": false
+  },
+  {
+   "q": "Environment",
+   "file": "Library/Sources/Library/Library/Environment.swift",
+   "stratum": "name:di",
+   "votes": [
+    "di.container",
+    "state.holder.store",
+    "di.container"
+   ],
+   "truth": "di.container",
+   "unanimous": false
+  },
+  {
+   "q": "AppEnvironment",
+   "file": "Library/Sources/Library/Library/AppEnvironment.swift",
+   "stratum": "name:di",
+   "votes": [
+    "state.holder",
+    "state.holder.store",
+    "state.holder.store"
+   ],
+   "truth": "state.holder.store",
+   "unanimous": false
+  },
+  {
+   "q": "PagedContainerViewModelTests.FakeTabBarPage",
+   "file": "LibraryTests/Library/PagedContainer/PagedContainerViewModelTests.swift",
+   "stratum": "test-mock-name",
+   "votes": [
+    "test.mock",
+    "test.mock",
+    "test.mock"
+   ],
+   "truth": "test.mock",
+   "unanimous": true
+  },
+  {
+   "q": "SimilarProjectsUseCaseTests",
+   "file": "LibraryTests/Library/UseCases/SimilarProjects/SimilarProjectsUseCaseTests.swift",
+   "stratum": "test-random",
+   "votes": [
+    "test",
+    "test",
+    "test"
+   ],
+   "truth": "test",
+   "unanimous": true
+  },
+  {
+   "q": "ProjectPageViewControllerDataSource.HeaderValue",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/ProjectPage/Datasource/Datasource/ProjectPageViewControllerDataSource.swift",
+   "stratum": "random",
+   "votes": [
+    "data.model",
+    "data.model",
+    "data.model"
+   ],
+   "truth": "data.model",
+   "unanimous": true
+  },
+  {
+   "q": "ProjectsConnectionWithTotalCount.MockFields",
+   "file": "GraphAPI/GraphAPITestMocks/ProjectsConnectionWithTotalCount+Mock.graphql.swift",
+   "stratum": "random",
+   "votes": [
+    "test.mock",
+    "test.mock",
+    "test.mock"
+   ],
+   "truth": "test.mock",
+   "unanimous": true
+  },
+  {
+   "q": "FetchMyBackedProjectsQuery.Data.Projects",
+   "file": "GraphAPI/Sources/Operations/Queries/FetchMyBackedProjectsQuery.graphql.swift",
+   "stratum": "random",
+   "votes": [
+    "data.model.dto",
+    "data.model.dto",
+    "data.model.dto"
+   ],
+   "truth": "data.model.dto",
+   "unanimous": true
+  },
+  {
+   "q": "CreateSetupIntentMutation",
+   "file": "GraphAPI/Sources/Operations/Mutations/CreateSetupIntentMutation.graphql.swift",
+   "stratum": "random",
+   "votes": [
+    "data.model.dto",
+    "data.model.dto",
+    "data.model.dto"
+   ],
+   "truth": "data.model.dto",
+   "unanimous": true
+  }
+ ]
+}

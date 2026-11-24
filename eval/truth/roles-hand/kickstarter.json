@@ -1,0 +1,70 @@
+{
+ "app": "kickstarter",
+ "madeBy": "assistant-made (Claude hand labels from the same excerpt Apex sees, blind to Apex votes)",
+ "items": [
+  {
+   "q": "FeatureFlagToolsViewController",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/FeatureFlagTools/Controller/FeatureFlagToolsViewController.swift",
+   "stratum": "view-controller",
+   "truth": "ui.screen",
+   "note": "",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "RewardPledgeNavigationController",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/RewardPledgeNavigation/RewardPledgeNavigationController.swift",
+   "stratum": "view-controller",
+   "truth": "ui.navigation",
+   "note": "",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "PPOProjectCreator",
+   "file": "Kickstarter-Framework/Sources/Kickstarter-Framework/Kickstarter-iOS/Features/PledgedProjectsOverview/CardView/PPOProjectCreator.swift",
+   "stratum": "swiftui-view",
+   "truth": "ui.component",
+   "note": "",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "DiscoveryFiltersViewModel",
+   "file": "Library/Sources/Library/Library/ViewModels/DiscoveryFiltersViewModel.swift",
+   "stratum": "name:model",
+   "truth": "state.holder.view-model",
+   "note": "",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "PaymentMethodsUseCase",
+   "file": "Library/Sources/Library/Library/ViewModels/PaymentMethodsUseCase.swift",
+   "stratum": "name:usecase",
+   "truth": "service.use-case",
+   "note": "named use case, really a reusable VM slice",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "Environment",
+   "file": "Library/Sources/Library/Library/Environment.swift",
+   "stratum": "name:di",
+   "truth": "di.container",
+   "note": "global environment of dependencies",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "PagedContainerViewModelTests.FakeTabBarPage",
+   "file": "LibraryTests/Library/PagedContainer/PagedContainerViewModelTests.swift",
+   "stratum": "test-mock-name",
+   "truth": "test.mock",
+   "note": "",
+   "at": "2026-11-23T15:54:03Z"
+  },
+  {
+   "q": "SimilarProjectsUseCaseTests",
+   "file": "LibraryTests/Library/UseCases/SimilarProjects/SimilarProjectsUseCaseTests.swift",
+   "stratum": "test-random",
+   "truth": "test",
+   "note": "",
+   "at": "2026-11-23T15:54:03Z"
+  }
+ ]
+}

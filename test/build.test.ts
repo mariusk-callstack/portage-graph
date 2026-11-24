@@ -1,0 +1,66 @@
+import { resolve } from "node:path";
+import { beforeAll, describe, expect, it } from "vitest";
+import { build, type BuildResult } from "../src/build.js";
+
+const ROOT = resolve(__dirname, "fixtures/MiniApp");
+let r: BuildResult;
+const id = (name: string) => `t:MiniApp/${name}`;
+const has = (name: string, label: string) => r.store.hasLabel(id(name), label);
+const edge = (from: string, type: string, to: string) => r.store.edges(type, { from: id(from), to: id(to) }).length > 0;
+
+describe("end to end on a fixture app (syntax only)", () => {
+  beforeAll(async () => { r = await build(ROOT, { out: false }); }, 300_000);
+
+  it("project kind and structure", () => {
+    // a SwiftPM executable package is tooling by its manifest (iOS apps ship from an app target / .iOSApplication product)
+    expect(r.store.hasLabel("workspace:.", "build.kind.tooling")).toBe(true);
+    expect(r.store.hasLabel("file:Package.swift", "fs.manifest.package-swift")).toBe(true);
+    expect(r.store.hasLabel("file:Sources/MiniApp/Feed.swift", "fs.source.swift")).toBe(true);
+  });
+  it("framework labels from the supertype closure and attributes", () => {
+    expect(has("FeedView", "ios.swiftui.view")).toBe(true);
+    expect(has("MiniApp", "ios.swiftui.app")).toBe(true);
+    expect(has("FeedViewModel", "ios.observation.observable")).toBe(true);
+    expect(has("LegacyListViewController", "ios.uikit.view-controller")).toBe(true);
+    expect(has("Item", "swift.codable")).toBe(true);
+  });
+  it("SwiftUI relationships", () => {
+    expect(edge("MiniApp", "ios.swiftui.scene-root", "RootView")).toBe(true);
+    expect(edge("RootView", "ios.swiftui.tab", "FeedView")).toBe(true);
+    expect(edge("FeedView", "ios.swiftui.navigation-link", "DetailView")).toBe(true);
+    expect(edge("FeedView", "ios.swiftui.sheet", "ComposeView")).toBe(true);
+    expect(edge("FeedView", "ios.swiftui.body-child", "RowView")).toBe(true);
+    expect(edge("FeedView", "ios.swiftui.body-child", "ComposeView")).toBe(false); // presented, not rendered
+    expect(edge("FeedView", "ios.swiftui.state-observable", "FeedViewModel")).toBe(true);
+    expect(edge("DetailView", "ios.swiftui.environment-type", "SessionStore")).toBe(true);
+    expect(edge("MiniApp", "ios.swiftui.provides-environment", "SessionStore")).toBe(true);
+  });
+  it("UIKit relationships", () => {
+    expect(edge("LegacyListViewController", "ios.uikit.push", "LegacyDetailViewController")).toBe(true);
+    expect(r.store.edges("ios.uikit.present-dialog", { from: id("LegacyListViewController") }).length).toBe(1);
+    expect(edge("AppCoordinator", "ios.uikit.root", "LegacyListViewController")).toBe(true);
+  });
+  it("unified roles", () => {
+    for (const s of ["FeedView", "DetailView", "ComposeView", "SettingsView", "LegacyDetailViewController", "LegacyListViewController"]) expect(has(s, "app.screen"), s).toBe(true);
+    expect(has("RowView", "app.component")).toBe(true);
+    expect(has("RowView", "app.screen")).toBe(false);
+    expect(has("RootView", "app.navigator.tabs")).toBe(true);
+    expect(has("FeedViewModel", "app.state.holder.view-model")).toBe(true);
+    expect(has("SessionStore", "app.state.holder.store")).toBe(true);
+    expect(has("AppCoordinator", "app.navigation.coordinator")).toBe(true);
+    expect(has("APIClient", "app.data.source.api")).toBe(true);
+    expect(has("APIError", "app.data.model.error")).toBe(true);
+    expect(has("MiniApp", "app.entry.app")).toBe(true);
+  });
+  it("unified edges are found through refinements, with provenance on derived labels", () => {
+    expect(r.store.edges("app.navigates-to", { from: id("FeedView") }).length).toBeGreaterThanOrEqual(2);
+    const screen = r.store.labelFindings(id("DetailView")).find((f) => (f.fact as { label: string }).label === "app.screen")!;
+    const claim = r.store.claimsFor(screen.key)[0]!;
+    expect(claim.derivedFrom?.length).toBeGreaterThan(0);
+    expect(claim.attrs?.sourceSemantics).toBe("ios.arch.screen.swiftui-destination");
+  });
+  it("every finding is declared in the ontology and the graph materialises", () => {
+    expect(r.graph.order).toBeGreaterThan(20);
+    expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);
+  });
+});

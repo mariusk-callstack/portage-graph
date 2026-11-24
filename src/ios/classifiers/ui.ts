@@ -1,0 +1,617 @@
+// L2 relationship classifiers for UI: SwiftUI composition, navigation and state; UIKit composition and navigation;
+// injection; TCA; deep links. Targets are resolved from the parser's structured call sites: a construction in the
+// argument, a local binding, a parameter, a stored property, a static factory, a builder function, or a cast.
+import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
+import { ids } from "../../model/nodes.js";
+import { ensureExternal, type IosFacts } from "../extract.js";
+import { externalType } from "../frameworks.js";
+import { parseTypeText, type MemberSym, type TypeSym } from "../symbols.js";
+import type { SArg, SDecl, SFile, SRef, SSite } from "../syntax/types.js";
+import { attrNames, findMember, ownerTypeOf, resolveCall, sourceOf, typeOfIdent, wrappersOf } from "./language.js";
+import { ev } from "./structure.js";
+
+type Ctx = ClassifierContext<IosFacts>;
+
+const isView = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.swiftui.view");
+const isVC = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.uikit.view-controller");
+const isUIView = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.uikit.view");
+
+/** Where a site's relationships start: the owning project type, else the function / property, else the file. */
+export function siteSource(facts: IosFacts, file: string, d: number): string {
+  const owner = ownerTypeOf(facts, file, d);
+  return owner?.id ?? sourceOf(facts, file, d);
+}
+
+/** Is this declaration a view-builder context (its constructions are rendered UI)? */
+export function isBuilderDecl(ctx: Ctx, file: string, d: SDecl | undefined): boolean {
+  if (!d) return false;
+  const a = attrNames(d);
+  if (a.has("ViewBuilder") || a.has("SceneBuilder") || a.has("ToolbarContentBuilder") || a.has("CommandsBuilder")) return true;
+  const ret = d.ret ?? d.t ?? "";
+  if (/\b(some|any)\s+(View|Scene)\b|^AnyView$|^some\s+ToolbarContent$/.test(ret)) return true;
+  if (d.k === "var" && d.n === "body" && d.computed) return true;
+  if (d.k === "func" && /^make(Body|Content)$/.test(d.n)) return true;
+  void ctx; void file;
+  return false;
+}
+
+const TRANSPARENT = new Set(["Group", "ForEach", "Tab", "AnyView"]);
+const SCENE_CONTAINERS = new Set(["WindowGroup", "Window", "DocumentGroup", "Settings", "MenuBarExtra"]);
+
+/** The nearest meaningful container of a construction (path innermost-last), skipping transparent wrappers. */
+function container(path: string[] | undefined): string | undefined {
+  for (let i = (path?.length ?? 0) - 1; i >= 0; i--) {
+    const p = path![i]!;
+    if (TRANSPARENT.has(p) || p.startsWith(".")) continue;
+    return p;
+  }
+  return undefined;
+}
+
+/** Resolve a construction ref to a project type (index position first). */
+function resolveConstruct(facts: IosFacts, file: string, r: SRef): TypeSym | undefined {
+  const res = facts.sym.resolveAt(file, r.l, r.c, r.n, r.q, r.d);
+  return res && !res.external ? facts.sym.typeById.get(res.id) : undefined;
+}
+
+/** A property used as UI content (`content`, `self.header`, `appDelegate.rootView`) → the builder member it names. */
+export function resolveProp(facts: IosFacts, file: string, r: SRef): MemberSym | undefined {
+  let owner: TypeSym | undefined;
+  if (!r.q || r.q === "self") owner = ownerTypeOf(facts, file, r.d);
+  else owner = typeOfIdent(facts, file, r.d, r.q);
+  if (!owner) return undefined;
+  const m = findMember(facts, owner, r.n, undefined, ["var", "func"]);
+  if (m && m.kind === "var" && !m.decl.computed && !m.decl.t?.includes("View")) return undefined;
+  return m;
+}
+
+/** Project view types constructed (rendered) inside a builder function / property, minimal depth only. */
+function builderOutputs(ctx: Ctx, m: MemberSym, depth = 0): { type: TypeSym; conf: number }[] {
+  if (depth > 2) return [];
+  const facts = ctx.facts;
+  const f = facts.files.get(m.file)!;
+  const out: { type: TypeSym; conf: number; depth: number }[] = [];
+  for (const r of f.refs) {
+    if (r.d !== m.decl.i || r.k !== "construct" || (r.r && r.r !== "render")) continue;
+    const t = resolveConstruct(facts, m.file, r);
+    if (t && isView(ctx, t.id)) out.push({ type: t, conf: 0.85, depth: r.path?.length ?? 0 });
+  }
+  if (!out.length) {
+    for (const r of f.refs) {
+      if (r.d !== m.decl.i || (r.r && r.r !== "render")) continue;
+      const callee = r.k === "prop" ? resolveProp(facts, m.file, r) : r.k === "call" || r.k === "mcall" || r.k === "static" ? resolveCall(facts, m.file, r) : undefined;
+      if (callee && callee.id !== m.id) for (const o of builderOutputs(ctx, callee, depth + 1)) out.push({ ...o, conf: o.conf * 0.95, depth: r.path?.length ?? 0 });
+    }
+  }
+  const min = Math.min(...out.map((o) => o.depth));
+  return dedupe(out.filter((o) => o.depth === min)).map(({ type, conf }) => ({ type, conf }));
+}
+function dedupe<T extends { type: TypeSym }>(xs: T[]): T[] { const seen = new Set<string>(); return xs.filter((x) => (seen.has(x.type.id) ? false : (seen.add(x.type.id), true))); }
+
+/**
+ * Slot wrappers: project views / modifiers that take UI content as a closure (or generic Content) property and place it
+ * in a navigation container or a presentation: `NavigationTab { X() }` → NavigationStack { content() };
+ * `.modifier(InspectableSheet(popupBuilder: { X() }))` → `.sheet(content: popupBuilder)`. Learned from their bodies, so
+ * a construction inside such a wrapper is hosted / presented, not rendered inline. Map: type name → slot kind.
+ */
+const slotCache = new WeakMap<IosFacts, Map<string, string>>();
+export function slotWrappers(facts: IosFacts): Map<string, string> {
+  const hit = slotCache.get(facts);
+  if (hit) return hit;
+  const out = new Map<string, string>();
+  for (const t of facts.sym.types) {
+    if (t.declKind === "protocol" || t.language !== "swift") continue;
+    const generics = new Set((t.gen ?? "").replace(/[<>]/g, "").split(",").map((x) => x.split(":")[0]!.trim()).filter(Boolean));
+    const slots = new Set(t.members.filter((m) => m.kind === "var" && !m.decl.computed && (/->/.test(m.decl.t ?? "") || generics.has((m.decl.t ?? "").trim()) || (m.decl.attrs ?? []).some((a) => a.n === "ViewBuilder"))).map((m) => m.name));
+    if (!slots.size) continue;
+    const decls = new Set(t.members.map((m) => `${m.file}#${m.decl.i}`));
+    for (const m of t.members) {
+      const f = facts.files.get(m.file);
+      if (!f) continue;
+      for (const r of f.refs) {
+        if (!decls.has(`${m.file}#${r.d}`) || (r.k !== "prop" && r.k !== "call") || !slots.has(r.n) || (r.q && r.q !== "self")) continue;
+        const kind = slotKind(r);
+        if (kind) { out.set(t.name, kind); break; }
+      }
+      if (out.has(t.name)) break;
+    }
+  }
+  // functions that take view content as a closure parameter and present / host it, directly or through a slot
+  // wrapper type: `func sheet2(content: @escaping () -> Sheet) { modifier(InspectableSheet(popupBuilder: content)) }`
+  for (let pass = 0; pass < 2; pass++) for (const m of facts.sym.members) {
+    if (m.kind !== "func" || out.has(`.${m.name}`)) continue;
+    const params = new Set((m.decl.params ?? []).filter((p) => /->/.test(p.t ?? "")).map((p) => p.n));
+    if (!params.size) continue;
+    const f = facts.files.get(m.file);
+    if (!f) continue;
+    for (const r of f.refs) {
+      if (r.d !== m.decl.i) continue;
+      let kind: string | undefined;
+      if ((r.k === "prop" || r.k === "call") && params.has(r.n) && !r.q) kind = slotKind(r);
+      else if (r.k === "construct") kind = out.get(r.n);
+      if (kind) { out.set(`.${m.name}`, kind); break; }
+    }
+  }
+  slotCache.set(facts, out);
+  return out;
+}
+
+function slotKind(r: SRef): string | undefined {
+  const cont = container(r.path);
+  return r.r?.startsWith("nav:") ? r.r.slice(4).replace(/@.*$/, "") : cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView" ? "stack-root" : cont === "TabView" ? "tab" : undefined;
+}
+
+/** Edge source for UI relationships: the owning view / app / scene, else the builder member itself (an enum's makeView()). */
+function uiSource(ctx: Ctx, file: string, d: number): string {
+  const facts = ctx.facts;
+  const owner = ownerTypeOf(facts, file, d);
+  if (owner && (isView(ctx, owner.id) || ctx.hasLabel(owner.id, "ios.swiftui.app") || ctx.hasLabel(owner.id, "ios.swiftui.scene") || ctx.hasLabel(owner.id, "ios.swiftui.view-modifier") || isVC(ctx, owner.id))) return owner.id;
+  return sourceOf(facts, file, d);
+}
+
+/** The innermost slot wrapper on a construction's path, with its kind. */
+function slotOf(facts: IosFacts, path: string[] | undefined): string | undefined {
+  const w = slotWrappers(facts);
+  for (let i = (path?.length ?? 0) - 1; i >= 0; i--) { const k = w.get(path![i]!); if (k) return k; if (!TRANSPARENT.has(path![i]!) && !w.has(path![i]!)) { /* keep looking outward only through plain layout */ } }
+  return undefined;
+}
+
+/** Builder members used only as presentation content (`.sheet2 { modalDetailsView() }`): their output is presented, not rendered. */
+function presentedOnlyBuilders(facts: IosFacts): Set<string> {
+  const rendered = new Set<string>(), presented = new Set<string>();
+  for (const [file, f] of facts.files) for (const r of f.refs) {
+    if (r.k !== "call" && r.k !== "prop" && r.k !== "mcall") continue;
+    const m = r.k === "prop" ? resolveProp(facts, file, r) : resolveCall(facts, file, r);
+    if (!m) continue;
+    const inNav = !!r.r?.startsWith("nav:") || !!slotOf(facts, r.path);
+    (inNav ? presented : rendered).add(m.id);
+  }
+  return new Set([...presented].filter((x) => !rendered.has(x)));
+}
+
+export const swiftuiComposition: Classifier<IosFacts> = {
+  id: "ios.swiftui.composition",
+  after: ["ios.rule.framework-supertypes", "swift.index.references"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const presentedOnly = presentedOnlyBuilders(facts);
+    for (const [file, f] of facts.files) {
+      for (const r of f.refs) {
+        if ((r.r && r.r !== "render" && r.r !== "label")) continue;
+        const decl = r.d >= 0 ? f.decls[r.d] : undefined;
+        if (!isBuilderDecl(ctx, file, decl)) continue;
+        if (presentedOnly.has(sourceOf(facts, file, r.d))) continue;
+        let targets: { t: TypeSym; conf: number }[] = [];
+        if (r.k === "construct") { const t = resolveConstruct(facts, file, r); if (t && isView(ctx, t.id)) targets = [{ t, conf: 1 }]; }
+        else if (r.k === "prop" && container(r.path)) {
+          // content reached through a builder property inside a container: WindowGroup { appDelegate.rootView }
+          const m = resolveProp(facts, file, r);
+          if (m && m.id !== sourceOf(facts, file, r.d)) targets = builderOutputs(ctx, m).map((o) => ({ t: o.type, conf: 0.9 }));
+        }
+        for (const { t: target, conf: k } of targets) {
+        const src = uiSource(ctx, file, r.d);
+        if (src === target.id) continue;
+        const slot = slotOf(facts, r.path);
+        if (slot?.startsWith(".") || slot === "NavigationLink") continue; // presented through a wrapper: the navigation classifier owns it
+        const cont = slot === "stack-root" ? "NavigationStack" : slot === "tab" ? "TabView" : container(r.path);
+        const e = [ev(file, r.l, cont ? `${cont} content${slot ? " (through a slot wrapper)" : ""}` : "view builder construction", target.name)];
+        const attrs: Record<string, string | boolean> = { via: decl?.n === "body" ? "body" : "builder" };
+        if (r.cond) attrs.conditional = true;
+        if (cont === "TabView" && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
+        else if ((cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView") && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.stack-root", target.id, 0.9 * k, e, { attrs: { slot: cont === "NavigationSplitView" ? "column" : "root" } });
+        else if (cont && SCENE_CONTAINERS.has(cont) && (ctx.hasLabel(src, "ios.swiftui.app") || ctx.hasLabel(src, "ios.swiftui.scene"))) ctx.edge(src, "ios.swiftui.scene-root", target.id, 0.97 * k, e, { attrs: { slot: "scene-root" } });
+        else if (r.k === "construct" && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs });
+        }
+      }
+    }
+  },
+};
+
+const NAV_TYPE: Record<string, string> = {
+  NavigationLink: "ios.swiftui.navigation-link", ".navigationDestination": "ios.swiftui.navigation-destination", ".sheet": "ios.swiftui.sheet",
+  ".fullScreenCover": "ios.swiftui.full-screen-cover", ".popover": "ios.swiftui.popover", ".inspector": "ios.swiftui.popover",
+};
+
+export const swiftuiNavigation: Classifier<IosFacts> = {
+  id: "ios.swiftui.navigation",
+  after: ["ios.rule.framework-supertypes", "swift.index.references"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    // views shown inside a presenting slot wrapper (`.sheet2 { modalDetailsView() }`, `.modifier(InspectableSheet(popupBuilder: { X() }))`)
+    for (const [file, f] of facts.files) for (const r of f.refs) {
+      if (r.k !== "construct" && r.k !== "call" && r.k !== "prop") continue;
+      const slot = slotOf(facts, r.path);
+      if (!slot || !NAV_TYPE[slot]) continue;
+      let targets: TypeSym[] = [];
+      if (r.k === "construct") { const t = resolveConstruct(facts, file, r); if (t && isView(ctx, t.id)) targets = [t]; }
+      else { const m = r.k === "prop" ? resolveProp(facts, file, r) : resolveCall(facts, file, r); if (m) targets = builderOutputs(ctx, m).map((o) => o.type); }
+      const src = uiSource(ctx, file, r.d);
+      const presentation = slot === "NavigationLink" || slot === ".navigationDestination" ? "push" : slot === ".sheet" ? "sheet" : slot === ".fullScreenCover" ? "full-screen" : "popover";
+      for (const t of targets) if (t.id !== src) ctx.edge(src, NAV_TYPE[slot]!, t.id, 0.8, [ev(file, r.l, `${slot} through a presenting wrapper`, t.name)], { attrs: { presentation, via: "slot wrapper", fn: sourceOf(facts, file, r.d) } });
+    }
+    for (const [file, f] of facts.files) {
+      const byRegion = new Map<string, SRef[]>();
+      for (const r of f.refs) if (r.r?.startsWith("nav:")) (byRegion.get(r.r) ?? byRegion.set(r.r, []).get(r.r)!).push(r);
+      for (const s of f.sites) {
+        const type = NAV_TYPE[s.callee];
+        if (!type) continue;
+        const key = `nav:${s.callee}@${s.l}:${s.c}`;
+        const refs = byRegion.get(key) ?? [];
+        const src = uiSource(ctx, file, s.d);
+        const forType = s.args.find((a) => a.label === "for")?.typeSelf;
+        const attrs: Record<string, string> = { presentation: s.callee === "NavigationLink" || s.callee === ".navigationDestination" ? "push" : s.callee === ".sheet" ? "sheet" : s.callee === ".fullScreenCover" ? "full-screen" : "popover" };
+        if (forType) attrs.forType = forType;
+        // 1. views constructed in the destination, minimal depth
+        const cands: { t: TypeSym; depth: number; line: number }[] = [];
+        for (const r of refs) {
+          if (r.k !== "construct") continue;
+          const t = resolveConstruct(facts, file, r);
+          if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l });
+        }
+        let targets: { t: TypeSym; conf: number; how: string }[] = [];
+        if (cands.length) {
+          const min = Math.min(...cands.map((c) => c.depth));
+          const top = dedupe(cands.filter((c) => c.depth === min).map((c) => ({ type: c.t, line: c.line }))).map((x) => x.type);
+          // several sibling views at the top of one destination is an inline screen built from components: weak
+          // unless the destination switches over a route (each case constructs one screen)
+          const switching = top.length > 1 && cands.filter((c) => c.depth === min).every((c) => refs.find((r) => r.l === c.line && r.k === "construct")?.cond);
+          targets = top.map((t) => ({ t, conf: top.length === 1 ? 0.92 : switching ? 0.85 : 0.5, how: "destination construction" }));
+        } else {
+          // 2. destination built by a function / builder member it calls, or passed as a function reference
+          for (const r of refs) {
+            const callee = r.k === "prop" ? resolveProp(facts, file, r) : r.k === "call" || r.k === "mcall" || r.k === "static" ? resolveCall(facts, file, r) : undefined;
+            if (callee) for (const o of builderOutputs(ctx, callee)) targets.push({ t: o.type, conf: Math.min(0.85, o.conf), how: `builder ${callee.name}` });
+          }
+          for (const a of s.args) {
+            if (!a.ident || a.closure) continue;
+            if (!["content", "destination"].includes(a.label ?? "")) continue;
+            const owner = ownerTypeOf(facts, file, s.d);
+            const m = owner ? findMember(facts, owner, a.ident, undefined, ["func", "var"]) : undefined;
+            if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: 0.8, how: `builder ${m.name}` });
+          }
+        }
+        for (const { t, conf, how } of dedupe(targets.map((x) => ({ ...x, type: x.t })))) {
+          if (t.id === src) continue;
+          ctx.edge(src, type, t.id, conf, [ev(file, s.l, `${s.callee} ${how}`, t.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
+        }
+      }
+    }
+  },
+};
+
+/** Type named by a property's declared type, wrapper argument (`@Environment(X.self)`) or construction. */
+function propType(facts: IosFacts, m: MemberSym): TypeSym | undefined {
+  const r = facts.sym.propertyType(m);
+  return r && !r.external ? facts.sym.typeById.get(r.id) : undefined;
+}
+
+export const swiftuiState: Classifier<IosFacts> = {
+  id: "ios.swiftui.state",
+  after: ["ios.rule.framework-supertypes", "ios.rule.framework-attributes"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    for (const m of sym.members) {
+      if (m.decl.k !== "var" || !m.owner || !isView(ctx, m.owner)) continue;
+      const ws = wrappersOf(m.decl);
+      if (!ws.length) continue;
+      const e = (w: string) => [ev(m.file, m.decl.l, `@${w}`, m.name)];
+      for (const w of ws) {
+        if (w === "Environment") {
+          const a = m.decl.attrs?.find((x) => x.n === "Environment" || x.n === "SwiftUI.Environment")?.a ?? "";
+          const typeName = /^\(?\s*([A-Z][\w.]*)\.self\s*\)?$/.exec(a)?.[1];
+          if (!typeName) continue;
+          const r = sym.resolveName(parseTypeText(typeName)!.base, parseTypeText(typeName)!.qualifier, m.file, m.decl.i);
+          if (r) ctx.edge(m.owner, "ios.swiftui.environment-type", r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id, 0.95, e(w));
+          continue;
+        }
+        const t = propType(facts, m);
+        if (!t) continue;
+        if (w === "StateObject") ctx.edge(m.owner, "ios.swiftui.owns-state-object", t.id, 0.95, e(w));
+        else if (w === "State" && (ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object"))) {
+          // `@State var x = X.shared`: a singleton held in @State is observed, not owned
+          if (m.decl.init?.k === "static") ctx.edge(m.owner, "ios.swiftui.observes-object", t.id, 0.9, e(`${w} (shared instance)`));
+          else ctx.edge(m.owner, "ios.swiftui.state-observable", t.id, 0.95, e(w));
+        }
+        else if (w === "ObservedObject" || w === "Bindable") ctx.edge(m.owner, "ios.swiftui.observes-object", t.id, 0.95, e(w));
+        else if (w === "EnvironmentObject") ctx.edge(m.owner, "ios.swiftui.reads-environment-object", t.id, 0.95, e(w));
+      }
+    }
+    // providers: .environment(obj) / .environmentObject(obj)
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      if ((s.callee !== ".environment" && s.callee !== ".environmentObject") || s.args.length !== 1 || s.args[0]!.label) continue;
+      const a = s.args[0]!;
+      let t: TypeSym | undefined;
+      if (a.ctors?.length) { const r = sym.resolveName(a.ctors[0]!, undefined, file, s.d); if (r && !r.external) t = sym.typeById.get(r.id); }
+      else if (a.ident) t = typeOfIdent(facts, file, s.d, a.ident);
+      if (!t) continue;
+      ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.provides-environment", t.id, 0.9, [ev(file, s.l, s.callee, a.text)]);
+    }
+  },
+};
+
+/** Resolve the controller / view an argument denotes. */
+export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id: string) => boolean): { t: TypeSym; conf: number; how: string } | undefined {
+  const facts = ctx.facts;
+  const { sym } = facts;
+  const ok = (id: string | undefined) => (id && accept(id) ? sym.typeById.get(id) : undefined);
+  const byName = (name: string) => { const p = parseTypeText(name); if (!p) return undefined; const r = sym.resolveName(p.base, p.qualifier, file, s.d); return r && !r.external ? r.id : undefined; };
+  for (const c of a.ctors ?? []) { const t = ok(byName(c)); if (t) return { t, conf: 0.92, how: "construction" }; }
+  if (a.cast) { const t = ok(byName(a.cast)); if (t) return { t, conf: 0.9, how: "cast" }; }
+  // `Storyboard.X.instantiate(VC.self)`, `instantiateViewController(...) as! VC`: the type is named in the expression
+  for (const m of a.text.matchAll(/([A-Z]\w*)\.self\b/g)) { const t = ok(byName(m[1]!)); if (t) return { t, conf: 0.88, how: `${m[1]}.self` }; }
+  const root = /rootView(?:Controller)?:\s*([a-z_]\w*)/.exec(a.text)?.[1];
+  const ident = a.ident ?? root;
+  if (ident) {
+    const f = facts.files.get(file)!;
+    const b = f.bindings.filter((x) => x.d === s.d && x.n === ident).pop();
+    // a navigation / hosting controller built from another controller or view: the screen is what it wraps
+    const wrapperId = b?.ctor ? byName(b.ctor) : undefined;
+    const isNavWrapper = !!wrapperId && (ctx.hasLabel(wrapperId, "ios.uikit.view-controller.navigation") || ctx.hasLabel(wrapperId, "ios.swiftui.hosting-controller"));
+    if (b?.ctor && (/^(UINavigationController|UIHostingController)$|HostingController$|NavigationController$/.test(b.ctor) && !ok(wrapperId) || isNavWrapper)) {
+      const inner = f.sites.find((x) => x.d === s.d && x.callee === b.ctor && x.l >= b.l && x.l <= b.l + 3);
+      const ia = inner?.args.find((x) => x.label === "rootViewController" || x.label === "rootView") ?? inner?.args[0];
+      if (inner && ia) { const t = argTarget(ctx, file, inner, ia, accept); if (t) return { ...t, how: `${b.ctor} wrapping ${t.how}` }; }
+      if (/Hosting/.test(b.ctor)) for (const r of f.refs) {
+        if (r.k !== "construct" || r.d !== s.d || r.l < b.l || r.l > b.l + 3) continue;
+        const res = sym.resolveAt(file, r.l, r.c, r.n, r.q, r.d);
+        if (res && !res.external && accept(res.id)) return { t: sym.typeById.get(res.id)!, conf: 0.85, how: `hosted ${r.n}` };
+      }
+    }
+    if (b?.callBase && b.call && /^[A-Z]/.test(b.callBase)) {
+      const base = byName(b.callBase);
+      const t = ok(base) ?? ok(factoryReturn(facts, base, b.call, file, s.d));
+      if (t) return { t, conf: 0.88, how: `factory ${b.callBase}.${b.call}` };
+    }
+    if (b?.call && (!b.callBase || b.callBase === "self")) {
+      const owner = ownerTypeOf(facts, file, s.d);
+      let m = owner ? findMember(facts, owner, b.call, undefined, ["func"]) : undefined;
+      if (!m && !b.callBase) { const ctxv = sym.ctx(file, s.d); const fs = [...ctxv.visible].flatMap((mod) => sym.topLevelFunc(mod, b.call!)); if (fs.length === 1) m = fs[0]; }
+      const t = m ? ok(memberReturn(ctx, m, accept)) : undefined;
+      if (t) return { t, conf: 0.8, how: `maker ${b.call}` };
+    }
+    const t = typeOfIdent(facts, file, s.d, ident);
+    if (t && accept(t.id)) return { t, conf: 0.88, how: `identifier ${ident}` };
+  }
+  if (a.call && a.callBase && /^[A-Z]/.test(a.callBase)) {
+    const base = byName(a.callBase);
+    const t = ok(base) ?? ok(factoryReturn(facts, base, a.call, file, s.d));
+    if (t) return { t, conf: 0.88, how: `factory ${a.callBase}.${a.call}` };
+  }
+  if (a.call && (!a.callBase || a.callBase === "self" || a.callBase === ".")) {
+    const owner = ownerTypeOf(facts, file, s.d);
+    const m = owner ? findMember(facts, owner, a.call, undefined, ["func", "var"]) : undefined;
+    const t = m ? ok(memberReturn(ctx, m, accept)) : undefined;
+    if (t) return { t, conf: 0.8, how: `maker ${a.call}` };
+  }
+  return undefined;
+}
+
+function factoryReturn(facts: IosFacts, typeId: string | undefined, call: string, file: string, d: number): string | undefined {
+  if (!typeId) return undefined;
+  const t = facts.sym.typeById.get(typeId);
+  if (!t) return undefined;
+  const m = findMember(facts, t, call, undefined, ["func"]);
+  if (!m?.decl.ret) return undefined;
+  if (/^Self\b/.test(m.decl.ret)) return t.id;
+  const r = facts.sym.resolveTypeText(m.decl.ret, m.file, m.decl.i);
+  void file; void d;
+  return r && !r.external ? r.id : undefined;
+}
+
+/** The project type a maker function returns: its declared return type, else the single accepted construction in it. */
+function memberReturn(ctx: Ctx, m: MemberSym, accept: (id: string) => boolean): string | undefined {
+  const facts = ctx.facts;
+  const text = m.decl.ret ?? m.decl.t;
+  if (text) { const r = facts.sym.resolveTypeText(text, m.file, m.decl.i); if (r && !r.external && accept(r.id)) return r.id; }
+  const f = facts.files.get(m.file)!;
+  const hits = new Set<string>();
+  for (const r of f.refs) if (r.d === m.decl.i && r.k === "construct") { const t = resolveConstruct(facts, m.file, r); if (t && accept(t.id)) hits.add(t.id); }
+  return hits.size === 1 ? [...hits][0] : undefined;
+}
+
+const VM_NAME = /(ViewModel|VM|Presenter|ViewState|Store)(Type|Protocol)?$/;
+
+export const uikitComposition: Classifier<IosFacts> = {
+  id: "ios.uikit.composition",
+  after: ["ios.rule.framework-supertypes", "swift.index.references"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      const src = siteSource(facts, file, s.d);
+      const e = (what: string, name: string) => [ev(file, s.l, what, name)];
+      if ([".addSubview", ".addArrangedSubview", ".insertSubview", ".insertArrangedSubview"].includes(s.callee) && s.args[0]) {
+        if (!isUIView(ctx, src) && !isVC(ctx, src)) continue;
+        const t = argTarget(ctx, file, s, s.args[0], (id) => isUIView(ctx, id));
+        if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-subview", t.t.id, t.conf, e(`${s.callee} (${t.how})`, t.t.name));
+      } else if (s.callee === ".addChild" && s.args[0]) {
+        const t = argTarget(ctx, file, s, s.args[0], (id) => isVC(ctx, id));
+        if (t && t.t.id !== src && isVC(ctx, src)) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
+      } else if ((s.callee === ".register" || s.callee.startsWith(".dequeueReusable")) ) {
+        for (const a of s.args) {
+          const name = a.typeSelf ?? undefined;
+          if (!name) continue;
+          const r = sym.resolveTypeText(name, file, s.d);
+          if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(src, "ios.uikit.registers-cell", r.id, 0.95, e(s.callee, name));
+        }
+      } else if (s.callee === "UIHostingController") {
+        const a = s.args.find((x) => x.label === "rootView");
+        const t = a ? argTarget(ctx, file, s, a, (id) => isView(ctx, id)) : undefined;
+        if (t) ctx.edge(src, "ios.swiftui.hosts-root-view", t.t.id, t.conf, e(`UIHostingController(rootView:) (${t.how})`, t.t.name), { attrs: { bridge: "uikit→swiftui" } });
+      }
+    }
+    // dequeue with a cast: let cell = tableView.dequeueReusableCell(...) as! FooCell
+    for (const [file, f] of facts.files) for (const b of f.bindings) {
+      if (!b.cast || !b.call?.startsWith("dequeueReusable")) continue;
+      const r = sym.resolveTypeText(b.cast, file, b.d);
+      if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(siteSource(facts, file, b.d), "ios.uikit.registers-cell", r.id, 0.9, [ev(file, b.l, "dequeue cast", b.cast)]);
+    }
+    for (const t of sym.types) {
+      // hosting controller subclass generic over its root view
+      if (ctx.hasLabel(t.id, "ios.swiftui.hosting-controller")) {
+        for (const s of t.inherits) {
+          const p = parseTypeText(s.text);
+          if (p?.base !== "UIHostingController" || !p.args[0]) continue;
+          const r = sym.resolveTypeText(p.args[0], s.file, s.decl ?? -1);
+          if (r && !r.external && isView(ctx, r.id)) ctx.edge(t.id, "ios.swiftui.hosts-root-view", r.id, 0.95, [ev(s.file, s.line, "UIHostingController generic argument", p.args[0])], { attrs: { bridge: "uikit→swiftui" } });
+        }
+      }
+      // representables: what makeUIView / makeUIViewController returns
+      if (ctx.hasLabel(t.id, "ios.swiftui.representable")) {
+        for (const m of t.members) {
+          if (m.kind !== "func" || !/^makeUI(View|ViewController)$/.test(m.name)) continue;
+          const accept = (id: string) => isVC(ctx, id) || isUIView(ctx, id);
+          let target = memberReturn(ctx, m, accept);
+          let ext: string | undefined;
+          if (!target && m.decl.ret) { const p = parseTypeText(m.decl.ret); if (p && externalType(p.base) && p.base !== "UIViewController" && p.base !== "UIView") ext = ensureExternal(ctx.nodes, sym, sym.externalId(p.base)); }
+          if (target || ext) ctx.edge(t.id, "ios.swiftui.wraps-uikit", (target ?? ext)!, target ? 0.92 : 0.85, [ev(m.file, m.decl.l, m.name, m.decl.ret)], { attrs: { bridge: "swiftui→uikit" } });
+          void target;
+          target = undefined;
+        }
+      }
+      // view controllers holding view models; UIKit types holding project subviews
+      const vc = isVC(ctx, t.id), uv = isUIView(ctx, t.id);
+      if (!vc && !uv) continue;
+      for (const m of t.members) {
+        if (m.kind !== "var" || m.decl.computed || (m.decl.mods ?? []).some((x) => x === "static" || x === "class")) continue;
+        const r = sym.propertyType(m);
+        if (!r || r.external || r.id === t.id) continue;
+        const pt = sym.typeById.get(r.id)!;
+        if (isUIView(ctx, pt.id) && !attrNames(m.decl).has("IBOutlet")) ctx.edge(t.id, "ios.uikit.add-subview", pt.id, 0.75, [ev(m.file, m.decl.l, "stored subview property", m.name)]);
+        else if (vc && !isVC(ctx, pt.id) && !isView(ctx, pt.id) && (VM_NAME.test(pt.name) || /^(viewModel|vm|presenter|store)$/i.test(m.name))) ctx.edge(t.id, "ios.uikit.holds-view-model", pt.id, 0.88, [ev(m.file, m.decl.l, "stored view-model property", m.name)]);
+      }
+    }
+  },
+};
+
+const PUSH = new Set([".pushViewController", ".show", ".showViewController"]);
+const PRESENT = new Set([".present", ".presentViewController"]);
+
+export const uikitNavigation: Classifier<IosFacts> = {
+  id: "ios.uikit.navigation",
+  after: ["ios.rule.framework-supertypes", "swift.index.references"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    // a pushed / presented hosting controller shows its SwiftUI root view: that view is the target (bridge)
+    const accept = (id: string) => isVC(ctx, id) || isView(ctx, id);
+    const isAlertArg = (file: string, s: SSite, a: SArg) => {
+      if (a.ctors?.includes("UIAlertController") || /UIAlertController/.test(a.text)) return true;
+      if (!a.ident) return false;
+      const b = facts.files.get(file)!.bindings.filter((x) => x.d === s.d && x.n === a.ident).pop();
+      return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
+    };
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      const src = siteSource(facts, file, s.d);
+      const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
+        if (!a) return;
+        if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s.l, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
+        const t = argTarget(ctx, file, s, a, accept);
+        if (!t || t.t.id === src) return;
+        const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
+        ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s.l, `${s.callee} (${t.how})`, t.t.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
+      };
+      const first = s.args.find((a) => !a.label || a.label === "_") ?? s.args[0];
+      if (PUSH.has(s.callee)) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
+      else if (PRESENT.has(s.callee)) emit("ios.uikit.present", first, 0.95, { presentation: "modal" });
+      else if (s.callee === ".showDetailViewController") emit("ios.uikit.show-detail", first, 0.95, { presentation: "detail" });
+      else if (s.callee === "UINavigationController" || s.callee === "UISplitViewController" || (s.args.some((a) => a.label === "rootViewController") && /^[A-Z]/.test(s.callee))) emit("ios.uikit.root", s.args.find((a) => a.label === "rootViewController") ?? s.args[0], 0.92, { slot: "root" });
+      else if (s.callee === ".setViewControllers" || s.callee === "=viewControllers") {
+        const a = s.args[0];
+        if (!a) continue;
+        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root" });
+      else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
+        // project wrappers (router.present(vc), coordinator.push(...)): weaker, named by verb
+        const a = s.args.find((x) => x.ctors?.length || x.ident || x.call);
+        emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
+      }
+    }
+  },
+};
+
+export const injection: Classifier<IosFacts> = {
+  id: "ios.di.injection",
+  after: ["swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    for (const t of sym.types) {
+      if (t.declKind === "protocol") continue;
+      const storedTypes = new Set(t.members.filter((m) => m.kind === "var" && !m.decl.computed).map((m) => sym.propertyType(m)?.id).filter(Boolean) as string[]);
+      for (const m of t.members) {
+        if (m.kind === "init") {
+          for (const p of m.decl.params ?? []) {
+            if (!p.t || /^@escaping|->/.test(p.t)) continue;
+            const r = sym.resolveTypeText(p.t, m.file, m.decl.i);
+            if (!r || r.external || r.id === t.id || !storedTypes.has(r.id)) continue;
+            const pt = sym.typeById.get(r.id)!;
+            if (["struct", "enum"].includes(pt.declKind) && !/(Client|Service|Repository|Interactor|Provider|Store|Manager|Environment|Dependencies|Container)$/.test(pt.name)) continue; // plain values are data, not dependencies
+            ctx.edge(t.id, "ios.init-injection", r.id, 0.85, [ev(m.file, m.decl.l, "initializer parameter stored by the type", `${p.n}: ${p.t}`)]);
+          }
+        } else if (m.kind === "var" && wrappersOf(m.decl).includes("Dependency")) {
+          const a = m.decl.attrs?.find((x) => x.n === "Dependency")?.a ?? "";
+          const typeName = /^\(?\s*([A-Z][\w.]*)\.self\s*\)?$/.exec(a)?.[1];
+          let target: string | undefined;
+          if (typeName) { const r = sym.resolveTypeText(typeName, m.file, m.decl.i); if (r && !r.external) target = r.id; }
+          else {
+            const key = /^\(?\s*\\\.(\w+)\s*\)?$/.exec(a)?.[1];
+            const dv = key ? sym.members.find((x) => x.ownerQ === "DependencyValues" && x.name === key) : undefined;
+            const r = dv ? sym.propertyType(dv) : undefined;
+            if (r && !r.external) target = r.id;
+          }
+          if (target) ctx.edge(t.id, "ios.tca.dependency", target, 0.9, [ev(m.file, m.decl.l, "@Dependency", a)]);
+        }
+      }
+    }
+  },
+};
+
+export const tcaRules: Classifier<IosFacts> = {
+  id: "ios.tca.rules",
+  after: ["ios.rule.framework-attributes", "ios.rule.framework-supertypes"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    for (const [file, f] of facts.files) for (const r of f.refs) {
+      if (r.k !== "construct") continue;
+      const owner = ownerTypeOf(facts, file, r.d);
+      if (!owner || !ctx.hasLabel(owner.id, "ios.tca.reducer")) continue;
+      const t = resolveConstruct(facts, file, r);
+      if (t && t.id !== owner.id && ctx.hasLabel(t.id, "ios.tca.reducer")) ctx.edge(owner.id, "ios.tca.scope", t.id, 0.9, [ev(file, r.l, "child reducer construction", t.name)]);
+    }
+    for (const m of sym.members) {
+      if (m.kind !== "var" || !m.owner || !isView(ctx, m.owner) || !m.decl.t) continue;
+      const p = parseTypeText(m.decl.t);
+      if (!p || (p.base !== "StoreOf" && p.base !== "Store") || !p.args[0]) continue;
+      const rn = p.base === "StoreOf" ? p.args[0] : p.args[0].replace(/\.State$/, "");
+      const r = sym.resolveTypeText(rn, m.file, m.decl.i);
+      if (r && !r.external && ctx.hasLabel(r.id, "ios.tca.reducer")) ctx.edge(m.owner, "ios.tca.store-of", r.id, 0.95, [ev(m.file, m.decl.l, m.decl.t)]);
+    }
+  },
+};
+
+export const deeplinks: Classifier<IosFacts> = {
+  id: "ios.deeplink.rules",
+  after: ["ios.rule.framework-supertypes"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const targetOf = (file: string) => facts.project.fileTargets.get(file)?.[0];
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      if (s.callee !== ".onOpenURL" && s.callee !== ".onContinueUserActivity") continue;
+      const tg = targetOf(file);
+      if (tg) ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.on-open-url", tg, 0.95, [ev(file, s.l, s.callee)]);
+    }
+    for (const m of facts.sym.members) {
+      if (m.kind !== "func" || !m.owner) continue;
+      if (!(ctx.hasLabel(m.owner, "ios.uikit.app-delegate") || ctx.hasLabel(m.owner, "ios.uikit.scene-delegate"))) continue;
+      const sig = m.sig ?? "";
+      if (!/^(application\(_:open:|application\(_:continue:|scene\(_:openURLContexts:|scene\(_:continue:)/.test(sig)) continue;
+      const tg = targetOf(m.file);
+      if (tg) ctx.edge(m.id, "ios.uikit.open-url-delegate", tg, 0.95, [ev(m.file, m.decl.l, sig)]);
+    }
+  },
+};
+
+export type { SFile };

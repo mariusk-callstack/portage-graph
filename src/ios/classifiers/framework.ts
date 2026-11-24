@@ -1,0 +1,166 @@
+// L1 conformance labels and L2 framework labels from the transitive supertype closure, plus attribute-based labels
+// and Interface Builder.
+import { basename } from "node:path";
+import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
+import type { EdgeFact } from "../../model/claims.js";
+import { ids } from "../../model/nodes.js";
+import { concept } from "../../ontology/index.js";
+import { ensureExternal, type IosFacts } from "../extract.js";
+import { externalType } from "../frameworks.js";
+import { attrNames, wrappersOf } from "./language.js";
+import { ev } from "./structure.js";
+
+type Ctx = ClassifierContext<IosFacts>;
+
+interface Reached { name: string; confidence: number; path: string[]; via: string }
+
+/** External framework types a project type reaches through trusted supertype edges (and the table's own hierarchy). */
+export function closure(ctx: Ctx, typeId: string): Reached[] {
+  const out = new Map<string, Reached>();
+  const seen = new Set<string>();
+  const queue: { id: string; conf: number; path: string[]; via: string }[] = [{ id: typeId, conf: 1, path: [], via: "" }];
+  while (queue.length) {
+    const cur = queue.shift()!;
+    if (seen.has(cur.id) || cur.path.length > 12) continue;
+    seen.add(cur.id);
+    for (const f of ctx.edges("app.extends", { from: cur.id })) {
+      const obj = (f.fact as EdgeFact).object;
+      const n = ctx.nodes.get(obj);
+      if (!n) continue;
+      const conf = Math.min(cur.conf, f.confidence);
+      const via = cur.via || (f.decidedBy ?? "");
+      if (n.kind === "external") {
+        const visitExt = (name: string, c: number, path: string[], depth: number) => {
+          if (depth > 6) return;
+          const prev = out.get(name);
+          if (!prev || prev.confidence < c) out.set(name, { name, confidence: c, path, via });
+          for (const s of externalType(name)?.supers ?? []) visitExt(s, c, [...path, s], depth + 1);
+        };
+        visitExt(n.name, conf, [...cur.path, n.name], 0);
+      } else queue.push({ id: obj, conf, path: [...cur.path, n.name], via });
+    }
+  }
+  return [...out.values()];
+}
+
+function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
+  const { sym, files } = ctx.facts;
+  for (const t of sym.types) {
+    if (t.declKind === "protocol" && layer === "L2.framework") continue; // a protocol refining View is not itself a view
+    const imports = new Set((files.get(t.file)?.imports ?? []).map((i) => i.m.split(".")[0]!));
+    const reached = closure(ctx, t.id);
+    const best = new Map<string, Reached>();
+    for (const r of reached) {
+      const ext = externalType(r.name, imports.size ? imports : undefined);
+      for (const c of ext?.concepts ?? []) {
+        if (concept(c)?.layer !== layer) continue;
+        if (layer === "L1.language" && t.declKind === "protocol") continue;
+        const prev = best.get(c);
+        if (!prev || prev.confidence < r.confidence) best.set(c, r);
+      }
+    }
+    // SwiftData's @Model synthesises an Observable conformance: the type is a persistence model, not an @Observable state object
+    if (best.has("ios.observation.observable") && t.attrs.some((a) => a.n === "Model" || a.n === "SwiftData.Model")) best.delete("ios.observation.observable");
+    for (const [c, r] of best) ctx.label(t.id, c, Math.min(0.99, r.confidence), [ev(t.file, t.line, "supertype closure", [t.name, ...r.path].join(" → "))], { attrs: { via: r.via } });
+  }
+}
+
+export const conformanceRule: Classifier<IosFacts> = { id: "swift.rule.conformance", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls"], run: (ctx) => labelByClosure(ctx, "L1.language") };
+export const frameworkSupertypes: Classifier<IosFacts> = { id: "ios.rule.framework-supertypes", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls"], run: (ctx) => labelByClosure(ctx, "L2.framework") };
+
+const WRAPPER_LABEL: Record<string, string> = {
+  State: "ios.swiftui.state", StateObject: "ios.swiftui.state-object", ObservedObject: "ios.swiftui.observed-object", EnvironmentObject: "ios.swiftui.environment-object",
+  Environment: "ios.swiftui.environment", Binding: "ios.swiftui.binding", Bindable: "ios.swiftui.bindable", AppStorage: "ios.swiftui.app-storage",
+  SceneStorage: "ios.swiftui.scene-storage", FocusState: "ios.swiftui.focus-state", Namespace: "ios.swiftui.namespace", Query: "ios.swiftdata.query",
+  Published: "ios.combine.published",
+};
+
+export const frameworkAttributes: Classifier<IosFacts> = {
+  id: "ios.rule.framework-attributes",
+  after: ["swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const { sym, files } = ctx.facts;
+    for (const t of sym.types) {
+      if (t.language !== "swift") continue;
+      const a = new Set(t.attrs.map((x) => x.n.replace(/^(Observation|SwiftData|ComposableArchitecture|Perception)\./, "")));
+      const e = (what: string) => [ev(t.file, t.line, `@${what}`)];
+      if (a.has("Observable") || a.has("ObservableState") || a.has("Perceptible")) ctx.label(t.id, "ios.observation.observable", 1, e([...a].find((x) => ["Observable", "ObservableState", "Perceptible"].includes(x))!));
+      if (a.has("Model")) {
+        const imports = new Set((files.get(t.file)?.imports ?? []).map((i) => i.m));
+        if (imports.has("SwiftData") || t.declKind === "class") ctx.label(t.id, "ios.swiftdata.model", imports.has("SwiftData") ? 1 : 0.8, e("Model"));
+      }
+      if (a.has("Reducer")) ctx.label(t.id, "ios.tca.reducer", 1, e("Reducer"));
+      if (a.has("DependencyClient")) ctx.label(t.id, "ios.tca.dependency-client", 1, e("DependencyClient"));
+      if (a.has("Suite") || t.members.some((m) => m.kind === "func" && attrNames(m.decl).has("Test"))) ctx.label(t.id, "ios.swift-testing.suite", 1, e(a.has("Suite") ? "Suite" : "Test method"));
+    }
+    const observable = new Set(sym.types.filter((t) => t.attrs.some((x) => x.n === "Observable" || x.n === "Observation.Observable")).map((t) => t.id));
+    for (const m of sym.members) {
+      const d = m.decl;
+      if (d.k === "var") {
+        const ws = wrappersOf(d);
+        const imports = new Set((files.get(m.file)?.imports ?? []).map((i) => i.m));
+        for (const w of ws) {
+          const lab = WRAPPER_LABEL[w];
+          if (!lab) continue;
+          if (lab.startsWith("ios.swiftui") && !imports.has("SwiftUI") && !imports.has("SwiftData") && (w === "State" || w === "Binding" || w === "Environment")) continue; // a project wrapper with the same name
+          ctx.label(m.id, lab, 1, [ev(m.file, d.l, `@${w}`)]);
+        }
+        const a = attrNames(d);
+        if (a.has("IBOutlet") || a.has("IBOutletCollection")) ctx.label(m.id, "ios.uikit.ib-outlet", 1, [ev(m.file, d.l, "@IBOutlet")]);
+        if (m.ownerQ === "EnvironmentValues" && (a.has("Entry") || d.computed)) ctx.label(m.id, "ios.swiftui.environment-entry", 1, [ev(m.file, d.l, a.has("Entry") ? "@Entry in EnvironmentValues" : "EnvironmentValues extension property")]);
+        if (m.owner && observable.has(m.owner) && !d.computed && !(d.mods ?? []).some((x) => x === "static" || x === "let") && !a.has("ObservationIgnored")) ctx.label(m.id, "ios.observation.tracked", 1, [ev(m.file, d.l, "stored var of an @Observable class")]);
+      } else if (d.k === "func") {
+        const a = attrNames(d);
+        if (a.has("IBAction") || a.has("IBSegueAction")) ctx.label(m.id, "ios.uikit.ib-action", 1, [ev(m.file, d.l, "@IBAction")]);
+      }
+    }
+    for (const [file, f] of files) {
+      const preview = f.macros.find((x) => x.n === "Preview");
+      if (preview) ctx.label(ids.file(file), "ios.swiftui.preview", 1, [ev(file, preview.l, "#Preview")]);
+    }
+  },
+};
+
+export const interfaceBuilder: Classifier<IosFacts> = {
+  id: "ios.ib.storyboard",
+  after: ["swift.syntax.decls", "ios.rule.framework-attributes"],
+  run(ctx: Ctx) {
+    const { ib, sym } = ctx.facts;
+    const findClass = (name: string) => sym.types.find((t) => t.name === name && t.declKind === "class") ?? sym.types.find((t) => t.name === name);
+    const sceneById = new Map<string, { file: string; id: string; cls?: string }>();
+    const idByStoryboardId = new Map<string, string>();
+    for (const doc of ib) for (const s of doc.scenes) {
+      const rid = ids.resource(doc.file, s.id);
+      sceneById.set(`${doc.file}#${s.id}`, { file: doc.file, id: rid, ...(s.customClass ? { cls: s.customClass } : {}) });
+      if (s.storyboardId) idByStoryboardId.set(`${basename(doc.file).replace(/\.storyboard$/, "")}#${s.storyboardId}`, rid);
+      if (doc.kind === "storyboard") ctx.label(rid, s.initial ? "ios.ib.initial-scene" : "ios.ib.scene", 1, [ev(doc.file, undefined, `<${s.element}>`, s.customClass)]);
+      else ctx.label(rid, "ios.ib.nib-view", 1, [ev(doc.file, undefined, `<${s.element}>`, s.customClass)]);
+      if (s.customClass) {
+        const t = findClass(s.customClass);
+        const target = t ? t.id : ensureExternal(ctx.nodes, sym, sym.externalId(s.customClass));
+        ctx.edge(rid, "ios.ib.custom-class", target, t ? 1 : 0.9, [ev(doc.file, undefined, "customClass", s.customClass)]);
+      }
+    }
+    for (const doc of ib) for (const sg of doc.segues) {
+      const a = sceneById.get(`${doc.file}#${sg.source}`);
+      let b = sceneById.get(`${doc.file}#${sg.destination}`);
+      if (!a || !b) continue;
+      // storyboard references: follow to the referenced scene in the other storyboard
+      const destScene = doc.scenes.find((s) => s.id === sg.destination);
+      if (destScene?.placeholder?.storyboard) {
+        const target = destScene.placeholder.referencedId ? idByStoryboardId.get(`${destScene.placeholder.storyboard}#${destScene.placeholder.referencedId}`) : ib.find((d) => basename(d.file) === `${destScene.placeholder!.storyboard}.storyboard`)?.scenes.find((s) => s.initial) && ids.resource(ib.find((d) => basename(d.file) === `${destScene.placeholder!.storyboard}.storyboard`)!.file, ib.find((d) => basename(d.file) === `${destScene.placeholder!.storyboard}.storyboard`)!.scenes.find((s) => s.initial)!.id);
+        if (target) b = { file: doc.file, id: target };
+      }
+      const e = [ev(doc.file, undefined, `segue kind=${sg.kind}${sg.relationship ? ` relationship=${sg.relationship}` : ""}`, sg.identifier)];
+      if (sg.kind === "relationship" || sg.kind === "embed") ctx.edge(a.id, "ios.ib.embed", b.id, 1, e);
+      else if (sg.kind !== "unwind") ctx.edge(a.id, "ios.ib.segue", b.id, 1, e, { attrs: { kind: sg.kind } });
+    }
+    // outlets: type → outlet's declared type
+    for (const m of sym.members) {
+      if (m.decl.k !== "var" || !m.owner || !attrNames(m.decl).has("IBOutlet")) continue;
+      const r = sym.propertyType(m);
+      if (!r) continue;
+      ctx.edge(m.owner, "ios.ib.outlet", r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id, 0.95, [ev(m.file, m.decl.l, "@IBOutlet", m.name)]);
+    }
+  },
+};

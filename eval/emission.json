@@ -1,0 +1,867 @@
+{
+ "apps": [
+  "countries",
+  "icecubes",
+  "kickstarter"
+ ],
+ "labels": {
+  "app.component": {
+   "countries": 6,
+   "icecubes": 132,
+   "kickstarter": 223
+  },
+  "app.data.model": {
+   "countries": 1,
+   "icecubes": 82,
+   "kickstarter": 225
+  },
+  "app.data.model.dto": {
+   "countries": 2,
+   "icecubes": 10,
+   "kickstarter": 988
+  },
+  "app.data.model.entity": {
+   "countries": 3,
+   "icecubes": 5
+  },
+  "app.data.model.error": {
+   "countries": 2,
+   "icecubes": 11,
+   "kickstarter": 7
+  },
+  "app.data.repository": {
+   "countries": 4
+  },
+  "app.data.source.api": {
+   "countries": 3,
+   "icecubes": 8,
+   "kickstarter": 3
+  },
+  "app.data.source.database": {
+   "icecubes": 2
+  },
+  "app.data.source.file": {
+   "icecubes": 2,
+   "kickstarter": 1
+  },
+  "app.data.source.key-value": {
+   "icecubes": 3,
+   "kickstarter": 1
+  },
+  "app.deeplink-handler": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 2
+  },
+  "app.di.container": {
+   "countries": 3,
+   "icecubes": 5,
+   "kickstarter": 5
+  },
+  "app.entry.app": {
+   "countries": 1,
+   "icecubes": 2,
+   "kickstarter": 1
+  },
+  "app.entry.extension": {
+   "icecubes": 4,
+   "kickstarter": 1
+  },
+  "app.entry.intent": {
+   "icecubes": 10
+  },
+  "app.entry.lifecycle": {
+   "countries": 2,
+   "icecubes": 2,
+   "kickstarter": 2
+  },
+  "app.navigation-destination": {
+   "countries": 2,
+   "icecubes": 57,
+   "kickstarter": 48
+  },
+  "app.navigation.coordinator": {
+   "icecubes": 1,
+   "kickstarter": 2
+  },
+  "app.navigator.stack": {
+   "kickstarter": 2
+  },
+  "app.navigator.tabs": {
+   "kickstarter": 1
+  },
+  "app.preview": {
+   "countries": 3,
+   "icecubes": 17,
+   "kickstarter": 18
+  },
+  "app.root-view": {
+   "countries": 1,
+   "icecubes": 3
+  },
+  "app.route": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "app.screen": {
+   "countries": 3,
+   "icecubes": 63,
+   "kickstarter": 81
+  },
+  "app.service": {
+   "countries": 5,
+   "icecubes": 31,
+   "kickstarter": 48
+  },
+  "app.service.use-case": {
+   "countries": 6,
+   "kickstarter": 2
+  },
+  "app.state.holder.store": {
+   "icecubes": 12
+  },
+  "app.state.holder.view-model": {
+   "icecubes": 22,
+   "kickstarter": 173
+  },
+  "app.test": {
+   "countries": 54,
+   "icecubes": 39,
+   "kickstarter": 1166
+  },
+  "app.test-only": {
+   "kickstarter": 19
+  },
+  "app.test.mock": {
+   "countries": 41,
+   "icecubes": 7,
+   "kickstarter": 431
+  },
+  "app.unreachable": {
+   "icecubes": 2,
+   "kickstarter": 77
+  },
+  "build.external-module.apple": {
+   "countries": 7,
+   "icecubes": 37,
+   "kickstarter": 27
+  },
+  "build.external-module.package": {
+   "countries": 2,
+   "icecubes": 15,
+   "kickstarter": 36
+  },
+  "build.kind.app": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "build.module": {
+   "countries": 2,
+   "icecubes": 24,
+   "kickstarter": 26
+  },
+  "build.project.swift-package": {
+   "countries": 1,
+   "icecubes": 13,
+   "kickstarter": 8
+  },
+  "build.project.xcode": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 2
+  },
+  "build.target.app-extension.notification": {
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "build.target.app-extension.share": {
+   "icecubes": 2
+  },
+  "build.target.app-extension.widget": {
+   "icecubes": 1
+  },
+  "build.target.application": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "build.target.framework": {
+   "kickstarter": 2
+  },
+  "build.target.package.library": {
+   "countries": 1,
+   "icecubes": 13,
+   "kickstarter": 14
+  },
+  "build.target.package.test": {
+   "countries": 1,
+   "icecubes": 6,
+   "kickstarter": 7
+  },
+  "build.target.tool": {
+   "kickstarter": 1
+  },
+  "build.target.unit-tests": {
+   "countries": 1,
+   "kickstarter": 3
+  },
+  "fs.config.entitlements": {
+   "icecubes": 6,
+   "kickstarter": 4
+  },
+  "fs.config.info-plist": {
+   "icecubes": 5,
+   "kickstarter": 3
+  },
+  "fs.config.privacy-manifest": {
+   "kickstarter": 1
+  },
+  "fs.config.test-plan": {
+   "kickstarter": 2
+  },
+  "fs.config.xcconfig": {
+   "icecubes": 2,
+   "kickstarter": 1
+  },
+  "fs.directory": {
+   "countries": 23,
+   "icecubes": 158,
+   "kickstarter": 667
+  },
+  "fs.file": {
+   "countries": 76,
+   "icecubes": 575,
+   "kickstarter": 3827
+  },
+  "fs.generated": {
+   "kickstarter": 436
+  },
+  "fs.manifest.package-swift": {
+   "countries": 1,
+   "icecubes": 13,
+   "kickstarter": 8
+  },
+  "fs.resource.asset-catalog": {
+   "countries": 2,
+   "icecubes": 5,
+   "kickstarter": 3
+  },
+  "fs.resource.font": {
+   "icecubes": 2,
+   "kickstarter": 2
+  },
+  "fs.resource.media": {
+   "countries": 1,
+   "icecubes": 68,
+   "kickstarter": 1561
+  },
+  "fs.resource.storyboard": {
+   "kickstarter": 21
+  },
+  "fs.resource.strings": {
+   "countries": 1,
+   "icecubes": 13,
+   "kickstarter": 10
+  },
+  "fs.resource.xib": {
+   "kickstarter": 20
+  },
+  "fs.source.objc-header": {
+   "kickstarter": 1
+  },
+  "fs.source.swift": {
+   "countries": 62,
+   "icecubes": 418,
+   "kickstarter": 2042
+  },
+  "fs.test-source": {
+   "countries": 26,
+   "icecubes": 23,
+   "kickstarter": 654
+  },
+  "fs.vendored": {
+   "kickstarter": 2
+  },
+  "ios.appintents.entity": {
+   "icecubes": 5
+  },
+  "ios.appintents.intent": {
+   "icecubes": 10
+  },
+  "ios.appintents.shortcuts-provider": {
+   "icecubes": 1
+  },
+  "ios.arch.container.navigation-stack": {
+   "kickstarter": 2
+  },
+  "ios.arch.container.tabs": {
+   "kickstarter": 1
+  },
+  "ios.arch.coordinator": {
+   "kickstarter": 2
+  },
+  "ios.arch.embedded-controller": {
+   "icecubes": 1,
+   "kickstarter": 9
+  },
+  "ios.arch.environment-state": {
+   "icecubes": 12
+  },
+  "ios.arch.persistence-stack": {
+   "icecubes": 1
+  },
+  "ios.arch.route": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "ios.arch.router": {
+   "icecubes": 1
+  },
+  "ios.arch.screen.hosted-view": {
+   "kickstarter": 11
+  },
+  "ios.arch.screen.swiftui-destination": {
+   "countries": 3,
+   "icecubes": 62,
+   "kickstarter": 7
+  },
+  "ios.arch.screen.view-controller": {
+   "icecubes": 1,
+   "kickstarter": 63
+  },
+  "ios.arch.view-model.observable": {
+   "icecubes": 22,
+   "kickstarter": 17
+  },
+  "ios.arch.view-model.reactive": {
+   "kickstarter": 156
+  },
+  "ios.combine.observable-object": {
+   "countries": 1,
+   "kickstarter": 14
+  },
+  "ios.combine.published": {
+   "kickstarter": 36
+  },
+  "ios.extension.principal": {
+   "icecubes": 3,
+   "kickstarter": 1
+  },
+  "ios.ib.initial-scene": {
+   "kickstarter": 7
+  },
+  "ios.ib.scene": {
+   "kickstarter": 34
+  },
+  "ios.observation.observable": {
+   "icecubes": 43,
+   "kickstarter": 6
+  },
+  "ios.observation.tracked": {
+   "icecubes": 291,
+   "kickstarter": 32
+  },
+  "ios.swift-testing.suite": {
+   "countries": 21,
+   "icecubes": 3,
+   "kickstarter": 1
+  },
+  "ios.swiftdata.model": {
+   "countries": 3,
+   "icecubes": 5
+  },
+  "ios.swiftdata.query": {
+   "countries": 1,
+   "icecubes": 15
+  },
+  "ios.swiftui.app": {
+   "countries": 1,
+   "icecubes": 1
+  },
+  "ios.swiftui.app-storage": {
+   "icecubes": 76
+  },
+  "ios.swiftui.bindable": {
+   "icecubes": 2,
+   "kickstarter": 1
+  },
+  "ios.swiftui.binding": {
+   "countries": 1,
+   "icecubes": 74,
+   "kickstarter": 20
+  },
+  "ios.swiftui.environment": {
+   "countries": 7,
+   "icecubes": 522,
+   "kickstarter": 22
+  },
+  "ios.swiftui.environment-entry": {
+   "countries": 1,
+   "icecubes": 13,
+   "kickstarter": 2
+  },
+  "ios.swiftui.environment-key": {
+   "kickstarter": 1
+  },
+  "ios.swiftui.focus-state": {
+   "icecubes": 9,
+   "kickstarter": 2
+  },
+  "ios.swiftui.layout": {
+   "icecubes": 3,
+   "kickstarter": 1
+  },
+  "ios.swiftui.namespace": {
+   "icecubes": 5,
+   "kickstarter": 1
+  },
+  "ios.swiftui.observed-object": {
+   "kickstarter": 6
+  },
+  "ios.swiftui.preview": {
+   "countries": 3,
+   "icecubes": 10,
+   "kickstarter": 17
+  },
+  "ios.swiftui.preview-provider": {
+   "icecubes": 7,
+   "kickstarter": 1
+  },
+  "ios.swiftui.representable.view": {
+   "icecubes": 4,
+   "kickstarter": 4
+  },
+  "ios.swiftui.representable.view-controller": {
+   "icecubes": 3
+  },
+  "ios.swiftui.state": {
+   "countries": 10,
+   "icecubes": 253,
+   "kickstarter": 27
+  },
+  "ios.swiftui.state-object": {
+   "icecubes": 1,
+   "kickstarter": 8
+  },
+  "ios.swiftui.style": {
+   "icecubes": 1,
+   "kickstarter": 3
+  },
+  "ios.swiftui.view": {
+   "countries": 9,
+   "icecubes": 191,
+   "kickstarter": 77
+  },
+  "ios.swiftui.view-modifier": {
+   "countries": 3,
+   "icecubes": 6,
+   "kickstarter": 3
+  },
+  "ios.uikit.app-delegate": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "ios.uikit.data-source": {
+   "kickstarter": 36
+  },
+  "ios.uikit.delegate": {
+   "countries": 1,
+   "icecubes": 8,
+   "kickstarter": 52
+  },
+  "ios.uikit.ib-action": {
+   "kickstarter": 40
+  },
+  "ios.uikit.ib-outlet": {
+   "kickstarter": 371
+  },
+  "ios.uikit.scene-delegate": {
+   "countries": 1,
+   "icecubes": 1,
+   "kickstarter": 1
+  },
+  "ios.uikit.view": {
+   "icecubes": 2,
+   "kickstarter": 161
+  },
+  "ios.uikit.view-controller": {
+   "icecubes": 2,
+   "kickstarter": 80
+  },
+  "ios.uikit.view-controller.collection": {
+   "kickstarter": 1
+  },
+  "ios.uikit.view-controller.navigation": {
+   "kickstarter": 2
+  },
+  "ios.uikit.view-controller.tab-bar": {
+   "kickstarter": 1
+  },
+  "ios.uikit.view-controller.table": {
+   "kickstarter": 16
+  },
+  "ios.uikit.view.collection-cell": {
+   "kickstarter": 8
+  },
+  "ios.uikit.view.control": {
+   "kickstarter": 4
+  },
+  "ios.uikit.view.scroll": {
+   "icecubes": 1,
+   "kickstarter": 2
+  },
+  "ios.uikit.view.table-cell": {
+   "kickstarter": 88
+  },
+  "ios.widgetkit.timeline-entry": {
+   "icecubes": 2
+  },
+  "ios.widgetkit.timeline-provider": {
+   "icecubes": 5
+  },
+  "ios.widgetkit.widget": {
+   "icecubes": 5
+  },
+  "ios.widgetkit.widget-bundle": {
+   "icecubes": 1
+  },
+  "ios.xctest.case": {
+   "icecubes": 12,
+   "kickstarter": 461
+  },
+  "swift.actor": {
+   "countries": 1,
+   "icecubes": 6
+  },
+  "swift.class": {
+   "countries": 33,
+   "icecubes": 97,
+   "kickstarter": 1162
+  },
+  "swift.codable.decodable": {
+   "countries": 4,
+   "icecubes": 102,
+   "kickstarter": 183
+  },
+  "swift.codable.encodable": {
+   "countries": 4,
+   "icecubes": 98,
+   "kickstarter": 19
+  },
+  "swift.enum": {
+   "countries": 24,
+   "icecubes": 150,
+   "kickstarter": 610
+  },
+  "swift.enum-case": {
+   "countries": 52,
+   "icecubes": 686,
+   "kickstarter": 2581
+  },
+  "swift.error": {
+   "countries": 6,
+   "icecubes": 12,
+   "kickstarter": 12
+  },
+  "swift.function": {
+   "countries": 1,
+   "icecubes": 46,
+   "kickstarter": 770
+  },
+  "swift.identifiable": {
+   "icecubes": 74,
+   "kickstarter": 29
+  },
+  "swift.initializer": {
+   "countries": 39,
+   "icecubes": 232,
+   "kickstarter": 2421
+  },
+  "swift.macro-expanded": {
+   "countries": 4,
+   "icecubes": 61,
+   "kickstarter": 6
+  },
+  "swift.main-actor": {
+   "countries": 15,
+   "icecubes": 190,
+   "kickstarter": 6
+  },
+  "swift.main-entry": {
+   "countries": 1,
+   "icecubes": 2,
+   "kickstarter": 1
+  },
+  "swift.method": {
+   "countries": 317,
+   "icecubes": 1781,
+   "kickstarter": 17836
+  },
+  "swift.objc-exposed": {
+   "countries": 1,
+   "icecubes": 23,
+   "kickstarter": 500
+  },
+  "swift.property": {
+   "countries": 241,
+   "icecubes": 3391,
+   "kickstarter": 18221
+  },
+  "swift.property-wrapper-type": {
+   "kickstarter": 1
+  },
+  "swift.property.computed": {
+   "countries": 60,
+   "icecubes": 764,
+   "kickstarter": 7644
+  },
+  "swift.property.static": {
+   "countries": 16,
+   "icecubes": 170,
+   "kickstarter": 2960
+  },
+  "swift.property.stored": {
+   "countries": 180,
+   "icecubes": 2627,
+   "kickstarter": 10572
+  },
+  "swift.property.wrapped": {
+   "countries": 20,
+   "icecubes": 991,
+   "kickstarter": 598
+  },
+  "swift.protocol": {
+   "countries": 16,
+   "icecubes": 15,
+   "kickstarter": 645
+  },
+  "swift.sendable": {
+   "countries": 4,
+   "icecubes": 205,
+   "kickstarter": 15
+  },
+  "swift.struct": {
+   "countries": 58,
+   "icecubes": 446,
+   "kickstarter": 1598
+  },
+  "swift.typealias": {
+   "countries": 10,
+   "icecubes": 3,
+   "kickstarter": 516
+  }
+ },
+ "relationships": {
+  "app.navigates-to": {
+   "icecubes": 224,
+   "kickstarter": 9
+  },
+  "build.bundles": {
+   "countries": 6,
+   "icecubes": 52,
+   "kickstarter": 1617
+  },
+  "build.compiles": {
+   "countries": 124,
+   "icecubes": 419,
+   "kickstarter": 2040
+  },
+  "build.configured-by": {
+   "icecubes": 10,
+   "kickstarter": 4
+  },
+  "build.declares-target": {
+   "countries": 4,
+   "icecubes": 24,
+   "kickstarter": 29
+  },
+  "build.declares-url-scheme": {
+   "icecubes": 1,
+   "kickstarter": 2
+  },
+  "build.depends-on": {
+   "countries": 6,
+   "icecubes": 105,
+   "kickstarter": 105
+  },
+  "build.embeds": {
+   "icecubes": 4,
+   "kickstarter": 1
+  },
+  "build.principal-class": {
+   "icecubes": 3,
+   "kickstarter": 5
+  },
+  "build.produces": {
+   "countries": 4,
+   "icecubes": 24,
+   "kickstarter": 29
+  },
+  "fs.contains": {
+   "countries": 99,
+   "icecubes": 733,
+   "kickstarter": 4494
+  },
+  "ios.ib.custom-class": {
+   "kickstarter": 34
+  },
+  "ios.ib.embed": {
+   "kickstarter": 8
+  },
+  "ios.ib.outlet": {
+   "kickstarter": 209
+  },
+  "ios.init-injection": {
+   "countries": 14,
+   "icecubes": 45,
+   "kickstarter": 49
+  },
+  "ios.swiftui.body-child": {
+   "countries": 8,
+   "icecubes": 256,
+   "kickstarter": 63
+  },
+  "ios.swiftui.environment-type": {
+   "icecubes": 362
+  },
+  "ios.swiftui.full-screen-cover": {
+   "icecubes": 2
+  },
+  "ios.swiftui.hosts-root-view": {
+   "kickstarter": 22
+  },
+  "ios.swiftui.navigation-destination": {
+   "countries": 1,
+   "icecubes": 23,
+   "kickstarter": 5
+  },
+  "ios.swiftui.navigation-link": {
+   "icecubes": 16,
+   "kickstarter": 1
+  },
+  "ios.swiftui.observes-object": {
+   "icecubes": 5,
+   "kickstarter": 6
+  },
+  "ios.swiftui.on-open-url": {
+   "icecubes": 1
+  },
+  "ios.swiftui.owns-state-object": {
+   "kickstarter": 8
+  },
+  "ios.swiftui.popover": {
+   "icecubes": 1
+  },
+  "ios.swiftui.provides-environment": {
+   "icecubes": 41
+  },
+  "ios.swiftui.scene-root": {
+   "countries": 1,
+   "icecubes": 3
+  },
+  "ios.swiftui.sheet": {
+   "countries": 1,
+   "icecubes": 28,
+   "kickstarter": 1
+  },
+  "ios.swiftui.stack-root": {
+   "icecubes": 11
+  },
+  "ios.swiftui.state-observable": {
+   "icecubes": 30,
+   "kickstarter": 1
+  },
+  "ios.swiftui.wraps-uikit": {
+   "icecubes": 6,
+   "kickstarter": 2
+  },
+  "ios.uikit.add-child": {
+   "kickstarter": 5
+  },
+  "ios.uikit.add-subview": {
+   "icecubes": 1,
+   "kickstarter": 71
+  },
+  "ios.uikit.holds-view-model": {
+   "kickstarter": 73
+  },
+  "ios.uikit.open-url-delegate": {
+   "countries": 1,
+   "kickstarter": 2
+  },
+  "ios.uikit.present": {
+   "kickstarter": 47
+  },
+  "ios.uikit.present-dialog": {
+   "kickstarter": 27
+  },
+  "ios.uikit.push": {
+   "kickstarter": 33
+  },
+  "ios.uikit.registers-cell": {
+   "kickstarter": 7
+  },
+  "ios.uikit.root": {
+   "kickstarter": 30
+  },
+  "lang.calls": {
+   "countries": 355,
+   "icecubes": 1491,
+   "kickstarter": 18376
+  },
+  "lang.conforms": {
+   "countries": 115,
+   "icecubes": 1041,
+   "kickstarter": 3125
+  },
+  "lang.declares": {
+   "countries": 170,
+   "icecubes": 868,
+   "kickstarter": 6292
+  },
+  "lang.has-member": {
+   "countries": 580,
+   "icecubes": 5390,
+   "kickstarter": 34215
+  },
+  "lang.has-type": {
+   "countries": 90,
+   "icecubes": 865,
+   "kickstarter": 4312
+  },
+  "lang.imports": {
+   "countries": 147,
+   "icecubes": 1557,
+   "kickstarter": 6735
+  },
+  "lang.inherits": {
+   "countries": 11,
+   "icecubes": 34,
+   "kickstarter": 754
+  },
+  "lang.instantiates": {
+   "countries": 244,
+   "icecubes": 940,
+   "kickstarter": 6507
+  },
+  "lang.overrides": {
+   "countries": 72,
+   "icecubes": 269,
+   "kickstarter": 3769
+  },
+  "lang.references": {
+   "countries": 609,
+   "icecubes": 4011,
+   "kickstarter": 34600
+  },
+  "swift.extends-type": {
+   "countries": 43,
+   "icecubes": 135,
+   "kickstarter": 709
+  }
+ }
+}
