@@ -147,7 +147,7 @@ export function expandMacros(sym: SymbolTable, files: Map<string, SFile>): Macro
       // Swift Testing: each @Test function gets a static test content record and generator on its type (mangled `$s…<func>4TestfMp_…`)
       for (const [part, kind, declKind] of [["testContentRecord", "property", "var"], ["generator", "function", owner ? "func" : "free-func"]] as const) {
         const name = `$test_${part}(${m.name})`;
-        add({ kind, declKind, name, qname: `${m.ownerQ ? `${m.ownerQ}.` : ""}${name}`, module: m.module, file: m.file, line: d.l, macro: "@Test", source: m.id, ...(owner ? { owner: owner.id } : {}), conformsTo: [], indexName: new RegExp(`^\\$s.*${esc(m.name)}4TestfMp_.*${part}`) });
+        add({ kind, declKind, name, qname: `${m.ownerQ ? `${m.ownerQ}.` : ""}${name}`, module: m.module, file: m.file, line: d.l, macro: "@Test", source: m.id, ...(owner ? { owner: owner.id } : {}), conformsTo: [], indexName: new RegExp(`^\\$s.*4TestfMp_.*${part}`) }); // matched within this test's lines: its mangled name may compress the function name
       }
     }
     for (const a of d.attrs ?? []) {

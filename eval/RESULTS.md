@@ -57,9 +57,13 @@ The compiler index is an independent check: a generated node counts as confirmed
 | `@Entry` | 2 / 2 | 26 / 26 | 2 / 2 |
 | `#Preview` | 3 / 3 | 10 / 10 | 17 / 17 |
 | `@Suite` | 36 / 36 | (6, not indexed) | 2 / 2 |
-| `@Test` | 128 / 160 | (58, not indexed) | 20 / 24 |
+| `@Test` | 160 / 160 | (58, not indexed) | 24 / 24 |
 
-Cells are confirmed / generated in indexed files. Every unconfirmed `@Test` expansion belongs to a test function the index records without any expansion; the stores predate those tests. They stay `single` (claimed by the table, not contradicted). IceCubes' index contains no test files.
+Cells are confirmed / generated in indexed files: every generated declaration in an indexed file is confirmed. IceCubes' index contains no test files, so its 58 + 6 test expansions cannot be checked.
+
+`@Test` expansions are matched by position (inside the test function's own lines), not by name. The compiler's mangled names compress words the enclosing type already used: `storeCountries` in `CountriesDBRepositoryTests` is written `05storeC0`. Matching by the spelled-out name had missed 36 of them (18 tests).
+
+Each build also runs Xcode's demangler once, batched, over the index's mangled definition names (Countries 78 of 87 demangled, IceCubes 284 of 285, Kickstarter 216 of 248; the rest are names the tool returns unchanged). The result is recorded (`header.stats.index.mangledNamesDemangled`) and not yet used for matching.
 
 Two corrections were found while doing this:
 - Swift Testing in this toolchain generates static `testContentRecord` / `generator` members, not a container struct. The table follows the observed expansion.

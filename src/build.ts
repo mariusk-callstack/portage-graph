@@ -83,7 +83,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, platform: "ios",
-    stats: { ...stats, projectKind: facts.kind.primary, index: facts.index ? { files: facts.index.files, occurrences: facts.index.occurrences } : null, classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, extractTimingsMs: facts.timings },
+    stats: { ...stats, projectKind: facts.kind.primary, index: facts.index ? { files: facts.index.files, occurrences: facts.index.occurrences, mangledNamesDemangled: facts.index.demangled.size } : null, classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, extractTimingsMs: facts.timings },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));

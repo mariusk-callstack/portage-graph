@@ -3,6 +3,7 @@
 import { relative } from "node:path";
 import { ids, NodeRegistry, type GraphNode } from "../model/nodes.js";
 import { APPLE_MODULES } from "./frameworks.js";
+import { demangle } from "./index/demangle.js";
 import { findDataStore, readIndex, type IOcc } from "./index/indexstore.js";
 import { readObjc, type ObjcDecl } from "./objc/reader.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
@@ -29,7 +30,7 @@ export interface IosFacts {
   objc: ObjcDecl[];
   ib: IbDoc[];
   sym: SymbolTable;
-  index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]> };
+  index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]>; demangled: Map<string, string> };
   /** Files compiled only into test targets, or test-named when unclaimed. */
   testFiles: Set<string>;
   generatedFiles: Set<string>;
@@ -77,8 +78,16 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       sym.attachIndex(byFile);
       let n = 0;
       for (const o of byFile.values()) n += o.length;
-      index = { store, files: byFile.size, occurrences: n, byFile };
       timings.index = Math.round(performance.now() - t0);
+      // one batched demangle per build: readable names for the compiler's mangled symbols (macro expansions and other
+      // synthesised declarations); recorded, not used for matching
+      t0 = performance.now();
+      const mangled = new Set<string>();
+      for (const occs of byFile.values()) for (const o of occs) if (o.name.startsWith("$s") && (o.roles & 2)) mangled.add(o.name.replace(/\(\)$/, ""));
+      const demangled = demangle([...mangled]);
+      timings.demangle = Math.round(performance.now() - t0);
+      log(`demangle: ${demangled.size}/${mangled.size} mangled names`);
+      index = { store, files: byFile.size, occurrences: n, byFile, demangled };
       log(`index: ${byFile.size}/${swiftFiles.length} Swift files covered, ${n} occurrences`);
     }
   }
