@@ -38,7 +38,7 @@ export interface BuildResult {
 }
 
 /** Facts whose disputes are worth a model's or an engineer's time: the ones that decide migration seams. */
-const IMPORTANT = new Set(["app.screen", "app.component", "app.navigator", "app.state.holder.view-model", "app.state.holder.store", "app.navigation.coordinator", "app.service", "app.data.repository", "app.data.model", "app.navigates-to", "ios.arch.screen", "lang.inherits", "lang.conforms"]);
+const IMPORTANT = new Set(["app.screen", "app.component", "app.navigator", "app.state.holder.view-model", "app.state.holder.store", "app.navigation.coordinator", "app.service", "app.data.repository", "app.data.model", "app.navigates-to", "ios.arch.screen", "ios.arch.screen.view-controller", "ios.arch.screen.hosted-view", "ios.arch.screen.swiftui-destination", "app.data.model.dto", "lang.inherits", "lang.conforms"]);
 
 export async function build(rootArg: string, opts: BuildOptions = {}): Promise<BuildResult> {
   const root = resolve(rootArg);

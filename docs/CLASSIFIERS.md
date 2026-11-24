@@ -35,9 +35,12 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.tca.rules`](#iostcarules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.deeplink.rules`](#iosdeeplinkrules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
+| [`ios.arch.containment`](#iosarchcontainment) | L3 | node | structure | structure | implemented | 8 labels, 0 relationships |
+| [`ios.arch.counter-evidence`](#iosarchcounter-evidence) | L3 | node | structure | structure | implemented | 2 labels, 0 relationships |
+| [`ios.shape.counter-evidence`](#iosshapecounter-evidence) | L4 | node | syntax | syntax | implemented | 3 labels, 0 relationships |
 | [`ios.arch.screens`](#iosarchscreens) | L3 | node | structure | structure | implemented | 6 labels, 0 relationships |
 | [`ios.arch.containers`](#iosarchcontainers) | L3 | node | rule | structure | implemented | 4 labels, 0 relationships |
-| [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 4 labels, 0 relationships |
+| [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 5 labels, 0 relationships |
 | [`ios.arch.coordinators`](#iosarchcoordinators) | L3 | both | structure | structure | implemented | 3 labels, 1 relationships |
 | [`ios.arch.flow`](#iosarchflow) | L3, L4 | edge | derived | structure | implemented | 0 labels, 1 relationships |
 | [`ios.arch.data`](#iosarchdata) | L3, L4 | node | structure | structure | implemented | 11 labels, 0 relationships |
@@ -384,6 +387,39 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Limitations: The URL → screen mapping inside the handler is not followed.
 - Emits relationships: `ios.swiftui.on-open-url`, `ios.uikit.open-url-delegate`
 
+## ios.arch.containment
+
+**Containment** — How each UI type is shown or held: pushed, modal, root, tab, page, embedded, overlay.
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: high
+- Inputs — facts: call sites; labels: —; relationships: `app.navigates-to`, `app.hosts`, `ios.uikit.add-child`
+- Strategy: graph-structure. Alternatives: —
+- Limitations: Controllers shown through values with no static type have no facet.
+- Emits labels: `ios.arch.shown`°, `ios.arch.shown.pushed`, `ios.arch.shown.modal`, `ios.arch.shown.root`, `ios.arch.shown.tab`, `ios.arch.shown.page`°, `ios.arch.shown.embedded`, `ios.arch.shown.overlay`°
+
+## ios.arch.counter-evidence
+
+**Screen counter-evidence** — Denies screen labels that containment contradicts: embedded, overlay-only or page-only controllers and what they host.
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: —; labels: `ios.arch.shown`; relationships: —
+- Strategy: graph-structure. Alternatives: —
+- Limitations: Same evidence group as the screen rules, so it settles only by the margin; otherwise the label is disputed.
+- Emits labels: `ios.arch.screen.view-controller`, `ios.arch.screen.hosted-view`
+
+## ios.shape.counter-evidence
+
+**Shape counter-evidence** — Denies roles a declaration's own shape contradicts: builders as data models, SDK subclasses as services.
+
+- Layers: L4.application; scope ios; target node; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: medium
+- Inputs — facts: members; labels: —; relationships: `lang.inherits`
+- Strategy: AST. Alternatives: —
+- Limitations: —
+- Emits labels: `app.service`, `app.data.model`, `app.data.model.dto`
+
 ## ios.arch.screens
 
 **Screens** — Which UI types are screens, and by which route; embedded controllers.
@@ -415,7 +451,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.tca.reducer`; relationships: `app.owns-state`, `app.observes-state`, `app.injects`, `app.provides`
 - Strategy: graph-structure. Alternatives: heuristic (*ViewModel / *Store names)
 - Limitations: A view model created by a parent and passed as a plain stored property is seen only through the parent's construction site.
-- Emits labels: `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.arch.environment-state`, `ios.arch.tca.feature`°
+- Emits labels: `ios.arch.shared-state`, `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.arch.environment-state`, `ios.arch.tca.feature`°
 
 ## ios.arch.coordinators
 
@@ -504,7 +540,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `(every rule's from labels)`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Unified confidence never exceeds the platform finding's.
-- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.data.source.database`, `app.data.model.entity`, `app.data.model.error`, `app.test`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
+- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`, `app.state.holder.view-model`, `app.state.holder.store`, `app.data.source.database`, `app.data.model.entity`, `app.data.model.error`, `app.test`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
 
 ## unify.reach
 

@@ -84,7 +84,7 @@ export const screens: Classifier<IosFacts> = {
       mark(obj(f), "ios.arch.screen.swiftui-destination", conf, [fromEvidence(f, type)], f);
     }
     // 2. UIKit: shown controllers
-    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f)) && f.attrs?.overlay !== "true" && !facts.testFiles.has(ctx.nodes.get(subj(f))?.file ?? "")) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
+    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f)) && f.attrs?.overlay !== "true" && !facts.testFiles.has(ctx.nodes.get(subj(f))?.file ?? "")) mark(obj(f), "ios.arch.screen.view-controller", Math.min(f.attrs?.slot === "page" ? 0.6 : 0.95, f.confidence), [fromEvidence(f, type)], f);
     for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     // held in a stored property (or an array of them) of another UI type
@@ -194,7 +194,9 @@ export const stateHolders: Classifier<IosFacts> = {
       }
       const conf = ctx.edges("lang.conforms", { from: t.id }).map(obj);
       const conformsVM = conf.some((x) => vmProtocols.has(x)) || (conf.some((x) => inputsP.has(x)) && conf.some((x) => outputsP.has(x)));
-      if (own.length && observable(t.id) && !isRouterLike) {
+      if (observable(t.id) && !isRouterLike && new Set(own.map((f) => sym.memberById.get(subj(f))?.owner ?? subj(f))).size >= 3 && !/(ViewModel|VM|Model|Presenter)$/.test(t.name)) {
+        ctx.label(t.id, "ios.arch.shared-state", 0.8, [ev(t.file, t.line, "owned or observed by three or more UI types", own.map(subj).slice(0, 3).join(", "))]);
+      } else if (own.length && observable(t.id) && !isRouterLike) {
         ctx.label(t.id, "ios.arch.view-model.observable", Math.min(0.92, Math.max(...own.map((f) => f.confidence))), [ev(t.file, t.line, "owned or observed by UI", own.map(subj).slice(0, 3).join(", "))], { derivedFrom: own.map((f) => f.key).filter((k) => !k.startsWith("held:")) });
       } else if (conformsVM || (own.some((f) => typ(f) === "ios.uikit.holds-view-model") && t.declKind !== "struct")) {
         ctx.label(t.id, "ios.arch.view-model.reactive", conformsVM ? 0.9 : 0.8, [ev(t.file, t.line, conformsVM ? "conforms to project *ViewModel / Inputs + Outputs protocols" : "held as a view controller's view model")]);
@@ -437,7 +439,7 @@ export const tests: Classifier<IosFacts> = {
     const { sym } = facts;
     for (const t of sym.types) {
       const inTest = facts.testFiles.has(t.file);
-      const mockName = /^(Mock|Stub|Fake|Spy|Mocked)|(Mock|Stub|Fake|Spy|Mocked|Dummy)$/.test(t.name);
+      const mockName = /^(Mock|Stub|Fake|Spy|Mocked)|(Mock|Stub|Fake|Spy|Mocked|Dummy)$|^[A-Z]{2,}(Mock|Stub|Fake|Spy)[A-Z]/.test(t.name);
       const inMockFolder = /(^|\/)(Mocks?|Fakes?|Stubs?|TestHelpers?|[^/]*TestMocks)\//.test(t.file);
       if (!inTest && !inMockFolder) {
         // a test double shipped in production code (for previews / tests): Mock-prefixed and standing in for a project type
@@ -445,7 +447,10 @@ export const tests: Classifier<IosFacts> = {
         if (/^Mock[A-Z]/.test(t.name) && conforms) ctx.label(t.id, "app.test.mock", 0.8, [ev(t.file, t.line, "Mock-prefixed stand-in for a project type")]);
         continue;
       }
-      const conformsProject = ctx.edges("app.extends", { from: t.id }).some((f) => sym.isProjectType(obj(f)));
+      // a test double by shape: test code standing in for a production protocol, and not itself a test
+      const double = inTest && ["class", "struct", "actor"].includes(t.declKind) && !ctx.hasLabel(t.id, "ios.xctest.case") && !ctx.hasLabel(t.id, "ios.swift-testing.suite")
+        && ctx.edges("lang.conforms", { from: t.id }).some((f) => { const p = sym.typeById.get(obj(f)); return !!p && !facts.testFiles.has(p.file); });
+      if (double && !mockName && !inMockFolder) { ctx.label(t.id, "app.test.mock", 0.75, [ev(t.file, t.line, "test code implementing a production protocol")]); continue; }
       if (mockName || inMockFolder) ctx.label(t.id, "app.test.mock", mockName ? 0.9 : 0.75, [ev(t.file, t.line, mockName ? "test double name in test code" : "declared in a mocks folder")]);
       else if (inTest) ctx.label(t.id, "app.test", 0.95, [ev(t.file, t.line, "declared in test code")]);
     }

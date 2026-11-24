@@ -205,6 +205,21 @@ export const CLASSIFIERS: ClassifierSpec[] = [
 
   // ======================= L3 =======================
   {
+    id: "ios.arch.containment", name: "Containment", purpose: "How each UI type is shown or held: pushed, modal, root, tab, page, embedded, overlay.",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, facts: ["call sites"], relationships: ["app.navigates-to", "app.hosts", "ios.uikit.add-child"] },
+    strategy: "graph-structure", alternatives: [], reliability: "high", limitations: ["Controllers shown through values with no static type have no facet."], status: "implemented",
+  },
+  {
+    id: "ios.arch.counter-evidence", name: "Screen counter-evidence", purpose: "Denies screen labels that containment contradicts: embedded, overlay-only or page-only controllers and what they host.",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.arch.shown"] },
+    strategy: "graph-structure", alternatives: [], reliability: "medium", limitations: ["Same evidence group as the screen rules, so it settles only by the margin; otherwise the label is disputed."], status: "implemented",
+  },
+  {
+    id: "ios.shape.counter-evidence", name: "Shape counter-evidence", purpose: "Denies roles a declaration's own shape contradicts: builders as data models, SDK subclasses as services.",
+    layers: ["L4.application"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["members"], relationships: ["lang.inherits"] },
+    strategy: "AST", alternatives: [], reliability: "medium", limitations: [], status: "implemented",
+  },
+  {
     id: "ios.arch.screens", name: "Screens", purpose: "Which UI types are screens, and by which route; embedded controllers.",
     layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
     inputs: { facts: [], labels: ["ios.swiftui.view", "ios.uikit.view-controller", "ios.swiftui.hosting-controller", "ios.swiftui.representable", "ios.ib.scene"], relationships: ["app.navigates-to", "app.hosts", "ios.swiftui.hosts-root-view", "ios.swiftui.wraps-uikit", "ios.uikit.add-child", "app.renders"] },

@@ -66,6 +66,12 @@ Signal (25 / 26, 25 / 30) and Pocket Casts (28 / 28, 28 / 30) after the role fix
 - Files shared by targets take the iOS app's module: Pocket Casts ids under the TV module 475 -> 286, all TV-only files.
 - `prepare` retries in the scheme's test configuration: Wikipedia 1,322 -> 1,422 of 1,594 files indexed.
 
+### Containment facets and counter-evidence (tuned apps only)
+
+Added `ios.arch.shown.*` (7 facets), `ios.arch.shared-state`, and the classifiers `ios.arch.containment`, `ios.arch.counter-evidence` (same evidence group as the screen rules) and `ios.shape.counter-evidence`. On the six apps construct scores and right / labelled, right / all are unchanged; "none" types left silent: Signal 9 -> 10 of 10, Wikipedia 12 -> 13 of 13. Screens lost: Signal 4, Pocket Casts 2 (pager pages, a context menu, an embedded editor, the mini player; read in the source or by name, not judged blind). Escalations: Signal 78 (73 of them protobuf builders), 0 elsewhere.
+
+Screens resting on no facet: IceCubes 1 / 63, Kickstarter 34 / 83, Signal 87 / 342, Pocket Casts 57 / 223, Wikipedia 52 / 157.
+
 **Correction to the scorer.** `score.py` used to excuse a miss as a "truth gap" when the index showed nothing. That hid real misses (Signal's `extension SDSRecordType: Codable {}`). Index silence no longer settles anything; only a positive compiler relation clears a false positive, and the graph uses the same index, so that is not fully independent. The tuned apps' numbers do not change.
 
 ## Read this first: how independent the numbers are

@@ -42,6 +42,12 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("SettingsScreenController", "ios.uikit.present", "AboutScreenController")).toBe(true);
     expect(has("AboutScreenController", "app.screen")).toBe(true);
   });
+  it("containment facets and counter-evidence", () => {
+    expect(has("SidePanelController", "ios.arch.shown.embedded")).toBe(true);
+    expect(has("SidePanelController", "app.screen")).toBe(false);
+    expect(has("HelpPageController", "ios.arch.shown.modal")).toBe(true);
+    expect(has("HelpPageController", "app.screen")).toBe(true);
+  });
   it("SwiftUI relationships", () => {
     expect(edge("MiniApp", "ios.swiftui.scene-root", "RootView")).toBe(true);
     expect(edge("RootView", "ios.swiftui.tab", "FeedView")).toBe(true);

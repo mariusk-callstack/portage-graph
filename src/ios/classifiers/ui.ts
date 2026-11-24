@@ -572,8 +572,8 @@ export const uikitNavigation: Classifier<IosFacts> = {
       else if (s.callee === ".setViewControllers" || s.callee === "=viewControllers") {
         const a = s.args[0];
         if (!a) continue;
-        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
-        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: s.args.some((x) => x.label === "direction") ? "page" : isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: s.args.some((x) => x.label === "direction") ? "page" : ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
       } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root", ...(s.d >= 0 && (facts.index?.byFile.get(file) ?? []).some((o) => o.name === "windowLevel" && o.line >= f.decls[s.d]!.l && o.line <= f.decls[s.d]!.el) ? { overlay: "true" } : {}) }); // a raised window is an overlay
       else if (findHelper(helpers, s.callee, s.args)) {
         // a project helper that pushes / presents one of its parameters: the caller's argument is the target
