@@ -43,6 +43,21 @@ On the tuned apps the same figures are 93 / 95 (98%) and 93 / 115 (81%): the rol
 
 The judges had different briefs (Pocket Casts used the ontology's definitions, the others my paraphrase).
 
+### Third app: Wikipedia (2026-11-24, code frozen at 7aac9f1 before its graph was built)
+
+Wikipedia was used in earlier research rounds, so it is untouched by this library's tuning but not fully held out. Setup: `scripts/setup_bundle_id ci`. `prepare` fell back to a plain build (it used Debug; the scheme tests with a "Test" configuration), so 1,322 of 1,594 Swift files are indexed.
+
+| What | Result |
+|---|---|
+| Constructs, text truth | 3,190 right, 4 wrong, 8 missed (P 0.999, R 0.998); 1 of the wrong is the xcconfig generated for the build |
+| Constructs, index truth | 1,485 right, 3 wrong, 5 missed |
+| Roles (57 of 60 types two blind labellers agreed on; 17 borderline) | 37 / 39 labelled right, 37 / 44 overall, 12 / 13 silent on "none"; labeller A 38 / 40 and 38 / 46, B 38 / 41 and 38 / 46 |
+| Semantic edges (one judge, ontology wording) | 29 / 30; 3 of the right ones borderline |
+| Random claimed screens (one judge) | 25 / 30; 2 of the right ones borderline |
+| Navigation call sites with an edge (regex count) | 175 / 249; includes toasts, tooltips and stack resets that are not navigation |
+
+Signal (25 / 26, 25 / 30) and Pocket Casts (28 / 28, 28 / 30) after the role fixes are tuned numbers: the fixes were written from their errors. Not fixed after seeing Wikipedia: pills, snapshot-only and embedded controllers labelled screens; a flow edge that ignores which switch case is taken; `UIHostingController` accepted as a system screen (introduced with the system-screen rule).
+
 **Correction to the scorer.** `score.py` used to excuse a miss as a "truth gap" when the index showed nothing. That hid real misses (Signal's `extension SDSRecordType: Codable {}`). Index silence no longer settles anything; only a positive compiler relation clears a false positive, and the graph uses the same index, so that is not fully independent. The tuned apps' numbers do not change.
 
 ## Read this first: how independent the numbers are

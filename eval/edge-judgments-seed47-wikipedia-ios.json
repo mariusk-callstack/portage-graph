@@ -1,0 +1,517 @@
+{
+ "madeBy": "model-made (one judge), source-read",
+ "edges": [
+  {
+   "group": "navigation",
+   "n": 1,
+   "type": "ios.uikit.present",
+   "source": "t:Wikipedia/InternalLinkPreviewing",
+   "target": "t:Wikipedia/EditPreviewInternalLinkViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "extension method presents it on self"
+  },
+  {
+   "group": "navigation",
+   "n": 2,
+   "type": "ios.uikit.present",
+   "source": "t:Wikipedia/ArticlePeekPreviewViewController",
+   "target": "t:Wikipedia/AddArticlesToReadingListViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "share-activity closure presents nav controller rooted at it"
+  },
+  {
+   "group": "navigation",
+   "n": 3,
+   "type": "ios.uikit.present",
+   "source": "t:Wikipedia/ReadingThemesControlsPresenting",
+   "target": "t:Wikipedia/ReadingThemesControlsViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "protocol extension method presents as popover"
+  },
+  {
+   "group": "navigation",
+   "n": 4,
+   "type": "ios.uikit.present",
+   "source": "t:Wikipedia/ShareableArticlesProvider",
+   "target": "t:Wikipedia/ShareActivityController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "UIActivityViewController subclass presented on self"
+  },
+  {
+   "group": "navigation",
+   "n": 5,
+   "type": "ios.uikit.present",
+   "source": "t:Wikipedia/SearchLanguagesBarViewController",
+   "target": "t:wikipedia_ios/WMFPreferredLanguagesViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented in nav controller"
+  },
+  {
+   "group": "navigation",
+   "n": 6,
+   "type": "ios.uikit.push",
+   "source": "t:Wikipedia/TalkPageArchivesViewController",
+   "target": "t:Wikipedia/TalkPageViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed in didTapItem"
+  },
+  {
+   "group": "navigation-flow",
+   "n": 1,
+   "type": "app.navigates-to",
+   "source": "t:Wikipedia/ExploreViewController",
+   "target": "t:WMFComponents/WMFFeatureAnnouncementViewController",
+   "verdict": "right",
+   "borderline": true,
+   "note": "dead path: presentSearchWidgetAnnouncement has no callers and its gate expired 2025-09-30; function itself does present the controller as popover"
+  },
+  {
+   "group": "navigation-flow",
+   "n": 2,
+   "type": "app.navigates-to",
+   "source": "t:Wikipedia/EditSaveViewController",
+   "target": "x:SwiftUI/UIHostingController",
+   "verdict": "right",
+   "borderline": true,
+   "note": "read-more toast button -> TempAccountSheetCoordinator.start -> presents UIHostingController<WMFTempAccountsSheetView>; target is the generic wrapper, not the actual screen"
+  },
+  {
+   "group": "navigation-flow",
+   "n": 3,
+   "type": "app.navigates-to",
+   "source": "t:Wikipedia/NotificationsCenterViewController",
+   "target": "t:Wikipedia/ExploreFeedSettingsViewController",
+   "verdict": "wrong",
+   "borderline": false,
+   "note": "only calls handleSettingsAction(.notifications), which never reaches showExploreFeedSettings (.exploreFeed branch)"
+  },
+  {
+   "group": "navigation-flow",
+   "n": 4,
+   "type": "app.navigates-to",
+   "source": "t:Wikipedia/ExploreViewController",
+   "target": "t:Wikipedia/WMFWhichCameFirstArchiveViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "archive tap -> startArchive -> showArchive presents sheet rooted at it"
+  },
+  {
+   "group": "navigation-flow",
+   "n": 5,
+   "type": "app.navigates-to",
+   "source": "t:Wikipedia/HomeViewController",
+   "target": "t:WMFComponents/WMFArticleTabsView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "tabsCoordinator.start -> presentTabs presents hosting controller with this root view"
+  },
+  {
+   "group": "navigation-flow",
+   "n": 6,
+   "type": "app.navigates-to",
+   "source": "t:Wikipedia/ReadingListDetailViewController",
+   "target": "t:Wikipedia/ArticleViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "ArticleCoordinator.start pushes ArticleViewController"
+  },
+  {
+   "group": "renders",
+   "n": 1,
+   "type": "ios.uikit.add-subview",
+   "source": "t:WMF/SideScrollingCollectionViewCell",
+   "target": "t:WMF/ArticleRightAlignedImageCollectionViewCell",
+   "verdict": "right",
+   "borderline": true,
+   "note": "literal addSubview, but prototypeCell is a hidden measurement cell the user never sees"
+  },
+  {
+   "group": "renders",
+   "n": 2,
+   "type": "ios.swiftui.hosts-root-view",
+   "source": "t:Wikipedia/SettingsCoordinator",
+   "target": "t:WMFComponents/WMFYearInReviewSettingsView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "UIHostingController rootView, pushed"
+  },
+  {
+   "group": "renders",
+   "n": 3,
+   "type": "ios.swiftui.body-child",
+   "source": "t:WMFComponents/WMFSavedView",
+   "target": "t:WMFComponents/WMFReadingListsView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "segmentContent builder case"
+  },
+  {
+   "group": "renders",
+   "n": 4,
+   "type": "ios.uikit.registers-cell",
+   "source": "t:Wikipedia/ExploreCardViewController",
+   "target": "t:WMF/ArticleFullWidthImageExploreCollectionViewCell",
+   "verdict": "right",
+   "borderline": false,
+   "note": "layoutManager.register"
+  },
+  {
+   "group": "renders",
+   "n": 5,
+   "type": "ios.uikit.add-subview",
+   "source": "t:WMF/ArticleCollectionViewCell",
+   "target": "t:WMF/AlignedImageButton",
+   "verdict": "right",
+   "borderline": false,
+   "note": "alertButton added in setup"
+  },
+  {
+   "group": "renders",
+   "n": 6,
+   "type": "ios.swiftui.body-child",
+   "source": "t:WMFComponents/WMFActivityTabView",
+   "target": "t:WMFComponents/YourImpactHeaderView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "section header"
+  },
+  {
+   "group": "hosts",
+   "n": 1,
+   "type": "ios.uikit.root",
+   "source": "f:Wikipedia/UIViewController#wmf_showLoginViewController(category:theme:loginSuccessCompletion:loginDismissedCompletion:)",
+   "target": "t:Wikipedia/WMFLoginViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of presented nav controller"
+  },
+  {
+   "group": "hosts",
+   "n": 2,
+   "type": "ios.uikit.root",
+   "source": "t:Wikipedia/HomeFeedSettingsCoordinator",
+   "target": "t:wikipedia_ios/WMFPreferredLanguagesViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of presented nav controller"
+  },
+  {
+   "group": "hosts",
+   "n": 3,
+   "type": "ios.uikit.root",
+   "source": "t:Wikipedia/TalkPageViewController",
+   "target": "t:wikipedia_ios/WMFArticleLanguagesViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "line 364-366 wraps WMFArticleLanguagesViewController in a nav controller; the cited evidence line 354 hosts WMFPreferredLanguagesViewController instead"
+  },
+  {
+   "group": "hosts",
+   "n": 4,
+   "type": "ios.uikit.root",
+   "source": "t:Wikipedia/WMFAppViewController",
+   "target": "t:Wikipedia/TempAccountExpiryViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of fallback nav controller when no navigationController"
+  },
+  {
+   "group": "hosts",
+   "n": 5,
+   "type": "ios.ib.embed",
+   "source": "r:Wikipedia/Code/DescriptionWelcome.storyboard#HdP-0o-ZZC",
+   "target": "r:Wikipedia/Code/DescriptionWelcome.storyboard#phf-K5-0TN",
+   "verdict": "right",
+   "borderline": false,
+   "note": "embed segue Bsr-va-MqZ inside HdP-0o-ZZC"
+  },
+  {
+   "group": "hosts",
+   "n": 6,
+   "type": "ios.uikit.root",
+   "source": "t:Wikipedia/ProfileCoordinator",
+   "target": "t:WMFComponents/WMFProfileHostingController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of presented nav controller"
+  },
+  {
+   "group": "state",
+   "n": 1,
+   "type": "ios.init-injection",
+   "source": "t:WMFData/WMFUserImpactDataController",
+   "target": "t:WMFData/WMFService",
+   "verdict": "right",
+   "borderline": false,
+   "note": "stored property / init parameter confirmed in source"
+  },
+  {
+   "group": "state",
+   "n": 2,
+   "type": "ios.uikit.holds-view-model",
+   "source": "t:WMFComponents/WMFSourceEditorViewController",
+   "target": "t:WMFComponents/WMFSourceEditorViewModel",
+   "verdict": "right",
+   "borderline": false,
+   "note": "stored property / init parameter confirmed in source"
+  },
+  {
+   "group": "state",
+   "n": 3,
+   "type": "ios.swiftui.observes-object",
+   "source": "t:WMFComponents/WMFForYouEndOfFeedCardView",
+   "target": "t:WMFComponents/WMFForYouEndOfFeedCardViewModel",
+   "verdict": "right",
+   "borderline": false,
+   "note": "stored property / init parameter confirmed in source"
+  },
+  {
+   "group": "state",
+   "n": 4,
+   "type": "ios.swiftui.observes-object",
+   "source": "t:WMFComponents/WMFFormSectionSelectView",
+   "target": "t:WMFComponents/WMFAppEnvironment",
+   "verdict": "right",
+   "borderline": false,
+   "note": "stored property / init parameter confirmed in source"
+  },
+  {
+   "group": "state",
+   "n": 5,
+   "type": "ios.init-injection",
+   "source": "t:WMFData/WMFDeveloperSettingsDataController",
+   "target": "t:WMFData/WMFService",
+   "verdict": "right",
+   "borderline": false,
+   "note": "stored property / init parameter confirmed in source"
+  },
+  {
+   "group": "state",
+   "n": 6,
+   "type": "ios.init-injection",
+   "source": "t:WMFData/WMFArticleDataController",
+   "target": "t:WMFData/WMFService",
+   "verdict": "right",
+   "borderline": false,
+   "note": "stored property / init parameter confirmed in source"
+  }
+ ],
+ "screens": [
+  {
+   "id": "t:Wikipedia/WMFReferencePageViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented over full screen from ReferenceShowing"
+  },
+  {
+   "id": "t:Wikipedia/DatabasePopulationView",
+   "confidence": 0.9,
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of hosting controller presented from settings in nav controller"
+  },
+  {
+   "id": "t:WMFComponents/WMFDiscoverReadingListView",
+   "confidence": 0.9,
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of pushed hosting controller"
+  },
+  {
+   "id": "t:WMFComponents/WMFSemanticSearchFeedbackHostingController",
+   "confidence": 0.92,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented as page sheet from article"
+  },
+  {
+   "id": "t:WMFComponents/WMFDonationReminderSetupViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed by coordinator"
+  },
+  {
+   "id": "t:WMFComponents/WMFSemanticSearchResultsView",
+   "confidence": 0.9,
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of hosting controller presented in sheet"
+  },
+  {
+   "id": "t:Wikipedia/WMFForgotPasswordViewController",
+   "confidence": 0.9,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented in nav controller from login"
+  },
+  {
+   "id": "t:Wikipedia/ShareAFactViewController",
+   "confidence": 0.6,
+   "verdict": "wrong",
+   "borderline": false,
+   "note": "never shown; view is built only to snapshot into an image"
+  },
+  {
+   "id": "t:WMFComponents/WMFHomeFeedWhatsDrivingSettingsViewController",
+   "confidence": 0.8,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed / initial controller in HomeFeedSettingsCoordinator"
+  },
+  {
+   "id": "t:WMFComponents/WMFAnalyticsInspectorPillViewController",
+   "confidence": 0.92,
+   "verdict": "wrong",
+   "borderline": false,
+   "note": "floating pass-through pill overlay window, not a destination"
+  },
+  {
+   "id": "t:WMFComponents/WMFAppOnboardingHostingController",
+   "confidence": 0.85,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented over full screen"
+  },
+  {
+   "id": "t:Wikipedia/AddArticlesToReadingListViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented in nav controller"
+  },
+  {
+   "id": "t:WMFComponents/WMFDeveloperSettingsShareSheet",
+   "confidence": 0.92,
+   "verdict": "right",
+   "borderline": true,
+   "note": ".sheet content, but only a representable around the system UIActivityViewController"
+  },
+  {
+   "id": "t:wikipedia_ios/WMFLanguagesViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "instantiated directly and presented in nav controller; also base of two subclasses"
+  },
+  {
+   "id": "t:Wikipedia/EditLinkViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented in nav controller"
+  },
+  {
+   "id": "t:ContinueReadingWidget/WMFTodayContinueReadingWidgetViewController",
+   "confidence": 0.9,
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of the embedded ContinueReadingWidget extension storyboard"
+  },
+  {
+   "id": "t:Wikipedia/SinglePageWebViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented in nav controllers"
+  },
+  {
+   "id": "t:WMFComponents/WMFHomeFeedCommunitySettingsViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed"
+  },
+  {
+   "id": "t:WMFComponents/WMFReadingListsView",
+   "confidence": 0.9,
+   "verdict": "right",
+   "borderline": false,
+   "note": "root of WMFReadingListsHostingController pushed by coordinator; also embedded as Saved segment"
+  },
+  {
+   "id": "t:wikipedia_ios/NYTPhotoViewController",
+   "confidence": 0.5,
+   "verdict": "right",
+   "borderline": true,
+   "note": "one full-size page of the photo gallery pager; gallery (NYTPhotosViewController) is the presented destination"
+  },
+  {
+   "id": "t:Wikipedia/WelcomeContainerViewController",
+   "confidence": 0.5,
+   "verdict": "right",
+   "borderline": false,
+   "note": "one page of the editing welcome flow"
+  },
+  {
+   "id": "t:WMFComponents/WMFDiscoverReadingListHostingController",
+   "confidence": 0.92,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed"
+  },
+  {
+   "id": "t:Wikipedia/ReadingListDetailViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed and presented"
+  },
+  {
+   "id": "t:Wikipedia/ReferenceBackLinksViewController",
+   "confidence": 0.5,
+   "verdict": "wrong",
+   "borderline": false,
+   "note": "addChild overlay panel inside ArticleViewController; never pushed or presented"
+  },
+  {
+   "id": "t:WMFComponents/WMFImageRecommendationsViewController",
+   "confidence": 0.5,
+   "verdict": "right",
+   "borderline": false,
+   "note": "content-group detail controller, pushed"
+  },
+  {
+   "id": "t:WMFComponents/WMFWatchlistViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed by router"
+  },
+  {
+   "id": "t:Wikipedia/WMFReferencePanelViewController",
+   "confidence": 0.5,
+   "verdict": "wrong",
+   "borderline": false,
+   "note": "embedded child panel in the pager inside WMFReferencePageViewController, which is the screen"
+  },
+  {
+   "id": "t:WMFComponents/WMFDiscoverSetupHostingController",
+   "confidence": 0.85,
+   "verdict": "right",
+   "borderline": false,
+   "note": "pushed"
+  },
+  {
+   "id": "t:Wikipedia/SavedProgressViewController",
+   "confidence": 0.9,
+   "verdict": "wrong",
+   "borderline": false,
+   "note": "non-destination child of ReadingListDetailViewController (progress bar strip); only instantiated lazily for theming, never attached or presented"
+  },
+  {
+   "id": "t:wikipedia_ios/WMFPreferredLanguagesViewController",
+   "confidence": 0.88,
+   "verdict": "right",
+   "borderline": false,
+   "note": "presented in nav controllers"
+  }
+ ]
+}

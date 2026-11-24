@@ -16,6 +16,7 @@ for app in $APPS; do
     kickstarter) ROOT=$R/discovery-3/apps/kickstarter;        STORE=$R/discovery-3/cache/kickstarter/DerivedData ;;
     # held out: indexes from `portage-graph prepare` (fresh), never the research cache
     signal-ios)  ROOT=$R/discovery-3/apps/signal-ios;         STORE=$ROOT/.portage/derived ;;
+    wikipedia-ios) ROOT=$R/ios-apps/wikipedia-ios; STORE=$ROOT/.portage/derived ;;
     pocket-casts-ios) ROOT=$R/ios-ontology/heldout/work/pocket-casts-ios; STORE=$ROOT/.portage/derived ;;  # writable copy of the read-only research clone
     firefox-ios) ROOT=$R/discovery-3/apps/firefox-ios/firefox-ios; STORE=$R/discovery-3/cache/firefox-ios/DerivedData ;;  # held out
     signal-ios)  ROOT=$R/discovery-3/apps/signal-ios;         STORE=$R/discovery-3/cache/signal-ios/DerivedData ;;   # held out

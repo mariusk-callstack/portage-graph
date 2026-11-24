@@ -3,7 +3,7 @@
 import json, random, sys, os
 seed, k = int(sys.argv[1]), int(sys.argv[2])
 ROOTS = {"countries": "../research/ios-apps/clean-architecture-swiftui", "icecubes": "../research/discovery-3/apps/icecubes", "kickstarter": "../research/discovery-3/apps/kickstarter",
-         "signal-ios": "../research/discovery-3/apps/signal-ios", "pocket-casts-ios": "../research/ios-ontology/heldout/work/pocket-casts-ios"}
+         "signal-ios": "../research/discovery-3/apps/signal-ios", "wikipedia-ios": "../research/ios-apps/wikipedia-ios", "pocket-casts-ios": "../research/ios-ontology/heldout/work/pocket-casts-ios"}
 if len(sys.argv) > 3: ROOTS = {a: ROOTS[a] for a in sys.argv[3].split(",")}  # optional app list
 GROUPS = {
   "navigation": {"ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.ib.segue"},
