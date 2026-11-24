@@ -1,8 +1,10 @@
 # Seeded sample of semantic UI edges for reading-based verification (assistant-made truth). Prints each edge with the
-# source lines at its evidence so a reader can judge it. python3 -I eval/sample_edges.py <seed> <per-type> > sample.txt
+# source lines at its evidence so a reader can judge it. python3 -I eval/sample_edges.py <seed> <per-type> [app,app] > sample.txt
 import json, random, sys, os
 seed, k = int(sys.argv[1]), int(sys.argv[2])
-ROOTS = {"countries": "../research/ios-apps/clean-architecture-swiftui", "icecubes": "../research/discovery-3/apps/icecubes", "kickstarter": "../research/discovery-3/apps/kickstarter"}
+ROOTS = {"countries": "../research/ios-apps/clean-architecture-swiftui", "icecubes": "../research/discovery-3/apps/icecubes", "kickstarter": "../research/discovery-3/apps/kickstarter",
+         "signal-ios": "../research/discovery-3/apps/signal-ios", "pocket-casts-ios": "../research/ios-ontology/heldout/work/pocket-casts-ios"}
+if len(sys.argv) > 3: ROOTS = {a: ROOTS[a] for a in sys.argv[3].split(",")}  # optional app list
 GROUPS = {
   "navigation": {"ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.ib.segue"},
   "navigation-flow": {"app.navigates-to"},

@@ -1,0 +1,400 @@
+{
+ "madeBy": "assistant-made (Claude subagent): seed 47, 3 per group per app, judged by reading the source",
+ "apps": [
+  "countries",
+  "icecubes",
+  "kickstarter"
+ ],
+ "items": [
+  {
+   "app": "countries",
+   "group": "navigation",
+   "n": 1,
+   "type": "ios.swiftui.sheet",
+   "source": "t:CountriesSwiftUI/CountryDetails",
+   "target": "t:CountriesSwiftUI/ModalFlagView",
+   "verdict": "right",
+   "note": "sheet2 wrapper -> modalDetailsView() returns ModalFlagView"
+  },
+  {
+   "app": "countries",
+   "group": "navigation",
+   "n": 2,
+   "type": "ios.swiftui.navigation-destination",
+   "source": "t:CountriesSwiftUI/CountriesList",
+   "target": "t:CountriesSwiftUI/CountryDetails",
+   "verdict": "right",
+   "note": "navigationDestination(for: DBModel.Country) builds CountryDetails"
+  },
+  {
+   "app": "countries",
+   "group": "renders",
+   "n": 1,
+   "type": "ios.swiftui.body-child",
+   "source": "t:CountriesSwiftUI/CountryDetails",
+   "target": "t:CountriesSwiftUI/ImageView",
+   "verdict": "right",
+   "note": "flagView(url:) used in loadedView List"
+  },
+  {
+   "app": "countries",
+   "group": "renders",
+   "n": 2,
+   "type": "ios.swiftui.body-child",
+   "source": "t:CountriesSwiftUI/CountryDetails",
+   "target": "t:CountriesSwiftUI/DetailRow",
+   "verdict": "right",
+   "note": "basicInfoSectionView used in loadedView"
+  },
+  {
+   "app": "countries",
+   "group": "renders",
+   "n": 3,
+   "type": "ios.swiftui.body-child",
+   "source": "t:CountriesSwiftUI/CountriesList",
+   "target": "t:CountriesSwiftUI/ErrorView",
+   "verdict": "right",
+   "note": "failedView used in body state switch"
+  },
+  {
+   "app": "countries",
+   "group": "hosts",
+   "n": 1,
+   "type": "ios.swiftui.scene-root",
+   "source": "t:CountriesSwiftUI/MainApp",
+   "target": "t:CountriesSwiftUI/CountriesList",
+   "verdict": "right",
+   "note": "WindowGroup -> appDelegate.rootView -> environment.rootView -> CountriesList in VStack (non-test branch)"
+  },
+  {
+   "app": "countries",
+   "group": "state",
+   "n": 1,
+   "type": "ios.init-injection",
+   "source": "t:CountriesSwiftUI/RealDeepLinksHandler",
+   "target": "t:CountriesSwiftUI/DIContainer",
+   "verdict": "right",
+   "note": "container stored from init"
+  },
+  {
+   "app": "countries",
+   "group": "state",
+   "n": 2,
+   "type": "ios.init-injection",
+   "source": "t:CountriesSwiftUI/RealSystemEventsHandler",
+   "target": "t:CountriesSwiftUI/DeepLinksHandler",
+   "verdict": "right",
+   "note": "deepLinksHandler stored from init"
+  },
+  {
+   "app": "countries",
+   "group": "state",
+   "n": 3,
+   "type": "ios.init-injection",
+   "source": "t:CountriesSwiftUI/RealPushNotificationsHandler",
+   "target": "t:CountriesSwiftUI/DeepLinksHandler",
+   "verdict": "right",
+   "note": "deepLinksHandler stored from init"
+  },
+  {
+   "app": "icecubes",
+   "group": "navigation",
+   "n": 1,
+   "type": "ios.swiftui.navigation-destination",
+   "source": "t:Ice_Cubes/SettingsTabs",
+   "target": "t:Ice_Cubes/TagsGroupSettingView",
+   "verdict": "right",
+   "note": "case .tagGroups of navigationDestination(item:)"
+  },
+  {
+   "app": "icecubes",
+   "group": "navigation",
+   "n": 2,
+   "type": "ios.swiftui.navigation-destination",
+   "source": "f:Ice_Cubes/View#withAppRouter()",
+   "target": "t:Explore/TrendingLinksListView",
+   "verdict": "right",
+   "note": "case .trendingLinks in withAppRouter"
+  },
+  {
+   "app": "icecubes",
+   "group": "navigation",
+   "n": 3,
+   "type": "ios.swiftui.navigation-link",
+   "source": "t:Ice_Cubes/SettingsTabs",
+   "target": "t:Ice_Cubes/SwipeActionsSettingsView",
+   "verdict": "right",
+   "note": "NavigationLink in generalSection, used in body"
+  },
+  {
+   "app": "icecubes",
+   "group": "navigation-flow",
+   "n": 1,
+   "type": "app.navigates-to",
+   "source": "t:Ice_Cubes/ProfileTab",
+   "target": "t:Account/FiltersListView",
+   "verdict": "right",
+   "note": "withSheetDestinations case .accountFiltersList; AccountDetailToolbar triggers it"
+  },
+  {
+   "app": "icecubes",
+   "group": "navigation-flow",
+   "n": 2,
+   "type": "app.navigates-to",
+   "source": "t:Ice_Cubes/NotificationsTab",
+   "target": "t:Ice_Cubes/AccountSettingsView",
+   "verdict": "right",
+   "note": "withAppRouter case .accountSettingsWithAccount registered on its stack; trigger (AppAccountView) not in this tab's root"
+  },
+  {
+   "app": "icecubes",
+   "group": "navigation-flow",
+   "n": 3,
+   "type": "app.navigates-to",
+   "source": "t:Ice_Cubes/ProfileTab",
+   "target": "t:Ice_Cubes/AccountSettingsView",
+   "verdict": "right",
+   "note": "withAppRouter case .accountSettingsWithAccount registered on its stack"
+  },
+  {
+   "app": "icecubes",
+   "group": "renders",
+   "n": 1,
+   "type": "ios.swiftui.body-child",
+   "source": "t:StatusKit/MediaPreview",
+   "target": "t:DesignSystem/LazyResizableImage",
+   "verdict": "right",
+   "note": "built in body switch .image"
+  },
+  {
+   "app": "icecubes",
+   "group": "renders",
+   "n": 2,
+   "type": "ios.swiftui.body-child",
+   "source": "t:Ice_Cubes/InstanceInfoView",
+   "target": "t:Ice_Cubes/InstanceInfoSection",
+   "verdict": "right",
+   "note": "Form content in body"
+  },
+  {
+   "app": "icecubes",
+   "group": "renders",
+   "n": 3,
+   "type": "ios.swiftui.body-child",
+   "source": "t:Timeline/TimelineView",
+   "target": "t:Timeline/TimelineUnreadStatusesView",
+   "verdict": "right",
+   "note": "ZStack content in timelineView, used in body"
+  },
+  {
+   "app": "icecubes",
+   "group": "hosts",
+   "n": 1,
+   "type": "ios.swiftui.scene-root",
+   "source": "t:Ice_Cubes/IceCubesApp",
+   "target": "t:Ice_Cubes/AppView",
+   "verdict": "right",
+   "note": "WindowGroup content of appScene, used in App body"
+  },
+  {
+   "app": "icecubes",
+   "group": "hosts",
+   "n": 2,
+   "type": "ios.swiftui.stack-root",
+   "source": "t:StatusKit/StatusRowSelectableTextView",
+   "target": "t:StatusKit/SelectableText",
+   "verdict": "right",
+   "note": "NavigationStack root"
+  },
+  {
+   "app": "icecubes",
+   "group": "hosts",
+   "n": 3,
+   "type": "ios.swiftui.stack-root",
+   "source": "t:Ice_Cubes/MessagesTab",
+   "target": "t:Conversations/ConversationsListView",
+   "verdict": "right",
+   "note": "NavigationStack root"
+  },
+  {
+   "app": "icecubes",
+   "group": "state",
+   "n": 1,
+   "type": "ios.swiftui.environment-type",
+   "source": "t:Account/AccountDetailHeaderView",
+   "target": "t:AppAccount/AppAccountsManager",
+   "verdict": "right",
+   "note": "@Environment(AppAccountsManager.self)"
+  },
+  {
+   "app": "icecubes",
+   "group": "state",
+   "n": 2,
+   "type": "ios.swiftui.provides-environment",
+   "source": "t:StatusKit/StatusRowActionsView",
+   "target": "t:NetworkClient/MastodonClient",
+   "verdict": "right",
+   "note": ".environment(client), client is MastodonClient; in shareCaptureView"
+  },
+  {
+   "app": "icecubes",
+   "group": "state",
+   "n": 3,
+   "type": "ios.swiftui.environment-type",
+   "source": "t:Ice_Cubes/ExploreTab",
+   "target": "t:Env/UserPreferences",
+   "verdict": "right",
+   "note": "@Environment(UserPreferences.self)"
+  },
+  {
+   "app": "kickstarter",
+   "group": "navigation",
+   "n": 1,
+   "type": "ios.uikit.present",
+   "source": "t:Kickstarter_Framework/MessagesViewController",
+   "target": "t:Kickstarter_Framework/ManagePledgeViewController",
+   "verdict": "right",
+   "note": "presents nav controller wrapping ManagePledgeViewController"
+  },
+  {
+   "app": "kickstarter",
+   "group": "navigation",
+   "n": 2,
+   "type": "ios.uikit.push",
+   "source": "t:Kickstarter_Framework/BackerDashboardViewController",
+   "target": "t:Kickstarter_Framework/MessageThreadsViewController",
+   "verdict": "right",
+   "note": "factory result pushed"
+  },
+  {
+   "app": "kickstarter",
+   "group": "navigation",
+   "n": 3,
+   "type": "ios.uikit.present",
+   "source": "t:Kickstarter_Framework/PledgeManagerWebViewController",
+   "target": "t:Kickstarter_Framework/ProjectPageViewController",
+   "verdict": "right",
+   "note": "presents nav controller wrapping ProjectPageViewController"
+  },
+  {
+   "app": "kickstarter",
+   "group": "navigation-flow",
+   "n": 1,
+   "type": "app.navigates-to",
+   "source": "t:Kickstarter_Framework/ProjectPageViewController",
+   "target": "t:Kickstarter_Framework/HelpWebViewController",
+   "verdict": "right",
+   "note": "presentHelpWebViewController called in binding (line 587)"
+  },
+  {
+   "app": "kickstarter",
+   "group": "navigation-flow",
+   "n": 2,
+   "type": "app.navigates-to",
+   "source": "t:Kickstarter_Framework/ProjectCreatorViewController",
+   "target": "x:SafariServices/SFSafariViewController",
+   "verdict": "right",
+   "note": "goTo(url:) presents SFSafariViewController for http(s)"
+  },
+  {
+   "app": "kickstarter",
+   "group": "navigation-flow",
+   "n": 3,
+   "type": "app.navigates-to",
+   "source": "t:Kickstarter_Framework/ProjectUpdatesViewController",
+   "target": "x:SafariServices/SFSafariViewController",
+   "verdict": "right",
+   "note": "goTo(url:) presents SFSafariViewController for http(s)"
+  },
+  {
+   "app": "kickstarter",
+   "group": "renders",
+   "n": 1,
+   "type": "ios.uikit.add-subview",
+   "source": "t:Kickstarter_Framework/PledgeRewardsSummaryTotalViewController",
+   "target": "t:Kickstarter_Framework/PledgeOverTimeBadgeView",
+   "verdict": "right",
+   "note": "added as arranged subview of rootStackView"
+  },
+  {
+   "app": "kickstarter",
+   "group": "renders",
+   "n": 2,
+   "type": "ios.swiftui.body-child",
+   "source": "t:Kickstarter_Framework/PPOProjectCard",
+   "target": "t:Kickstarter_Framework/PPOAddressSummary",
+   "verdict": "right",
+   "note": "addressContents used by addressDetails in body"
+  },
+  {
+   "app": "kickstarter",
+   "group": "renders",
+   "n": 3,
+   "type": "ios.swiftui.hosts-root-view",
+   "source": "t:Kickstarter_Framework/SearchViewController",
+   "target": "t:Kickstarter_Framework/SortView",
+   "verdict": "right",
+   "note": "UIHostingController(rootView: SortView) created by source; the hosting controller is then presented as a sheet, so hosting only, not inline rendering"
+  },
+  {
+   "app": "kickstarter",
+   "group": "hosts",
+   "n": 1,
+   "type": "ios.uikit.root",
+   "source": "t:Kickstarter_Framework/ProjectCreatorViewController",
+   "target": "t:Kickstarter_Framework/MessageDialogViewController",
+   "verdict": "wrong",
+   "note": "holder is a new UINavigationController that the source presents modally; source is not the container (true relation is navigation/present)"
+  },
+  {
+   "app": "kickstarter",
+   "group": "hosts",
+   "n": 2,
+   "type": "ios.uikit.root",
+   "source": "t:Kickstarter_Framework/ProjectPageViewController",
+   "target": "t:Kickstarter_Framework/CommentsViewController",
+   "verdict": "wrong",
+   "note": "holder is a new UINavigationController that the source presents modally; source is not the container (true relation is navigation/present); iPad only, pushed on iPhone"
+  },
+  {
+   "app": "kickstarter",
+   "group": "hosts",
+   "n": 3,
+   "type": "ios.uikit.root",
+   "source": "t:Kickstarter_Framework/VideoFeedViewController",
+   "target": "t:Kickstarter_Framework/ProjectCreatorViewController",
+   "verdict": "wrong",
+   "note": "holder is a new UINavigationController that the source presents modally; source is not the container (true relation is navigation/present)"
+  },
+  {
+   "app": "kickstarter",
+   "group": "state",
+   "n": 1,
+   "type": "ios.uikit.holds-view-model",
+   "source": "t:Kickstarter_Framework/BackerDashboardViewController",
+   "target": "t:Library/BackerDashboardViewModelType",
+   "verdict": "right",
+   "note": "stored viewModel of that protocol type"
+  },
+  {
+   "app": "kickstarter",
+   "group": "state",
+   "n": 2,
+   "type": "ios.init-injection",
+   "source": "t:Library/EnvironmentVariables",
+   "target": "t:Library/ProcessInfoType",
+   "verdict": "right",
+   "note": "processInfo stored from init"
+  },
+  {
+   "app": "kickstarter",
+   "group": "state",
+   "n": 3,
+   "type": "ios.init-injection",
+   "source": "t:GraphAPI/ValidateCheckoutQuery",
+   "target": "t:GraphAPI/ID",
+   "verdict": "wrong",
+   "note": "GraphAPI.ID is `typealias ID = String` (SchemaMetadata.graphql.swift:6); a scalar query variable, not an injected state type"
+  }
+ ]
+}

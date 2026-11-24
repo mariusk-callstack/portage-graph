@@ -51,7 +51,10 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
     const reached = closure(ctx, t.id);
     const best = new Map<string, Reached>();
     for (const r of reached) {
-      const ext = externalType(r.name, imports.size ? imports : undefined);
+      // the import check disambiguates a name where it is written; reached through a project supertype, that supertype's
+      // own file already resolved it (a JobRecord subclass need not import GRDB to be a GRDB record)
+      const direct = r.path.length <= 1;
+      const ext = externalType(r.name, direct && imports.size ? imports : undefined);
       for (const c of ext?.concepts ?? []) {
         if (concept(c)?.layer !== layer) continue;
         if (layer === "L1.language" && t.declKind === "protocol") continue;

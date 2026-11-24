@@ -16,3 +16,7 @@ All truth is independent of this library's code (no shared code paths).
   reads no files from the Countries store, so Countries has no index truth.
 - None of the three apps is held out: they were tuning apps in earlier rounds, and this library's rules were written
   while looking at them. See eval/RESULTS.md for what that means for the numbers.
+
+- **Held-out: Signal and Pocket Casts.** Text and index truth regenerated with `tools/` (index truth now feeds files to the
+  helper on stdin). `roles-heldout/<app>.json`: one model labelled 40 types per app from source, blind to the graph
+  (`tools/roles_sample.py`, new seed). Pocket Casts is a writable copy of the research clone.

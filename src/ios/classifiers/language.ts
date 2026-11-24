@@ -175,7 +175,9 @@ export const indexRelations: Classifier<IosFacts> = {
     for (const [file, occs] of index.byFile) for (const o of occs) {
       for (const r of o.rels) {
         if (has(r.roles, ROLE.baseOf)) {
-          const derived = sym.usrNode.get(r.usr);
+          // the derived side may be an extension's own USR (`extension X: Codable {}` in another file): map it through
+          // the syntax extension declaration enclosing the occurrence
+          const derived = sym.usrNode.get(r.usr) ?? extensionAt(ctx.facts, file, o.line);
           if (!derived || !sym.typeById.has(derived)) continue;
           if (o.kind !== "protocol" && o.kind !== "class") continue;
           const base = sym.nodeForUsr(o.usr, o.name, o.kind);
@@ -190,10 +192,13 @@ export const indexRelations: Classifier<IosFacts> = {
         }
       }
     }
-    // deny syntax supertypes of fully indexed types that the compiler does not see
+    // deny syntax supertypes of fully indexed types that the compiler does not see. Only for types whose definition the
+    // index matched: a local type (declared in a function body or #Preview) the join missed would be denied out of ignorance.
+    const matched = new Set(sym.usrNode.values());
     for (const t of sym.types) {
       if (t.language !== "swift" || !t.parts.every((p) => sym.indexedFiles.has(p.file)) || !ctx.nodes.has(t.id)) continue;
-      if (![...sym.usrNode.values()].length) break;
+      if (!matched.size) break;
+      if (!matched.has(t.id)) continue;
       for (const f of ctx.edges("app.extends", { from: t.id, includeUntrusted: true })) {
         const fact = f.fact as { object: string; type: string };
         if (seen.has(`${t.id}|${fact.object}`)) continue;
@@ -203,6 +208,15 @@ export const indexRelations: Classifier<IosFacts> = {
     }
   },
 };
+
+/** The project type extended by the syntax `extension` declaration that encloses `line` in `file`. */
+function extensionAt(facts: IosFacts, file: string, line: number): string | undefined {
+  const f = facts.files.get(file);
+  if (!f) return undefined;
+  const d = f.decls.filter((x) => x.k === "extension" && x.l <= line && x.el >= line).sort((a, b) => b.l - a.l)[0];
+  const id = d ? facts.sym.declNode.get(`${file}#${d.i}`) : undefined;
+  return id && facts.sym.typeById.has(id) ? id : undefined;
+}
 
 // ------------------------------------------------------------------------------------------------ references
 interface RefCtx { ctx: Ctx; facts: IosFacts }

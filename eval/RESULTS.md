@@ -8,6 +8,43 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## 0. Held-out apps: Signal and Pocket Casts (2026-11-24)
+
+Neither app was used to write rules. Indexes come from `prepare` (build-for-testing), text and index truth were regenerated, and role labels (40 types per app) were made blind from source by one model each. Two apps is a small sample. Firefox was dropped (needs its bootstrap). Pocket Casts needed `make external_contributor`, `RBENV_VERSION`, and two scheme-picker fixes.
+
+**First pass = the code before any fix made from these apps.** "Now" includes fixes derived from Signal, so Signal's "now" row is no longer held out.
+
+| App | Pass | Truth | Right | Wrong | Missed | Precision | Recall |
+|---|---|---|---|---|---|---|---|
+| Signal | first | text | 3,165 | 1 | 94 | 0.9997 | 0.971 |
+| Signal | first | index | 2,784 | 1 | 4 | 0.9996 | 0.999 |
+| Signal | now (tuned on it) | text | 3,197 | 1 | 62 | 0.9997 | 0.981 |
+| Pocket Casts | first | text | 3,292 | 3 | 15 | 0.999 | 0.996 |
+| Pocket Casts | first | index | 1,896 | 7 | 7 | 0.996 | 0.996 |
+| Pocket Casts | now | text | 3,297 | 3 | 10 | 0.999 | 0.997 |
+
+58 of Signal's text misses are conformers of `SDSRecordDelegate`, which Signal declares itself in Objective-C; the text scan treats it as external. Without them Signal's first pass misses 36 (recall 0.989). They are left in the table.
+
+| Roles (blind labels) | Right / labelled | Right / all | "none" types left silent |
+|---|---|---|---|
+| Signal | 19 / 25 | 19 / 30 | 6 / 10 |
+| Pocket Casts | 24 / 27 | 24 / 30 | 10 / 10 |
+| **Both** | **43 / 52 (83%)** | **43 / 60 (72%)** | 16 / 20 |
+
+On the tuned apps the same figures are 93 / 95 (98%) and 93 / 115 (81%): the roles are overfitted.
+
+**Semantic edges, seed 47** (3 per group per app; Signal's sample is from the "now" graph):
+
+| Apps | Right | Notes |
+|---|---|---|
+| Countries, IceCubes, Kickstarter | 35 / 39 | 3 of the 4 wrong are `ios.uikit.root` edges; right under the ontology's wording (38 / 39), wrong under "the source is the container" |
+| Signal | 15 / 15 | 2 rest on `#Preview` code |
+| Pocket Casts | 15 / 15 | 5 borderline: 3 name the TV module for a type shared by several targets, 1 preview-only, 1 arguably a dialog |
+
+The judges had different briefs (Pocket Casts used the ontology's definitions, the others my paraphrase).
+
+**Correction to the scorer.** `score.py` used to excuse a miss as a "truth gap" when the index showed nothing. That hid real misses (Signal's `extension SDSRecordType: Codable {}`). Index silence no longer settles anything; only a positive compiler relation clears a false positive, and the graph uses the same index, so that is not fully independent. The tuned apps' numbers do not change.
+
 ## Read this first: how independent the numbers are
 
 - **Truth is independent of this code.** The text-scan truth, the compiler-index truth and the role labels were made by separate tools or people (`truth/PROVENANCE.md`).
@@ -31,7 +68,7 @@ Two concepts are split into a broad and a narrow reading, so both exist and each
 
 The splits removed 20 false positives: 9 delegates and 11 UIKit wrappers counted as SwiftUI views. The wrappers are still recognised as wrappers (7 / 7 and 4 / 4).
 
-**Truth gaps.** Where the text scan disagrees with the graph, `score.py` asks a deeper truth: the compiler-index truth for the concepts it covers, else a hand-verified entry with a source citation (`eval/truth/<app>.adjudicated.json`). If that truth sides with the graph, the item is reported as a truth gap and not scored; the text truth itself is unchanged, so it stays independent of the classifiers. Kickstarter has 6 (below); Countries and IceCubes have none. Every item was read:
+**Truth gaps.** Where the text scan disagrees with the graph, `score.py` asks a deeper truth: the compiler-index truth for the concepts it covers, else a hand-verified entry with a source citation (`eval/truth/<app>.adjudicated.json`). If that truth positively confirms the graph's label, the false positive is reported as a truth gap and not scored (a miss is never excused, see §0); the text truth itself is unchanged, so it stays independent of the classifiers. Kickstarter has 6 (below); Countries and IceCubes have none. Every item was read:
 
 - **Macro-generated types (formerly 13 + 1 misses vs index truth)** are now resolved by the macro expansion table (§1a): the hidden `__Key_*` structs that `@Entry` generates are nodes, labelled `ios.swiftui.environment-key` through their generated `EnvironmentKey` conformance.
 - **Kickstarter `swift.codable` (4 truth gaps, compiler index).** Apollo-generated GraphQL types: the compiler index records their `Decodable` conformance (through Apollo's protocols), which the text scan cannot see.

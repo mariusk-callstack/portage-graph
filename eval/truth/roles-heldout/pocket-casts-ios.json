@@ -1,0 +1,246 @@
+{
+ "app": "pocket-casts-ios",
+ "madeBy": "assistant-made (Claude subagent), blind to the graph and to earlier labels; source-read",
+ "items": [
+  {
+   "q": "GeneralSettingsViewController",
+   "file": "podcasts/GeneralSettingsViewController.swift",
+   "truth": "ui.screen",
+   "note": "pushed from Settings/Profile; own destination"
+  },
+  {
+   "q": "PodcastViewController",
+   "file": "podcasts/Podcasts/Podcast Page/PodcastViewController.swift",
+   "truth": "ui.screen",
+   "note": "podcast page pushed by NetworkNavigator"
+  },
+  {
+   "q": "ImportHostingController",
+   "file": "podcasts/Onboarding/Import/ImportHostingController.swift",
+   "truth": "ui.screen",
+   "note": "hosting VC for import screens; pushed in import flow"
+  },
+  {
+   "q": "EpisodeDetailViewController",
+   "file": "podcasts/Episode/EpisodeDetailViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "presented as formSheet"
+  },
+  {
+   "q": "GravatarSafariViewController",
+   "file": "podcasts/GravatarSafariViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "Safari VC presented modally from Account"
+  },
+  {
+   "q": "ManualPlaylistsChooserViewController",
+   "file": "podcasts/New Detail/Episode Add/ManualPlaylistsChooserViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "wrapped in nav controller and presented"
+  },
+  {
+   "q": "ProfileMenuView",
+   "file": "Pocket Casts TV App/UI/Profile/ProfileMenuView.swift",
+   "truth": "ui.screen.modal",
+   "note": "tvOS profile menu shown via .sheet"
+  },
+  {
+   "q": "IntroStory2025",
+   "file": "podcasts/End of Year/Stories/2025/IntroStory2025.swift",
+   "truth": "ui.component",
+   "note": "one story rendered inside StoriesView, not its own destination"
+  },
+  {
+   "q": "ReferralClaimPassView",
+   "file": "podcasts/Referrals/ReferralsClaimPass.swift",
+   "truth": "ui.screen.modal",
+   "note": "root of ReferralClaimPassVC, presented by ReferralsCoordinator"
+  },
+  {
+   "q": "BookmarkUpgradeCard",
+   "file": "podcasts/Onboarding/Plus/NewUpgrade/Animations/BookmarksAnimationView.swift",
+   "truth": "ui.component",
+   "note": "private card view in an animation"
+  },
+  {
+   "q": "DashedRectangle",
+   "file": "podcasts/End of Year/Stories/2024/Ratings2024Story.swift",
+   "truth": "ui.component",
+   "note": "small decorative view"
+  },
+  {
+   "q": "SourceRow",
+   "file": "Pocket Casts Watch App/UI/Main Page/SourceInterfaceNavigationView.swift",
+   "truth": "ui.component",
+   "note": "row in watch source view"
+  },
+  {
+   "q": "ThemeDividerView",
+   "file": "podcasts/Theme/Themable Views/Themed but not configurable/ThemeDividerView.swift",
+   "truth": "ui.component",
+   "note": "themed divider UIView"
+  },
+  {
+   "q": "MiniPlayerShadowView",
+   "file": "podcasts/MiniPlayerShadowView.swift",
+   "truth": "ui.component",
+   "note": "shadow view for player transition"
+  },
+  {
+   "q": "ThemeableButton",
+   "file": "podcasts/Theme/Themable Views/ThemeableButton.swift",
+   "truth": "ui.component",
+   "note": "reusable themed button"
+  },
+  {
+   "q": "NotificationsPermissionsViewModel",
+   "file": "podcasts/Notifications/NotificationsPermissionsView.swift",
+   "truth": "state.holder.view-model",
+   "note": "VM of NotificationsPermissionsView screen"
+  },
+  {
+   "q": "LocalSearchViewModel",
+   "file": "podcasts/New Search/Views/Results/LocalSearchViewModel.swift",
+   "truth": "state.holder.view-model",
+   "note": "VM of LocalSearchView, a hosted screen"
+  },
+  {
+   "q": "RecommendationsViewModel",
+   "file": "podcasts/Onboarding/OnboardingRecommendationsView.swift",
+   "truth": "state.holder.view-model",
+   "note": "VM of OnboardingRecommendationsView"
+  },
+  {
+   "q": "PairingSession.State",
+   "file": "Pocket Casts TV App/UI/Auth/PairingSession.swift",
+   "truth": "none",
+   "note": "UI/session state enum"
+  },
+  {
+   "q": "PodcastFeedViewModel.LoadingState",
+   "file": "podcasts/Podcasts/Podcast Page/PodcastFeedViewModel.swift",
+   "truth": "none",
+   "note": "small loading state enum"
+  },
+  {
+   "q": "AppLifecycleAnalytics.AppInstallState",
+   "file": "podcasts/Analytics/AppLifecyleAnalytics.swift",
+   "truth": "none",
+   "note": "small option enum for analytics"
+  },
+  {
+   "q": "BookmarkTranscriptReadView.Coordinator",
+   "file": "podcasts/Bookmarks/Details/BookmarkDetailsView.swift",
+   "truth": "none",
+   "note": "UIViewRepresentable coordinator holding colors; not navigation"
+  },
+  {
+   "q": "NowPlayingPlayerRepresentable.Coordinator",
+   "file": "Pocket Casts TV App/UI/Player/NowPlayingView.swift",
+   "truth": "none",
+   "note": "representable delegate bridging AVPlayerVC; not navigation"
+  },
+  {
+   "q": "OnboardingFlow",
+   "file": "podcasts/Onboarding/OnboardingFlow.swift",
+   "truth": "navigation.coordinator",
+   "note": "begins flows by creating the flow's controllers"
+  },
+  {
+   "q": "PCNavigationController",
+   "file": "podcasts/PCNavigationController.swift",
+   "truth": "ui.navigation",
+   "note": "UINavigationController subclass"
+  },
+  {
+   "q": "EpisodeFilterOverlayController",
+   "file": "podcasts/EpisodeFilterOverlayController.swift",
+   "truth": "ui.screen",
+   "note": "filter settings VC pushed from PlaylistPreview"
+  },
+  {
+   "q": "MotionManager",
+   "file": "podcasts/Utilities/SwiftUI/Motion.swift",
+   "truth": "state.holder",
+   "note": "ObservableObject publishing device motion to views"
+  },
+  {
+   "q": "SourceInterfaceModel",
+   "file": "Pocket Casts Watch App/UI/Main Page/SourceInterfaceModel.swift",
+   "truth": "state.holder.view-model",
+   "note": "StateObject VM of watch SourceInterfaceNavigationView"
+  },
+  {
+   "q": "WatchConstants.Messages.UserEpisodeRequest",
+   "file": "podcasts/WatchConstants.swift",
+   "truth": "none",
+   "note": "constants namespace"
+  },
+  {
+   "q": "CoverModel",
+   "file": "podcasts/Onboarding/Login/LoginLandingView.swift",
+   "truth": "none",
+   "note": "private UI layout model"
+  },
+  {
+   "q": "StoryLabelContainer",
+   "file": "podcasts/End of Year/Stories/Views/CommonStoryViews.swift",
+   "truth": "ui.component",
+   "note": "layout wrapper view used in stories"
+  },
+  {
+   "q": "HorizontalCarouselCardViewContainer",
+   "file": "podcasts/Utilities/SwiftUI/HorizontalCarouselCardViewContainer.swift",
+   "truth": "ui.component",
+   "note": "reusable carousel view"
+  },
+  {
+   "q": "EpisodeMock",
+   "file": "PocketCastsTests/Tests/End of Year/EndOfYearStoriesBuilderTests.swift",
+   "truth": "test.mock",
+   "note": "Episode subclass stub in tests"
+  },
+  {
+   "q": "UpNextSortOptionTests",
+   "file": "PocketCastsTests/UpNextSortOptionTests.swift",
+   "truth": "test",
+   "note": "XCTestCase"
+  },
+  {
+   "q": "MultiSelectRow",
+   "file": "podcasts/Common SwiftUI/List View/MultiSelectRow.swift",
+   "truth": "ui.component",
+   "note": "reusable list row wrapper"
+  },
+  {
+   "q": "BookmarkListController.Row",
+   "file": "podcasts/Podcasts/Podcast Page/BookmarkListController.swift",
+   "truth": "none",
+   "note": "private list row enum"
+  },
+  {
+   "q": "BannerRow",
+   "file": "Pocket Casts TV App/UI/Common/BannerRow.swift",
+   "truth": "ui.component",
+   "note": "tvOS banner row view"
+  },
+  {
+   "q": "ImageManager",
+   "file": "podcasts/ImageManager.swift",
+   "truth": "service",
+   "note": "image loading/caching manager (Kingfisher)"
+  },
+  {
+   "q": "BookmarkEditOutcome",
+   "file": "podcasts/Bookmarks/Editing/BookmarkEditTitleViewController.swift",
+   "truth": "none",
+   "note": "small outcome enum for a sheet callback"
+  },
+  {
+   "q": "ServerConstants.Urls",
+   "file": "Modules/Sources/PocketCastsServer/Public/Sharing/Structs/ServerConstants.swift",
+   "truth": "none",
+   "note": "URL constants namespace"
+  }
+ ]
+}

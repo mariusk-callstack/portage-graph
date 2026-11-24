@@ -8,7 +8,7 @@ import os, sys, json, glob, subprocess, collections, time, importlib.util, hashl
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 spec = importlib.util.spec_from_file_location("scan", os.path.join(HERE, "scan.py")); scan = importlib.util.module_from_spec(spec); spec.loader.exec_module(scan)
-EXTRACT = sorted(glob.glob(os.path.expanduser("~/.portage-graph/tools/indexstore-extract-*/out/Products/Release/indexstore-extract")))[-1]
+EXTRACT = sorted(glob.glob(os.path.expanduser("~/.portage-graph/tools/indexstore-extract*/out/Products/Release/indexstore-extract")))[-1]  # the prebuilt helper (thin IndexStoreDB dump)
 TYPE_KINDS = {"class", "struct", "enum", "protocol"}
 INDEX_CONCEPTS = {"ui.swiftui", "ui.swiftui.modifier", "ui.swiftui.style", "ui.swiftui.style~style-only", "ios.swiftui.app", "ios.swiftui.scene",
                   "ios.swiftui.environment-key", "ios.swiftui.preference-key", "ios.uikit.representable", "ios.uikit.view-controller",
@@ -28,7 +28,7 @@ def main(slug, root, store, mech_path, out_path):
     indexed_files = set()
     for k in range(0, len(files), 300):
         chunk = [os.path.join(root, f) for f in files[k:k + 300]]
-        p = subprocess.run([EXTRACT, store, root] + chunk, capture_output=True, text=True)
+        p = subprocess.run([EXTRACT, store, root], input="\n".join(chunk) + "\n", capture_output=True, text=True)  # current helper: files on stdin
         for line in p.stdout.splitlines():
             try: d = json.loads(line)
             except Exception: continue

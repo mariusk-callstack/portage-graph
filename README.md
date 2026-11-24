@@ -14,7 +14,7 @@ The three deliverables of this round:
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
 
 Measured accuracy on three apps is in [eval/RESULTS.md](eval/RESULTS.md). Highlights:
-- **Constructs:** precision and recall 1.000 on all three apps against independent text and compiler-index truth (6 Kickstarter text-scan gaps, where the index or a hand check sides with the graph, are reported separately).
+- **Constructs:** 1.000 on the three tuned apps; on two held-out apps (first pass, text truth) precision 0.999+, recall 0.971 (Signal) and 0.996 (Pocket Casts). Roles drop from 98% to 83% right on held-out apps. See eval/RESULTS.md §0.
 - **Syntax-only references:** F1 0.85–0.88 against the compiler index (research baseline: Kickstarter recall 0.51; now 0.79).
 - **Semantic edges:** 49 of 50 and 28 of 30 judged right in two sampled reads.
 - **Roles:** precision on labelled types 33/33, 22/22, 24/25.

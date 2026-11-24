@@ -1,0 +1,173 @@
+{
+ "madeBy": "assistant-made (Claude subagent): seed 47, 3 per group, judged by reading the source",
+ "apps": [
+  "pocket-casts-ios"
+ ],
+ "items": [
+  {
+   "app": "pocket-casts-ios",
+   "group": "navigation",
+   "n": 1,
+   "type": "ios.uikit.present",
+   "source": "t:podcasts/PlayerContainerViewController",
+   "target": "t:podcasts/PCNavigationController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "presents the PCNavigationController returned by SJUIUtils.navController"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "navigation",
+   "n": 2,
+   "type": "ios.swiftui.full-screen-cover",
+   "source": "t:Pocket_Casts_TV_App/PlaylistDetailView",
+   "target": "t:Pocket_Casts_TV_App/NowPlayingView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "fullScreenCover constructs NowPlayingView (TV)"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "navigation",
+   "n": 3,
+   "type": "ios.uikit.present",
+   "source": "t:podcasts/ProfileViewController",
+   "target": "t:podcasts/PromotionAcknowledgementViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "constructs and presents it as sheet"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "navigation-flow",
+   "n": 1,
+   "type": "app.navigates-to",
+   "source": "t:podcasts/MiniPlayerViewController",
+   "target": "t:podcasts/OptionsPickerRootController",
+   "verdict": "right",
+   "borderline": true,
+   "note": "showLongPressMenu -> OptionsPicker.present() -> present(from:) presents it, but it is an action-sheet style menu (arguably a dialog), only on the non-LiquidGlass path"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "navigation-flow",
+   "n": 2,
+   "type": "app.navigates-to",
+   "source": "t:podcasts/MainTabBarController",
+   "target": "t:podcasts/PlaylistDetailViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "navigateToFilter -> PlaylistsViewController.showFilter pushes it"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "navigation-flow",
+   "n": 3,
+   "type": "app.navigates-to",
+   "source": "t:podcasts/NetworkSearchResultCell",
+   "target": "t:podcasts/ExpandedCollectionViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "button -> NetworkNavigator.show -> private show pushes it"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "renders",
+   "n": 1,
+   "type": "ios.swiftui.wraps-uikit",
+   "source": "t:podcasts/BookmarkPassageTextView",
+   "target": "t:podcasts/BookmarkTranscriptTextView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "makeUIView returns it"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "renders",
+   "n": 2,
+   "type": "ios.swiftui.body-child",
+   "source": "t:Pocket_Casts_Watch_App/EpisodeListView",
+   "target": "t:Pocket_Casts_Watch_App/EpisodeRow",
+   "verdict": "right",
+   "borderline": false,
+   "note": "NavigationLink label builds EpisodeRow in body"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "renders",
+   "n": 3,
+   "type": "ios.swiftui.body-child",
+   "source": "t:podcasts/LegalAndMoreView",
+   "target": "t:podcasts/AboutRow",
+   "verdict": "right",
+   "borderline": false,
+   "note": "List/Section in body builds AboutRow"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "hosts",
+   "n": 1,
+   "type": "ios.uikit.root",
+   "source": "t:Pocket_Casts_TV_App/ToastWindow",
+   "target": "t:Pocket_Casts_TV_App/ToastHostViewController",
+   "verdict": "right",
+   "borderline": false,
+   "note": "rootViewController = ToastHostViewController()"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "hosts",
+   "n": 2,
+   "type": "ios.swiftui.stack-root",
+   "source": "t:podcasts/EditFolderPodcastsView",
+   "target": "t:podcasts/PodcastPickerView",
+   "verdict": "right",
+   "borderline": false,
+   "note": "NavigationView root"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "hosts",
+   "n": 3,
+   "type": "ios.uikit.root",
+   "source": "file:podcasts/Whats New/Message/WhatsNewMessageView.swift",
+   "target": "t:podcasts/WhatsNewMessageViewController",
+   "verdict": "right",
+   "borderline": true,
+   "note": "real root construction, but only inside #Preview"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "state",
+   "n": 1,
+   "type": "ios.swiftui.reads-environment-object",
+   "source": "t:podcasts/UpgradeCard",
+   "target": "t:Pocket_Casts_TV_App/Theme",
+   "verdict": "right",
+   "borderline": true,
+   "note": "Theme has one declaration (podcasts/Theme.swift) compiled into podcasts, App Clip and TV targets; type is right but the target id's TV module label is not the module the source compiles in"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "state",
+   "n": 2,
+   "type": "ios.swiftui.reads-environment-object",
+   "source": "t:podcasts/DiscoverNetworkCard",
+   "target": "t:Pocket_Casts_TV_App/Theme",
+   "verdict": "right",
+   "borderline": true,
+   "note": "Theme has one declaration (podcasts/Theme.swift) compiled into podcasts, App Clip and TV targets; type is right but the target id's TV module label is not the module the source compiles in"
+  },
+  {
+   "app": "pocket-casts-ios",
+   "group": "state",
+   "n": 3,
+   "type": "ios.swiftui.reads-environment-object",
+   "source": "t:podcasts/ProfileInfoLabels_Previews.PreviewContent",
+   "target": "t:Pocket_Casts_TV_App/Theme",
+   "verdict": "right",
+   "borderline": true,
+   "note": "preview-only view; Theme has one declaration (podcasts/Theme.swift) compiled into podcasts, App Clip and TV targets; type is right but the target id's TV module label is not the module the source compiles in"
+  }
+ ]
+}

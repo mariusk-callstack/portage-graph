@@ -1,0 +1,158 @@
+{
+ "madeBy": "assistant-made (Claude subagent): seed 47, 3 per group, judged by reading the source",
+ "apps": [
+  "signal-ios"
+ ],
+ "items": [
+  {
+   "app": "signal-ios",
+   "group": "navigation",
+   "n": 1,
+   "type": "ios.uikit.push",
+   "source": "t:Signal/DataSettingsTableViewController",
+   "target": "t:Signal/SentMediaQualitySettingsViewController",
+   "verdict": "right",
+   "note": "Factory returns Self; result pushed on navigationController"
+  },
+  {
+   "app": "signal-ios",
+   "group": "navigation",
+   "n": 2,
+   "type": "ios.uikit.push",
+   "source": "t:Signal/AppSettingsViewController",
+   "target": "t:Signal/LinkedDevicesHostingController",
+   "verdict": "right",
+   "note": "LinkedDevicesHostingController constructed and pushed in a table row action"
+  },
+  {
+   "app": "signal-ios",
+   "group": "navigation",
+   "n": 3,
+   "type": "ios.uikit.push",
+   "source": "t:Signal/GifPickerNavigationViewController",
+   "target": "t:Signal/GifPickerViewController",
+   "verdict": "right",
+   "note": "Lazy property of that type pushed in the nav controller's own init (as its initial/root screen)"
+  },
+  {
+   "app": "signal-ios",
+   "group": "navigation-flow",
+   "n": 1,
+   "type": "app.navigates-to",
+   "source": "t:Signal/SurveyDebugLogViewController",
+   "target": "t:Signal/DebugLogPreviewViewController",
+   "verdict": "right",
+   "note": "Link tap calls logs.showPreview(from: self), which presents a nav controller rooted at DebugLogPreviewViewController"
+  },
+  {
+   "app": "signal-ios",
+   "group": "navigation-flow",
+   "n": 2,
+   "type": "app.navigates-to",
+   "source": "t:Signal/PaymentsSettingsViewController",
+   "target": "t:SignalUI/ActionSheetController",
+   "verdict": "right",
+   "note": "showConfirmDeactivatePaymentsUI builds ActionSheetController and calls presentActionSheet, which presents it"
+  },
+  {
+   "app": "signal-ios",
+   "group": "navigation-flow",
+   "n": 3,
+   "type": "app.navigates-to",
+   "source": "t:Signal/KeyTransparencySelfCheckFailedHeroSheet",
+   "target": "t:SignalUI/ActionSheetController",
+   "verdict": "right",
+   "note": "Primary button calls ContactSupportActionSheet.present, which presents an ActionSheetController; presenter is the captured fromViewController after this sheet dismisses"
+  },
+  {
+   "app": "signal-ios",
+   "group": "renders",
+   "n": 1,
+   "type": "ios.uikit.add-subview",
+   "source": "t:SignalUI/ContactShareAvatarPickerViewController.AvatarButton",
+   "target": "t:SignalUI/SelectionIndicatorView",
+   "verdict": "right",
+   "note": "Stored SelectionIndicatorView(style: .media) added as subview"
+  },
+  {
+   "app": "signal-ios",
+   "group": "renders",
+   "n": 2,
+   "type": "ios.uikit.add-subview",
+   "source": "t:Signal/ReactionsBurstView",
+   "target": "t:SignalUI/OWSLayerView",
+   "verdict": "right",
+   "note": "Local OWSLayerView container added as subview to self"
+  },
+  {
+   "app": "signal-ios",
+   "group": "renders",
+   "n": 3,
+   "type": "ios.swiftui.body-child",
+   "source": "t:Signal/RegistrationPermissionsView",
+   "target": "t:Signal/RegistrationPermissionsView.PermissionDescription",
+   "verdict": "right",
+   "note": "PermissionDescription built in notificationsPermissionView, which body renders; generic nested struct"
+  },
+  {
+   "app": "signal-ios",
+   "group": "hosts",
+   "n": 1,
+   "type": "ios.uikit.root",
+   "source": "file:Signal/Registration/UserInterface/RegistrationChangeNumberSplashViewController.swift",
+   "target": "t:Signal/RegistrationChangeNumberSplashViewController",
+   "verdict": "right",
+   "note": "UINavigationController root in the file's #Preview (DEBUG only, not app runtime); file-scope source is accurate"
+  },
+  {
+   "app": "signal-ios",
+   "group": "hosts",
+   "n": 2,
+   "type": "ios.uikit.root",
+   "source": "t:Signal/ScreenLockUI",
+   "target": "t:SignalUI/ScreenLockViewController",
+   "verdict": "right",
+   "note": "Lazy ScreenLockViewController assigned as window.rootViewController by ScreenLockUI"
+  },
+  {
+   "app": "signal-ios",
+   "group": "hosts",
+   "n": 3,
+   "type": "ios.uikit.root",
+   "source": "file:Signal/Backups/RecoveryKey/EnterAccountEntropyPoolViewController.swift",
+   "target": "t:Signal/EnterAccountEntropyPoolViewController",
+   "verdict": "right",
+   "note": "forPreview() returns that type; nav root in the file's #Preview (DEBUG only, not app runtime)"
+  },
+  {
+   "app": "signal-ios",
+   "group": "state",
+   "n": 1,
+   "type": "ios.init-injection",
+   "source": "t:Signal/GroupMemberRequestsAndInvitesViewController",
+   "target": "t:Signal/GroupViewHelper",
+   "verdict": "right",
+   "note": "Init parameter stored in private let groupViewHelper"
+  },
+  {
+   "app": "signal-ios",
+   "group": "state",
+   "n": 2,
+   "type": "ios.init-injection",
+   "source": "t:Signal/AdHocCallStateObserver",
+   "target": "t:Signal/CallLinkCall",
+   "verdict": "right",
+   "note": "Init parameter stored in private let callLinkCall; a model class, not UI state"
+  },
+  {
+   "app": "signal-ios",
+   "group": "state",
+   "n": 3,
+   "type": "ios.init-injection",
+   "source": "t:SignalServiceKit/BackupArchive.RestoringContext",
+   "target": "t:SignalServiceKit/RemoteConfig",
+   "verdict": "right",
+   "note": "Init parameter stored in let remoteConfig; a config class, not UI state"
+  }
+ ]
+}

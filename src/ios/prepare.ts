@@ -130,14 +130,19 @@ export function schemeDetails(root: string, facts: ProjectFacts, onlyProject?: s
 }
 
 /** The scheme to build: an iOS app scheme that compiles the most Swift files; ties go to the shipped deliverable's name. */
-export function pickScheme(all: string[], shipped: string[], coverage: ReadonlyMap<string, number> = new Map()): string | undefined {
+export function pickScheme(all: string[], shipped: string[], coverage: ReadonlyMap<string, number> = new Map(), isAppScheme: (s: string) => boolean = () => false): string | undefined {
   const OTHER_PLATFORM = /(^|[\s_-])(mac|macos|osx|watch|watchos|tv|tvos|vision|visionos|catalyst)([\s_-]|$)|mac(os)?$|watch(os)?$|tvos$|visionos$/i;
   const named = all.filter((s) => /(^|[\s_-])i(pad|phone)?os([\s_-]|$)|ios$/i.test(s) && !/test/i.test(s));
   const ios0 = named.length ? named : all.filter((s) => !OTHER_PLATFORM.test(s));
-  const EXTENSION = /extension|widget|intents?\b|share|notification|clip|sticker|keyboard|tests?\b|testing|uitests?/i;
+  const EXTENSION = /extension|widget|intents?(ui)?\b|share|notification|clip|sticker|keyboard|tests?\b|testing|uitests?|screenshots?|automation|snapshots?|benchmarks?|perf(ormance)?\b/i; // non-shipping schemes too (Pocket Casts "Screenshot Automation")
   const apps = ios0.filter((s) => !EXTENSION.test(s));
-  const schemes = apps.length ? apps : ios0.length ? ios0 : all;
-  const byName = (list: string[]) => list.find((s) => shipped.includes(s)) ?? list.find((s) => shipped.some((n) => s.toLowerCase() === n.toLowerCase())) ?? list.find((s) => !/test|demo|example|sample/i.test(s)) ?? list[0];
+  const named0 = apps.length ? apps : ios0.length ? ios0 : all;
+  // schemes whose primary build target is the iOS application itself (not an extension that embeds it)
+  const appSchemes = named0.filter(isAppScheme);
+  const schemes = appSchemes.length ? appSchemes : named0;
+  const CONFIG = /staging|prototype|beta|alpha|debug|release|\bdev\b|\bqa\b|internal|enterprise|nightly/i;
+  const byName = (list: string[]) => list.find((s) => shipped.includes(s)) ?? list.find((s) => shipped.some((n) => s.toLowerCase() === n.toLowerCase()))
+    ?? list.find((s) => !/test|demo|example|sample/i.test(s) && !CONFIG.test(s)) ?? list.find((s) => !/test|demo|example|sample/i.test(s)) ?? list[0];
   const best = Math.max(0, ...schemes.map((s) => coverage.get(s) ?? 0));
   if (best > 0) return byName(schemes.filter((s) => (coverage.get(s) ?? 0) === best));
   return byName(schemes);
@@ -241,7 +246,10 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     }
   }
   const shipped = kind.deliverables.filter((d) => d.role === "shipped").map((d) => d.name);
-  const auto = container.label === "Package.swift" ? schemes.find((s) => s.endsWith("-Package")) ?? pickScheme(schemes, shipped, coverage) : pickScheme(schemes, shipped, coverage);
+  const details0 = schemeDetails(root, facts, onlyProject);
+  const appTargets = new Set(facts.targets.filter((t) => t.productType === "application").map((t) => t.name));
+  const isAppScheme = (s: string) => { const first = details0.get(s)?.targets[0]; return !!first && appTargets.has(first); };
+  const auto = container.label === "Package.swift" ? schemes.find((s) => s.endsWith("-Package")) ?? pickScheme(schemes, shipped, coverage, isAppScheme) : pickScheme(schemes, shipped, coverage, isAppScheme);
   let scheme = opts.scheme ?? auto;
   if (!opts.scheme && auto && opts.chooseScheme && schemes.length > 1) {
     const details = schemeDetails(root, facts, onlyProject);

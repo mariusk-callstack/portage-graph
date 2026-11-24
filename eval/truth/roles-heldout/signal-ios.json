@@ -1,0 +1,246 @@
+{
+ "app": "signal-ios",
+ "madeBy": "assistant-made (Claude subagent), blind to the graph and to earlier labels; source-read",
+ "items": [
+  {
+   "q": "BadgeIssueSheet",
+   "file": "Signal/src/ViewControllers/Donations/BadgeIssueSheet.swift",
+   "truth": "ui.screen.modal",
+   "note": "OWSTableSheetViewController presented as sheet from chat list/donations"
+  },
+  {
+   "q": "CallLinkBulkApprovalSheet",
+   "file": "Signal/Calls/UserInterface/CallLinkBulkApprovalSheet.swift",
+   "truth": "ui.screen.modal",
+   "note": "InteractiveSheetViewController presented as sheet"
+  },
+  {
+   "q": "StoryPageViewController",
+   "file": "Signal/src/ViewControllers/HomeView/Stories/Context View/StoryPageViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "page VC presented modally to view stories"
+  },
+  {
+   "q": "PaymentsViewPassphraseConfirmViewController",
+   "file": "Signal/src/ViewControllers/AppSettings/Payments/PaymentsViewPassphraseConfirmViewController.swift",
+   "truth": "ui.screen",
+   "note": "pushed onto nav stack from passphrase grid"
+  },
+  {
+   "q": "UsernameLinkShareSheetViewController",
+   "file": "Signal/Usernames/Links/UsernameLinkShareSheetViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "table sheet presented from QR code screen"
+  },
+  {
+   "q": "BackupRestoreProgressModal",
+   "file": "Signal/src/ViewControllers/AppSettings/Linked Devices/BackupRestoreProgressModal.swift",
+   "truth": "ui.screen.modal",
+   "note": "hosting controller presented as progress modal"
+  },
+  {
+   "q": "TransferStatusView",
+   "file": "Signal/DeviceTransfer/DeviceTransferStatusViewController.swift",
+   "truth": "ui.component",
+   "note": "SwiftUI child switched in by DeviceTransfer root view"
+  },
+  {
+   "q": "DisappearingMessagesTimerSettingsView",
+   "file": "Signal/src/ViewControllers/ThreadSettings/DisappearingMessagesTimerSettingsViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "root SwiftUI view of hosting VC presented as form sheet"
+  },
+  {
+   "q": "LinkedDevicesView",
+   "file": "Signal/src/ViewControllers/AppSettings/Linked Devices/LinkedDevicesView.swift",
+   "truth": "ui.screen",
+   "note": "root SwiftUI view of Linked Devices hosting screen"
+  },
+  {
+   "q": "ApprovalRequestView.MoreRequestsView",
+   "file": "Signal/Calls/UserInterface/CallLinkApprovalRequestView.swift",
+   "truth": "ui.component",
+   "note": "small button view nested in approval request view"
+  },
+  {
+   "q": "TutorialStack",
+   "file": "Signal/DeviceTransfer/DeviceTransferStatusViewController.swift",
+   "truth": "ui.component",
+   "note": "reusable instruction stack used in two screens"
+  },
+  {
+   "q": "PollDetailsView",
+   "file": "Signal/src/ViewControllers/Polls/PollDetailsViewController.swift",
+   "truth": "ui.screen.modal",
+   "note": "root view of PollDetailsViewController presented in nav controller"
+  },
+  {
+   "q": "ViewOnceTooltip",
+   "file": "SignalUI/Views/Tooltips/ViewOnceTooltip.swift",
+   "truth": "ui.component",
+   "note": "tooltip overlay view"
+  },
+  {
+   "q": "VideoTimelineView",
+   "file": "SignalUI/VideoEditor/VideoTimelineView.swift",
+   "truth": "ui.component",
+   "note": "custom UIView in video editor"
+  },
+  {
+   "q": "CallLinkBulkApprovalSheet.TableHeader",
+   "file": "Signal/Calls/UserInterface/CallLinkBulkApprovalSheet.swift",
+   "truth": "ui.component",
+   "note": "table header UIView"
+  },
+  {
+   "q": "CallControlsViewModel",
+   "file": "Signal/Calls/UserInterface/CallControls.swift",
+   "truth": "state.holder.view-model",
+   "note": "state/actions for the call controls UI"
+  },
+  {
+   "q": "DisappearingMessagesCustomTimePickerViewModel",
+   "file": "Signal/src/ViewControllers/ThreadSettings/DisappearingMessagesCustomTimePickerViewController.swift",
+   "truth": "state.holder.view-model",
+   "note": "ObservableObject for one picker screen"
+  },
+  {
+   "q": "BackupSettingsViewModel",
+   "file": "Signal/Backups/BackupSettingsViewController.swift",
+   "truth": "state.holder.view-model",
+   "note": "ObservableObject for backup settings screen"
+  },
+  {
+   "q": "CVComponentGiftBadge.ViewState",
+   "file": "Signal/ConversationView/Components/CVComponentGiftBadge.swift",
+   "truth": "none",
+   "note": "UI render state"
+  },
+  {
+   "q": "CVComponentState",
+   "file": "Signal/ConversationView/Components/CVComponentState.swift",
+   "truth": "none",
+   "note": "cell render state for conversation view; UI state"
+  },
+  {
+   "q": "GroupThreadCall.GroupCallRingState",
+   "file": "Signal/Calls/GroupThreadCall.swift",
+   "truth": "none",
+   "note": "small state enum inside call object"
+  },
+  {
+   "q": "BackupRecoveryKeyReminderCoordinator",
+   "file": "Signal/Backups/RecoveryKey/BackupRecoveryKeyReminderCoordinator.swift",
+   "truth": "navigation.coordinator",
+   "note": "builds nav controller and presents reminder flow"
+  },
+  {
+   "q": "CameraFirstCaptureSendFlow",
+   "file": "Signal/src/ViewControllers/CameraFirstCaptureSendFlow.swift",
+   "truth": "navigation.coordinator",
+   "note": "pushes conversation picker in send flow"
+  },
+  {
+   "q": "LeaveGroupCoordinator",
+   "file": "Signal/src/ViewControllers/ThreadSettings/LeaveGroupCoordinator.swift",
+   "truth": "navigation.coordinator",
+   "note": "presents action sheets and ReplaceAdmin VC"
+  },
+  {
+   "q": "InteractiveSheetAnimationController",
+   "file": "SignalUI/ViewControllers/InteractiveSheetViewController.swift",
+   "truth": "none",
+   "note": "UIPresentationController plumbing"
+  },
+  {
+   "q": "SheetNavigationController",
+   "file": "SignalUI/ViewControllers/SheetNavigationController.swift",
+   "truth": "ui.navigation",
+   "note": "UINavigationController subclass hosting sheet stack"
+  },
+  {
+   "q": "MockServiceProvider",
+   "file": "SignalServiceKit/Network/ChatConnectionManager.swift",
+   "truth": "test.mock",
+   "note": "TESTABLE_BUILD mock ServiceProvider"
+  },
+  {
+   "q": "Smartling.Response.WrappedResponse",
+   "file": "Scripts/translation-tool/src/Smartling.swift",
+   "truth": "data.model.dto",
+   "note": "decoded JSON API response wrapper"
+  },
+  {
+   "q": "SSKProtoSyncMessageMessageRequestResponse",
+   "file": "SignalServiceKit/Protos/Generated/SSKProto.swift",
+   "truth": "data.model.dto",
+   "note": "protobuf wire message wrapper"
+  },
+  {
+   "q": "BatchUpdate.MockAddItem",
+   "file": "Signal/util/BatchUpdate.swift",
+   "truth": "none",
+   "note": "private algorithm helper struct, not a test mock"
+  },
+  {
+   "q": "LocalDeviceAuthentication.UseCase",
+   "file": "SignalServiceKit/LocalDeviceAuth/LocalDeviceAuthentication.swift",
+   "truth": "none",
+   "note": "option enum of auth reasons"
+  },
+  {
+   "q": "AvatarDefaultColorManager.UseCase",
+   "file": "SignalServiceKit/Avatars/AvatarDefaultColorManager.swift",
+   "truth": "none",
+   "note": "option enum input"
+  },
+  {
+   "q": "AppEnvironment",
+   "file": "Signal/AppLaunch/AppEnvironment.swift",
+   "truth": "di.container",
+   "note": "shared holder of app-level built dependencies"
+  },
+  {
+   "q": "RemoteMuteToast.Dependencies",
+   "file": "Signal/Calls/UserInterface/RemoteMuteToast.swift",
+   "truth": "di.container",
+   "note": "struct bundling injected dependencies"
+  },
+  {
+   "q": "MockTransactionHistory",
+   "file": "SignalTests/Payments/PaymentsReconciliationTest.swift",
+   "truth": "test.mock",
+   "note": "test fake MCTransactionHistory"
+  },
+  {
+   "q": "AccountIdentityResponse.FakeEntitlements",
+   "file": "SignalTests/Registration/RegistrationCoordinatorTest.swift",
+   "truth": "test.mock",
+   "note": "fake payload in test"
+  },
+  {
+   "q": "LaunchInterface",
+   "file": "Signal/AppLaunch/SignalApp.swift",
+   "truth": "none",
+   "note": "small enum choosing launch UI"
+  },
+  {
+   "q": "GroupsProtoGroupChangeActionsPromoteRequestingMemberActionBuilder",
+   "file": "SignalServiceKit/Protos/Generated/GroupsProto.swift",
+   "truth": "none",
+   "note": "generated builder utility for proto"
+  },
+  {
+   "q": "AppVersionNumber4",
+   "file": "SignalServiceKit/Util/AppVersion.swift",
+   "truth": "data.model",
+   "note": "Decodable version value used across features/remote config"
+  },
+  {
+   "q": "URL.Support",
+   "file": "SignalUI/Utils/URL+Support.swift",
+   "truth": "none",
+   "note": "constants namespace"
+  }
+ ]
+}

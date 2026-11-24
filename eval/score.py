@@ -24,7 +24,8 @@ RMAP = {"ui.screen": "app.screen", "ui.component": "app.component", "ui.navigati
         "service": "app.service", "service.use-case": "app.service.use-case", "data.repository": "app.data.repository", "data.source": "app.data.source",
         "data.source.api": "app.data.source.api", "data.source.database": "app.data.source.database", "data.source.key-value": "app.data.source.key-value", "data.source.file": "app.data.source.file",
         "data.model": "app.data.model", "data.model.dto": "app.data.model.dto", "data.model.entity": "app.data.model.entity", "data.model.error": "app.data.model.error",
-        "di.container": "app.di.container", "test": "app.test", "test.mock": "app.test.mock", "none": "none"}
+        "di.container": "app.di.container", "test": "app.test", "test.mock": "app.test.mock", "none": "none",
+        "ui.screen.modal": "app.screen", "ui.dialog": "app.dialog", "ui.preview": "app.preview", "data.source.storage": "app.data.source"}
 # the text-scan truth groups SwiftUI Layout conformers under style; this ontology has ios.swiftui.layout for them
 # ontology parents not visible in the id
 ROLE_PARENTS = {"app.data.repository": ["app.service"], "app.data.source": ["app.service"], "app.service.use-case": ["app.service"]}
@@ -129,7 +130,7 @@ def adjudicate(text, index_truth, hand):
             for k in keys:
                 h = verdicts.get((cid, k[0], k[1]))
                 if h and h["graph"] == "right": gaps.append({"concept": cid, "file": k[0], "q": k[1], "was": kind, "by": "hand", "reason": h["reason"]}); continue
-                if cid in covered and k in idx and ((cid in idx[k]) == (kind == "fp")):
+                if kind == "fp" and cid in covered and k in idx and cid in idx[k]:  # only a positive compiler relation settles; index silence never excuses a miss
                     gaps.append({"concept": cid, "file": k[0], "q": k[1], "was": kind, "by": "compiler index"}); continue
                 keep.append(k)
             v[kind] -= len(keys) - len(keep)
@@ -196,6 +197,9 @@ def role_items(app):
             role = v2.get(f"{app}|{x['q']}", x.get("truth"))
             if role: items.append({"file": x["file"], "q": x["q"], "role": RMAP.get(role, role)})
         sets["hand (assistant-made)"] = items
+    bp = os.path.join(TRUTH, "roles-heldout", f"{app}.json")
+    if os.path.exists(bp):  # held-out apps: fresh sample, labelled blind to the graph
+        sets["held-out blind (assistant-made)"] = [{"file": x["file"], "q": x["q"], "role": RMAP.get(x["truth"], x["truth"])} for x in json.load(open(bp))["items"] if x.get("truth")]
     return sets
 
 def score_app(app, path):
