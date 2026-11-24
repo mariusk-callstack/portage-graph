@@ -486,11 +486,11 @@ export const uikitComposition: Classifier<IosFacts> = {
       if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(siteSource(facts, file, b.d), "ios.uikit.registers-cell", r.id, 0.9, [ev(file, b.l, "dequeue cast", b.cast)]);
     }
     for (const t of sym.types) {
-      // hosting controller subclass generic over its root view
-      if (ctx.hasLabel(t.id, "ios.swiftui.hosting-controller")) {
+      // hosting controller subclass generic over its root view, also through a project base (`ThemedHostingController<V>`)
+      if (isVC(ctx, t.id)) {
         for (const s of t.inherits) {
           const p = parseTypeText(s.text);
-          if (p?.base !== "UIHostingController" || !p.args[0]) continue;
+          if (!p?.args[0]) continue;
           const r = sym.resolveTypeText(p.args[0], s.file, s.decl ?? -1);
           if (r && !r.external && isView(ctx, r.id)) ctx.edge(t.id, "ios.swiftui.hosts-root-view", r.id, 0.95, [ev(s.file, s.line, "UIHostingController generic argument", p.args[0])], { attrs: { bridge: "uikit→swiftui" } });
         }

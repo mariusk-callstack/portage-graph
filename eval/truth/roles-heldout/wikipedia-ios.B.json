@@ -1,0 +1,426 @@
+{
+ "app": "wikipedia-ios",
+ "madeBy": "model-made, labeller B, blind to the graph",
+ "items": [
+  {
+   "q": "WelcomeViewController",
+   "file": "Wikipedia/Code/WelcomeViewController.swift",
+   "truth": "ui.navigation",
+   "borderline": true,
+   "note": "base class only embedding a page view controller; instantiated only through EditingWelcomeViewController, presented modally"
+  },
+  {
+   "q": "ExtensionViewController",
+   "file": "WMF Framework/ExtensionViewController.swift",
+   "truth": "none",
+   "borderline": true,
+   "note": "open base class for extension view controllers"
+  },
+  {
+   "q": "WMFArticleTabsHostingController",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Article Tabs/WMFArticleTabsHostingController.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "root of nav controller presented by TabsOverviewCoordinator"
+  },
+  {
+   "q": "WMFActivityCustomizeHostingController",
+   "file": "Wikipedia/Code/ActivityTabViewController.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "presented in a nav controller"
+  },
+  {
+   "q": "ScrollableEducationPanelViewController",
+   "file": "Wikipedia/Code/ScrollableEducationPanelViewController.swift",
+   "truth": "ui.screen.modal",
+   "borderline": true,
+   "note": "over-full-screen panel with full layout; only used via Fundraising subclass; dialog-like"
+  },
+  {
+   "q": "ShareViewController",
+   "file": "Wikipedia/Code/ShareViewController.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "presented by ArticleViewController.shareAFact"
+  },
+  {
+   "q": "PageHistoryComparisonSelectionViewController",
+   "file": "Wikipedia/Code/PageHistoryComparisonSelectionViewController.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "bar embedded in page history"
+  },
+  {
+   "q": "WMFDeveloperSettingsHostingController",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Developer Settings/WMFDeveloperSettingsViewController.swift",
+   "truth": "ui.screen.modal",
+   "borderline": true,
+   "note": "hosts the screen's SwiftUI view, filling WMFDeveloperSettingsViewController, which is presented"
+  },
+  {
+   "q": "InsertMediaSearchViewController",
+   "file": "Wikipedia/Code/InsertMediaSearchViewController.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "search bar child embedded in InsertMediaViewController"
+  },
+  {
+   "q": "WMFActivityTabInfoCardView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Activity Tab/WMFActivityTabInfoCardView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "card"
+  },
+  {
+   "q": "WMFActivityTabCustomizeView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Activity Tab/WMFActivityTabCustomizeView.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "root of a presented hosting controller"
+  },
+  {
+   "q": "WMFHtmlText",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Shared/WMFHtmlText.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "text view"
+  },
+  {
+   "q": "WMFCreateReadingListView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Saved/Create Reading List/WMFCreateReadingListView.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "root view hosted in a form sheet"
+  },
+  {
+   "q": "WMFSearchResultRow",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Search/Results/WMFSearchResultRow.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "row"
+  },
+  {
+   "q": "WMFImageCollageView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Shared/Collage/WMFImageCollageView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "embedded collage"
+  },
+  {
+   "q": "WMFAppOnboardingView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/App Onboarding/WMFAppOnboardingView.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "root view presented over full screen"
+  },
+  {
+   "q": "TimelineRowView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Activity Tab/WMFTimelineView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "row"
+  },
+  {
+   "q": "NotificationsCenterFilterView",
+   "file": "Wikipedia/Code/NotificationsCenterFilterView.swift",
+   "truth": "ui.screen.modal",
+   "borderline": false,
+   "note": "presented filter list"
+  },
+  {
+   "q": "NotificationsCenterDetailView",
+   "file": "Wikipedia/Code/NotificationsCenterDetailView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "UIView used as the detail view controller's root view"
+  },
+  {
+   "q": "WMFSourceEditorTextView",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Editors/Source Editor/WMFSourceEditorTextFrameworkMediator.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "text view"
+  },
+  {
+   "q": "TalkPageFormattingToolbarView",
+   "file": "Wikipedia/Code/TalkPageFormattingToolbarView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "toolbar"
+  },
+  {
+   "q": "InsertMediaSelectedImageView",
+   "file": "Wikipedia/Code/InsertMediaSelectedImageView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "custom view"
+  },
+  {
+   "q": "WMFSemanticSearchInfoViewModel",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Search/Semantic Search Info/WMFSemanticSearchInfoViewModel.swift",
+   "truth": "state.holder.view-model",
+   "borderline": false,
+   "note": "view model of the info sheet"
+  },
+  {
+   "q": "WMFReadingListsViewModel",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Saved/Reading Lists/WMFReadingListsViewModel.swift",
+   "truth": "state.holder.view-model",
+   "borderline": false,
+   "note": "view model of reading lists"
+  },
+  {
+   "q": "MostViewedArticlesViewModel",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Activity Tab/View Models/MostViewedArticlesViewModel.swift",
+   "truth": "state.holder.view-model",
+   "borderline": true,
+   "note": "immutable section view model inside the activity tab"
+  },
+  {
+   "q": "DiffListChangeViewModel",
+   "file": "Wikipedia/Code/DiffListChangeViewModel.swift",
+   "truth": "state.holder.view-model",
+   "borderline": true,
+   "note": "per-cell view model with theme/layout state"
+  },
+  {
+   "q": "WMFDiscoverReadingListViewModel.State",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Discover/WMFDiscoverReadingListViewModel.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "UI state enum"
+  },
+  {
+   "q": "EditingState",
+   "file": "Wikipedia/Code/BatchEditSelectView.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "UI state enum"
+  },
+  {
+   "q": "TalkPageReplyComposeContentView.AuthState",
+   "file": "Wikipedia/Code/TalkPageReplyComposeContentView.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "small private enum"
+  },
+  {
+   "q": "WMFMockKeyValueStore",
+   "file": "WMFData/Sources/WMFDataMocks/WMFMockKeyValueStore.swift",
+   "truth": "test.mock",
+   "borderline": false,
+   "note": "in-memory store for tests"
+  },
+  {
+   "q": "LinkCoordinator",
+   "file": "Wikipedia/Code/LinkCoordinator.swift",
+   "truth": "navigation.coordinator",
+   "borderline": false,
+   "note": "routes links"
+  },
+  {
+   "q": "EditorViewController.EditFlow",
+   "file": "Wikipedia/Code/EditorViewController.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "option enum"
+  },
+  {
+   "q": "TempAccountSheetCoordinator",
+   "file": "Wikipedia/Code/TempAccountSheetCoordinator.swift",
+   "truth": "navigation.coordinator",
+   "borderline": false,
+   "note": "presents sheets"
+  },
+  {
+   "q": "SemanticSearchInfoCoordinator",
+   "file": "Wikipedia/Code/SemanticSearchInfoCoordinator.swift",
+   "truth": "navigation.coordinator",
+   "borderline": false,
+   "note": "presents sheet"
+  },
+  {
+   "q": "WMFRecordingBasicService",
+   "file": "WMFData/Sources/WMFDataTestSupport/WMFRecordingBasicService.swift",
+   "truth": "test.mock",
+   "borderline": false,
+   "note": "recording fake service"
+  },
+  {
+   "q": "WCFShareActivityContentProvider",
+   "file": "Wikipedia/Code/WhichCameFirstCoordinator.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "UIActivityItemProvider subclass"
+  },
+  {
+   "q": "WMFSavedArticlesDataController",
+   "file": "WMFData/Sources/WMFData/Data Controllers/Saved Articles/WMFSavedArticlesDataController.swift",
+   "truth": "data.repository",
+   "borderline": false,
+   "note": "reads Core Data and summaries, returns domain data"
+  },
+  {
+   "q": "SavedTabBadgeController",
+   "file": "Wikipedia/Code/SavedTabBadgeController.swift",
+   "truth": "service",
+   "borderline": true,
+   "note": "observes sync/discover state and drives tab badge; not a destination"
+  },
+  {
+   "q": "WMFRecentlySearchedViewModel",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Search/Recently Searched/WMFRecentlySearchedViewModel.swift",
+   "truth": "state.holder.view-model",
+   "borderline": false,
+   "note": "state for the recent searches view"
+  },
+  {
+   "q": "WikidataFetcher.WikidataAPIPublishResult.Entity",
+   "file": "Wikipedia/Code/WikidataFetcher.swift",
+   "truth": "data.model.dto",
+   "borderline": false,
+   "note": "Decodable response part"
+  },
+  {
+   "q": "WMFOnboardingViewModel.WMFOnboardingCellViewModel",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Shared/Onboarding/WMFOnboardingViewModel.swift",
+   "truth": "none",
+   "borderline": true,
+   "note": "presentation struct for a row"
+  },
+  {
+   "q": "WMFWatchlistViewModel.SectionViewModel",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Watchlist/WMFWatchlistViewModel.swift",
+   "truth": "none",
+   "borderline": true,
+   "note": "presentation struct for a section"
+  },
+  {
+   "q": "YearInReviewSlideDataControllerDependencies",
+   "file": "WMFData/Sources/WMFData/Data Controllers/Year In Review/Slide Data Controllers/WMFYearInReviewSlideDataControllerProtocol.swift",
+   "truth": "di.container",
+   "borderline": true,
+   "note": "bundle of dependencies and parameters"
+  },
+  {
+   "q": "WMFDataEnvironment",
+   "file": "WMFData/Sources/WMFData/Environment/WMFDataEnvironment.swift",
+   "truth": "di.container",
+   "borderline": true,
+   "note": "shared locator of services and stores, also holds app data"
+  },
+  {
+   "q": "ArticlePreviewContainer",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Article Tabs/WMFArticleTabsView.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "embedded view"
+  },
+  {
+   "q": "CoordinatorSpy",
+   "file": "WMFComponents/Tests/WMFComponentsTests/WMFYearInReviewViewModelTests.swift",
+   "truth": "test.mock",
+   "borderline": false,
+   "note": "test spy"
+  },
+  {
+   "q": "MockDelegate",
+   "file": "WMFComponents/Tests/WMFComponentsTests/WMFSavedViewModelTests.swift",
+   "truth": "test.mock",
+   "borderline": false,
+   "note": "test mock"
+  },
+  {
+   "q": "WMFDonationReminderSetupViewModelTests",
+   "file": "WMFComponents/Tests/WMFComponentsTests/WMFDonationReminderSetupViewModelTests.swift",
+   "truth": "test",
+   "borderline": false,
+   "note": "test suite"
+  },
+  {
+   "q": "WMFHomeViewModelTests",
+   "file": "WMFComponents/Tests/WMFComponentsTests/WMFHomeViewModelTests.swift",
+   "truth": "test",
+   "borderline": false,
+   "note": "test case"
+  },
+  {
+   "q": "Configuration.Domain",
+   "file": "WMF Framework/Configuration.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "constants"
+  },
+  {
+   "q": "AppearanceSettingsSection",
+   "file": "Wikipedia/Code/AppearanceSettingsViewController.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "table section presentation struct"
+  },
+  {
+   "q": "EditorViewController.WikitextFetchResponse",
+   "file": "Wikipedia/Code/EditorViewController.swift",
+   "truth": "none",
+   "borderline": true,
+   "note": "private tuple-like fetch result inside the controller; data.model defensible"
+  },
+  {
+   "q": "RemoteNotificationsPagingOperation",
+   "file": "WMF Framework/Remote Notifications/Operations/RemoteNotificationsPagingOperation.swift",
+   "truth": "service",
+   "borderline": true,
+   "note": "base operation: fetch pages and persist"
+  },
+  {
+   "q": "DiffSection",
+   "file": "Wikipedia/Code/DiffNetworkModels.swift",
+   "truth": "data.model.dto",
+   "borderline": false,
+   "note": "Codable API payload part"
+  },
+  {
+   "q": "AccessibilityIdentifiers.Explore",
+   "file": "WMFComponents/Sources/WMFComponents/Utility/AccessibilityIdentifiers.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "constants"
+  },
+  {
+   "q": "WMFPageRevisionsPage",
+   "file": "WMFData/Sources/WMFData/Data Controllers/Page History/WMFPageHistoryDataController.swift",
+   "truth": "data.model",
+   "borderline": true,
+   "note": "domain result built from API response, not itself decoded"
+  },
+  {
+   "q": "ImageCollectionViewCell",
+   "file": "Wikipedia/Code/ImageCollectionViewCell.swift",
+   "truth": "ui.component",
+   "borderline": false,
+   "note": "cell"
+  },
+  {
+   "q": "SortAction",
+   "file": "Wikipedia/Code/Collection.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "UI menu helper struct"
+  },
+  {
+   "q": "WMFImageRecommendationsViewModel.LocalizedStrings",
+   "file": "WMFComponents/Sources/WMFComponents/Components/Suggested Edits/Image Recommendations/WMFImageRecommendationsViewModel.swift",
+   "truth": "none",
+   "borderline": false,
+   "note": "strings holder"
+  },
+  {
+   "q": "WMFAuthLoginError",
+   "file": "Wikipedia/Code/WMFAuthLoginInfoFetcher.swift",
+   "truth": "data.model.error",
+   "borderline": false,
+   "note": "error enum"
+  }
+ ]
+}
