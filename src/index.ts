@@ -14,3 +14,4 @@ export { NodeRegistry, ids, type GraphNode } from "./model/nodes.js";
 export { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
 export { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
 export { renderDocs } from "./docs/render.js";
+export { prepareIndex, recordedIndex, pickScheme, buildContainer, type PrepareOptions, type PrepareResult, type IndexRecord } from "./ios/prepare.js";

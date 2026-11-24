@@ -1,5 +1,5 @@
 // The build pipeline: extract → classify (claims) → reconcile (findings) → validate → materialise → snapshot.
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runClassifiers, type Classifier } from "./classifiers/contract.js";
 import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
@@ -83,12 +83,19 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, platform: "ios",
-    stats: { ...stats, projectKind: facts.kind.primary, index: facts.index ? { files: facts.index.files, occurrences: facts.index.occurrences, mangledNamesDemangled: facts.index.demangled.size } : null, classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, extractTimingsMs: facts.timings },
+    stats: { ...stats, projectKind: facts.kind.primary, index: facts.index ? { source: facts.index.source, files: facts.index.files, occurrences: facts.index.occurrences, staleFiles: facts.index.staleFiles.length, mangledNamesDemangled: facts.index.demangled.size } : null, classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, extractTimingsMs: facts.timings },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
+  if (out && !opts.out) ensureGitignore(root);
   const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
   return { graph, store, nodes, facts, header, escalations, ...(files ? { files } : {}), timings };
+}
+
+/** .portage/ holds working files only: make sure it is never committed. */
+function ensureGitignore(root: string) {
+  const gi = join(root, ".portage", ".gitignore");
+  if (!existsSync(gi)) { mkdirSync(join(root, ".portage"), { recursive: true }); writeFileSync(gi, "# portage-graph working files (index build, graph snapshots): never committed\n*\n"); }
 }
 
 function loadDecisions(root: string): Decision[] {

@@ -5,6 +5,7 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
+import { prepareIndex } from "../ios/prepare.js";
 import { readSnapshot } from "../graph/snapshot.js";
 import type { MaterialNode } from "../graph/workspace-graph.js";
 import { CLASSIFIERS, CONCEPTS, RELATIONSHIPS, validateOntology } from "../ontology/index.js";
@@ -19,7 +20,11 @@ const fail = (code: number, msg: string): never => { process.stderr.write(msg + 
 
 const USAGE = `portage-graph — iOS workspace knowledge graph
 
-  build --root <dir> [--index <DataStore|DerivedData>] [--out <dir>] [--disable a,b]
+  prepare --root <dir> [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune]
+                                                       build the compiler index into <dir>/.portage/derived (runs xcodebuild:
+                                                       the project's build scripts, package plugins and macros; downloads packages)
+  build --root <dir> [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
+                                                       read-only: never runs the project's build; uses the index prepare recorded
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant)
   node <id|name>                                       labels with status, classifiers and evidence; edges
   neighbors <id|name> [--types t1,t2] [--direction out|in|both] [--depth n]
@@ -39,10 +44,28 @@ const nodeLine = (n: MaterialNode) => `${n.id}  ${n.labels.filter((l) => l.layer
 
 async function main() {
   switch (cmd) {
+    case "prepare": {
+      const root = resolve(flag("root") ?? fail(2, "prepare needs --root"));
+      const r = await prepareIndex(root, {
+        ...(flag("scheme") ? { scheme: flag("scheme")! } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("project") ? { project: flag("project")! } : {}),
+        ...(flag("configuration") ? { configuration: flag("configuration")! } : {}), trustMacros: bool("trust-macros"), prune: bool("prune"),
+        ...(flag("stall-minutes") ? { stallMinutes: Number(flag("stall-minutes")) } : {}), log: (m) => process.stderr.write(m + "\n"),
+      });
+      const rec = r.record;
+      out(r, () => [
+        `${rec.status === "ok" ? "index built" : "build failed"}: ${rec.scheme} (${rec.container}, ${rec.action}), ${rec.durationSeconds} s`,
+        rec.store ? `store: ${rec.store}${rec.status === "ok" ? "" : " (partial: files the build compiled before failing)"}` : "no index store",
+        ...rec.errors.map((e) => `  ${e}`), ...rec.notes.map((n) => `note: ${n}`),
+        ...(rec.projectChanged.length ? [`warning: the build changed ${rec.projectChanged.length} file(s) in the project: ${rec.projectChanged.slice(0, 3).join(", ")}`] : []),
+        `record: ${r.recordPath}`, `log: ${r.log}`,
+      ].join("\n"));
+      if (rec.status !== "ok" && !rec.store) process.exit(1);
+      return;
+    }
     case "build": {
       const root = flag("root") ?? fail(2, "build needs --root");
       const disable = flag("disable")?.split(",");
-      const r = await build(root, { ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
+      const r = await build(root, { ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       return;

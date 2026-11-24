@@ -51,7 +51,7 @@ This library keeps the measured choices and rebuilds the extractor for accuracy 
 extract (analyzers: facts + node identity)
   project reader  → targets, modules, file membership, Info.plist entry points, project kind
   swiftsyntax-extract v2 (Swift helper) → declarations, scope-attributed references, call sites, bindings
-  indexstore-extract (Swift helper) → compiler index occurrences (optional, from an existing DerivedData store)
+  indexstore-extract (Swift helper) → compiler index occurrences (optional: an explicit store, or the one `prepare` recorded)
   Objective-C text reader, Interface Builder reader
 classify (classifiers: claims)    — 46 classifiers, ordered by declared dependencies
 reconcile (findings)             — incremental per fact, then ontology constraints per node / node pair
@@ -61,6 +61,13 @@ snapshot                         — graph.ndjson (header, nodes, edges), claims
 ```
 
 The build never runs project code. Package.swift is read as text, and there are no xcodebuild side effects. It writes only to its output folder.
+
+**Index preparation is a separate command.** `portage-graph prepare` produces the compiler index:
+- **What it builds.** A root workspace, else the shallowest non-sample project, else `Package.swift`. The scheme is the iOS app scheme compiling the most Swift files; test, extension and other-platform schemes are excluded. These rules were measured on 11 repositories in research round 3.
+- **The build.** One `xcodebuild build-for-testing` (falling back to `build`) into `<repo>/.portage/derived`, which is git-ignored. Code signing is off, the index store is on, and packages are pinned to `Package.resolved`. A watchdog stops a build that neither prints nor downloads for 10 minutes; that is usually a macOS prompt.
+- **What it records.** `.portage/index.json` holds the store, scheme, commit and a hash of every Swift file. It also lists project files the build changed (git status before vs after).
+- **It runs project code.** The build executes the project's build-phase scripts, package plugins and macros, and downloads packages. That is why it is separate from `build`.
+- **How `build` uses it.** `build` stays read-only: it uses the recorded index automatically and ignores index data for files whose hash changed since `prepare`, so stale positions never reach the graph.
 
 ---
 
@@ -295,7 +302,7 @@ Specified with its full tables in [ONTOLOGY.md § Unification](ONTOLOGY.md#unifi
 
 ## 12. What is deliberately not done
 
-- **Index preparation** (running `xcodebuild` to produce a store). The library reads an existing DerivedData store. Research round 3 found that building the index is the hard part (3 of 11 repos built unassisted).
+- **Projects whose build needs extra steps** (pod install, Tuist / XcodeGen generation, special flags). `prepare` runs one standard `xcodebuild` and reports why it failed. Projects that need more pass an explicit `--index`, or build syntax-only.
 - **Build-free index** (swiftc with stub modules). Measured in research to improve edges (recall 0.68 → 0.82) but not roles. It is a proposed classifier in the same correlation group as the index.
 - **Objective-C references.** Declarations and supertypes are read; method bodies are not (`objc.index` proposed).
 - **Runtime evidence and joint whole-graph inference.** Proposed (`ios.runtime.trace`). The constraint pass is the deterministic subset of joint inference.

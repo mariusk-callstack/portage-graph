@@ -25,7 +25,11 @@ Requirements: macOS with Xcode (Swift 6 toolchain), Node ≥ 22. The first build
 
 ```sh
 npm install
-npx tsx src/cli/main.ts build --root path/to/App --index ~/Library/Developer/Xcode/DerivedData/App-xxxx   # --index is optional
+npx tsx src/cli/main.ts prepare --root path/to/App                 # optional, once per code change: builds the compiler index into
+                                                                   # path/to/App/.portage/derived (runs xcodebuild: the project's build
+                                                                   # scripts, plugins and macros; downloads packages). Never committed.
+npx tsx src/cli/main.ts build --root path/to/App                   # read-only; uses the prepared index if there is one
+npx tsx src/cli/main.ts build --root path/to/App --index ~/Library/Developer/Xcode/DerivedData/App-xxxx   # or any existing index
 npx tsx src/cli/main.ts nodes --label app.screen                 # screens (disputed ones listed separately)
 npx tsx src/cli/main.ts node ProjectPageViewController           # labels per layer with status, classifiers, reasons; edges
 npx tsx src/cli/main.ts neighbors CountriesList --types app.navigates-to,app.renders --depth 2

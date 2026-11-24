@@ -184,7 +184,7 @@ Kickstarter's memory comes from holding 612k index occurrences and 300k claims i
 
 ## 7. Known limits
 
-- **Index preparation** (running xcodebuild) is not included; the library reads an existing DerivedData store.
+- **Index preparation** (`portage-graph prepare`) runs one standard `xcodebuild`. Projects needing extra steps (pods, generated projects, special flags) must be built by hand and passed with `--index`.
 - **Objective-C** is read for declarations and supertypes only.
 - **`unreachable` / `test-only`** are hints: reflection, selectors and string keys reach code invisibly.
 - **Not decided by evidence here.** The "state value" role, ToolbarContent as a UI concept, and calibrated confidences per (classifier, fact) cell. The last needs more gold labels than three apps provide.

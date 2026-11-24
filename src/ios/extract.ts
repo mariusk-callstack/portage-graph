@@ -6,6 +6,7 @@ import { APPLE_MODULES } from "./frameworks.js";
 import { demangle } from "./index/demangle.js";
 import { findDataStore, readIndex, type IOcc } from "./index/indexstore.js";
 import { readObjc, type ObjcDecl } from "./objc/reader.js";
+import { recordedIndex } from "./prepare.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
 import { readIb, type IbDoc } from "./resources/ib.js";
@@ -17,6 +18,8 @@ import type { SFile } from "./syntax/types.js";
 export interface IosOptions {
   /** Path to an index DataStore (or a DerivedData folder containing one). */
   indexStore?: string;
+  /** Use the index `portage-graph prepare` recorded in .portage/ when no indexStore is given (default true). */
+  useRecordedIndex?: boolean;
   /** Skip paths matching (relative to root). */
   exclude?: RegExp;
   log?: (m: string) => void;
@@ -30,7 +33,7 @@ export interface IosFacts {
   objc: ObjcDecl[];
   ib: IbDoc[];
   sym: SymbolTable;
-  index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]>; demangled: Map<string, string> };
+  index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]>; demangled: Map<string, string>; source: "explicit" | "recorded"; staleFiles: string[] };
   /** Files compiled only into test targets, or test-named when unclaimed. */
   testFiles: Set<string>;
   generatedFiles: Set<string>;
@@ -69,12 +72,21 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   log(`macros: ${sym.generated.length} generated declarations (${sym.generatedTypes.length} types)`);
 
   let index: IosFacts["index"];
-  if (opts.indexStore) {
-    const store = findDataStore(opts.indexStore);
-    if (!store) log(`index: no DataStore under ${opts.indexStore}; continuing with syntax only`);
+  // an explicit store, else the one `prepare` recorded in .portage/ (index data of files changed since then is dropped)
+  let source: "explicit" | "recorded" = "explicit";
+  let stale = new Set<string>();
+  let storeArg = opts.indexStore;
+  if (!storeArg && opts.useRecordedIndex !== false) {
+    const rec = recordedIndex(root, swiftFiles);
+    if (rec) { storeArg = rec.store; source = "recorded"; stale = rec.stale; log(`index: using the one prepared ${rec.record.builtAt} (${rec.record.scheme})${stale.size ? `; ${stale.size} file(s) changed since, their index data is not used` : ""}`); }
+  }
+  if (storeArg) {
+    const store = findDataStore(storeArg);
+    if (!store) log(`index: no DataStore under ${storeArg}; continuing with syntax only`);
     else {
       t0 = performance.now();
       const byFile = await readIndex(store, root, swiftFiles.map((f) => `${root}/${f}`), log);
+      for (const f of stale) byFile.delete(f);
       sym.attachIndex(byFile);
       let n = 0;
       for (const o of byFile.values()) n += o.length;
@@ -90,7 +102,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       // index-first macro discovery (any macro), then the table is checked against it
       sym.discoverExpansions(byFile, demangled);
       log(`macros from the index: ${sym.indexGenerated.length} discovered beyond the table; table predictions confirmed ${sym.indexConfirmed.size}`);
-      index = { store, files: byFile.size, occurrences: n, byFile, demangled };
+      index = { store, files: byFile.size, occurrences: n, byFile, demangled, source, staleFiles: [...stale].sort() };
       log(`index: ${byFile.size}/${swiftFiles.length} Swift files covered, ${n} occurrences`);
     }
   }
