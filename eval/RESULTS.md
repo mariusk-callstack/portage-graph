@@ -190,6 +190,12 @@ Syntax-only builds score the same. This matches the research finding that better
 
 Kickstarter's memory comes from holding 612k index occurrences and 300k claims in memory at once. Streaming the index per file is the obvious next optimisation; the research measured 1.77 GB → 168 MB for the helper alone.
 
+## 6a. Fresh indexes from `portage-graph prepare` (2026-11-24)
+
+`eval/run.sh --prepared` builds from the index `prepare` recorded in each app's `.portage/` (build-for-testing, recommended scheme, no flags): Countries 24 s, IceCubes 103 s, Kickstarter 220 s, no errors, no project files changed. The graphs and every score are identical to the cached-index runs (same nodes, edges, occurrences and findings), so the numbers above hold for `prepare`.
+
+Swift files without index data are all outside the shipped app: IceCubes 23 (tests of local Swift packages, which the app scheme's test action does not include); Kickstarter 20 (9 build-tool sources under `bin/StringsScript`, 7 Apollo schema files no target compiles, 4 test files outside the scheme). Index coverage of app code is complete in all three apps.
+
 ## 7. Known limits
 
 - **Index preparation** (`portage-graph prepare`) runs one standard `xcodebuild`. Projects needing extra steps (pods, generated projects, special flags) must be built by hand and passed with `--index`.
