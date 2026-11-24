@@ -60,6 +60,20 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(claim.derivedFrom?.length).toBeGreaterThan(0);
     expect(claim.attrs?.sourceSemantics).toBe("ios.arch.screen.swiftui-destination");
   });
+  it("known macros resolve to the declarations the compiler generates", () => {
+    const key = "t:MiniApp/EnvironmentValues.__Key_isCompactFeed";
+    expect(r.nodes.has(key)).toBe(true);
+    expect(r.store.hasLabel(key, "swift.macro-generated")).toBe(true);
+    expect(r.store.hasLabel(key, "ios.swiftui.environment-key")).toBe(true); // through its generated EnvironmentKey conformance
+    expect(r.store.edges("swift.expands-to", { from: "p:MiniApp/EnvironmentValues#isCompactFeed", to: key }).length).toBe(1);
+    expect(r.store.edges("swift.expands-to", { from: id("FeedViewModel"), to: "p:MiniApp/FeedViewModel#_$observationRegistrar" }).length).toBe(1);
+    expect(r.store.edges("swift.expands-to", { from: id("FeedViewModel"), to: "p:MiniApp/FeedViewModel#_items" }).length).toBe(1);
+    expect(r.store.edges("lang.conforms", { from: id("SessionStore"), to: "x:Observation/Observable" }).length).toBe(1);
+    const preview = r.nodes.all().find((n) => n.name.startsWith("$Preview(Feed.swift"));
+    expect(preview && r.store.hasLabel(preview.id, "swift.macro-generated")).toBe(true);
+    // generated declarations never get roles
+    expect(r.store.labelFindings(key).some((f) => (f.fact as { label: string }).label.startsWith("app."))).toBe(false);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

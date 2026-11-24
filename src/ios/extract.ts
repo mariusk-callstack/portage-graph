@@ -8,6 +8,7 @@ import { readObjc, type ObjcDecl } from "./objc/reader.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
 import { readIb, type IbDoc } from "./resources/ib.js";
+import { expandMacros } from "./macros.js";
 import { SymbolTable } from "./symbols.js";
 import { parseSwift } from "./syntax/run.js";
 import type { SFile } from "./syntax/types.js";
@@ -62,7 +63,9 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
 
   t0 = performance.now();
   const sym = new SymbolTable(project, files, objc);
+  sym.addGenerated(expandMacros(sym, files));
   timings.symbols = Math.round(performance.now() - t0);
+  log(`macros: ${sym.generated.length} generated declarations (${sym.generatedTypes.length} types)`);
 
   let index: IosFacts["index"];
   if (opts.indexStore) {
@@ -116,6 +119,9 @@ function createNodes(f: IosFacts): NodeRegistry {
       id: m.id, kind: m.kind === "var" ? "property" : m.kind === "case" ? "enum-case" : "function", name: m.kind === "func" || m.kind === "init" ? (m.sig ?? m.name) : m.name,
       qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.decl.l, endLine: m.decl.el, language: "swift", declKind: m.kind,
     });
+  }
+  for (const g of sym.generated) {
+    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { generated: true, macro: g.macro } });
   }
   for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { element: s.element, ...(s.customClass ? { customClass: s.customClass } : {}) } });
   // imported external modules

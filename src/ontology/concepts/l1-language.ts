@@ -9,7 +9,7 @@ const decl = (id: string, name: string, kinds: Concept["appliesTo"], definition:
     { method: "syntax", reliability: "exact", how: "swift-syntax declaration node" },
     { method: "index", reliability: "exact", how: "index symbol kind of the definition occurrence" },
   ],
-  classifiers: ["swift.syntax.decls", "swift.index.symbols"], examples, ...extra,
+  classifiers: ["swift.syntax.decls", "swift.index.symbols", "swift.macro.expansion"], examples, ...extra,
 });
 
 const conformance = (id: string, name: string, protocols: string, definition: string, parents: string[] = [], examples: string[] = [], extra: Partial<Concept> = {}): Concept => ({
@@ -75,6 +75,17 @@ export const L1_CONCEPTS: Concept[] = [
     id: "swift.result-builder", layer: "L1.language", scope: "ios", name: "Result builder type", definition: "A type annotated @resultBuilder.",
     appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute resultBuilder" }],
     classifiers: ["swift.syntax.decls"], examples: [],
+  },
+  {
+    id: "swift.macro-generated", layer: "L1.language", scope: "ios", name: "Macro-generated declaration",
+    definition: "A declaration that does not exist in source: the compiler synthesises it when it expands a macro (the hidden EnvironmentKey struct of @Entry, the observation registrar of @Observable, the PreviewRegistry struct of #Preview, ...). It is linked to the declaration that carries the macro by swift.expands-to.",
+    appliesTo: ["type", "property", "function"], parents: [],
+    detection: [
+      { method: "rule", reliability: "high", how: "the macro expansion table (src/ios/macros.ts): what each known macro generates, from the documented / observed expansion" },
+      { method: "index", reliability: "exact", how: "an index definition at the macro's position that no source declaration accounts for" },
+    ],
+    classifiers: ["swift.macro.expansion"], examples: ["__Key_isCompact (from @Entry var isCompact)", "_$observationRegistrar (from @Observable)"],
+    notes: "Generated declarations never get architectural roles; they exist so compiler facts about them (conformances, references) have a node, and so migration sees what the macro hides.",
   },
   {
     id: "swift.macro-expanded", layer: "L1.language", scope: "ios", name: "Macro-annotated declaration",

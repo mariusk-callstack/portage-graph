@@ -119,6 +119,12 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Synthesised conformances (e.g. enums without associated values are Hashable) are not labels."], status: "implemented",
   },
   {
+    id: "swift.macro.expansion", name: "Macro expansion", purpose: "Materialise what known macros generate (hidden key types, registrars, backing storage, preview / test registration types, added conformances) as generated nodes linked to the annotated declaration.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "rule", group: "syntax", inputs: { ...NONE, facts: ["attached / freestanding macros on declarations", "imports"] },
+    strategy: "framework-rules", alternatives: [{ strategy: "index", note: "the compiler index records the expansions' definitions and conformances when the build ran the macros: it confirms (agreed) the table's output" }, { strategy: "AST", note: "running the macro plugins (swift-syntax macro expansion): exact, but executes project-provided code" }],
+    reliability: "high", limitations: ["Only macros in the table (src/ios/macros.ts); unknown macros are recorded as swift.macro-expanded on their declaration and nothing is generated.", "Generated names are the readable form; the compiler's mangled names (#Preview, @Test) are matched to index definitions by position."], status: "implemented",
+  },
+  {
     id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.",
     layers: ["L1.language"], scope: "ios", target: "both", method: "text", group: "objc-text", inputs: { ...NONE, facts: ["Objective-C sources"] },
     strategy: "text", alternatives: [{ strategy: "index", note: "clang's index over the same index store (proposed: exact, needs a build)" }, { strategy: "AST", note: "libclang (needs header search paths)" }],

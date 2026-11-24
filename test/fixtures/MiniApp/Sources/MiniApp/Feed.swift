@@ -49,3 +49,11 @@ final class FeedViewModel {
 final class SessionStore {
   var userName = "me"
 }
+
+extension EnvironmentValues {
+  @Entry var isCompactFeed: Bool = false
+}
+
+#Preview {
+  FeedView()
+}

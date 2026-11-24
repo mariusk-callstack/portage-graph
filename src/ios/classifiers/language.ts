@@ -74,7 +74,7 @@ export const syntaxDecls: Classifier<IosFacts> = {
 const INDEX_DECL_KIND: Record<string, string> = {
   class: "swift.class", struct: "swift.struct", enum: "swift.enum", protocol: "swift.protocol", typealias: "swift.typealias",
   instanceMethod: "swift.method", staticMethod: "swift.method", classMethod: "swift.method", constructor: "swift.initializer",
-  instanceProperty: "swift.property", staticProperty: "swift.property", classProperty: "swift.property", enumConstant: "swift.enum-case", function: "swift.function",
+  instanceProperty: "swift.property", staticProperty: "swift.property", classProperty: "swift.property", enumConstant: "swift.enum-case", function: "swift.function", variable: "swift.property",
 };
 
 export const indexSymbols: Classifier<IosFacts> = {
@@ -83,14 +83,19 @@ export const indexSymbols: Classifier<IosFacts> = {
     const { index, sym } = ctx.facts;
     if (!index) return;
     for (const [file, occs] of index.byFile) for (const o of occs) {
-      if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit)) continue;
+      if (!has(o.roles, ROLE.definition)) continue;
+      // accessors (getter:/setter:/_modify) are mapped to their property: they never label it
+      if (o.rels.some((r) => has(r.roles, ROLE.accessorOf)) || /^(getter|setter|_modify|_read|willSet|didSet|init):/.test(o.name)) continue;
       const node = sym.usrNode.get(o.usr);
+      // macro expansions are indexed as implicit definitions: expected for generated nodes, skipped otherwise
+      if (has(o.roles, ROLE.implicit) && !(node && ctx.nodes.get(node)?.attrs?.generated)) continue;
       const lab = INDEX_DECL_KIND[o.kind];
       if (!node || !lab) continue;
       const n = ctx.nodes.get(node);
       if (!n) continue;
-      // actors are indexed as classes; keep the syntax kind there
+      // actors are indexed as classes, subscripts as properties: keep the syntax kind there
       if (lab === "swift.class" && n.declKind === "actor") continue;
+      if (n.declKind === "subscript") continue;
       if ((n.kind === "type") !== TYPE_SYMBOL_KINDS.has(o.kind)) continue;
       if (lab === "swift.function" && n.kind === "function" && n.qname?.includes(".")) continue;
       ctx.label(node, lab, 1, [ev(file, o.line, `index definition (${o.kind})`)], { complete: true });
@@ -398,6 +403,34 @@ export const indexReferences: Classifier<IosFacts> = {
         if (!claims.every((c) => c.evidence.length && c.evidence.every((e) => e.file && sym.indexedFiles.has(e.file)))) continue;
         ctx.edge(fact.subject, type, fact.object, 0.9, [ev(claims[0]!.evidence[0]!.file, claims[0]!.evidence[0]!.line, "compiler index: no such reference here")], { polarity: "deny", complete: true });
       }
+    }
+  },
+};
+
+const GENERATED_DECL_LABEL: Record<string, string> = { struct: "swift.struct", enum: "swift.enum", class: "swift.class", var: "swift.property", func: "swift.method", "free-func": "swift.function", init: "swift.initializer" };
+
+/** Materialise macro expansions: generated declarations, their link to the macro site, their conformances. */
+export const macroExpansion: Classifier<IosFacts> = {
+  id: "swift.macro.expansion",
+  after: ["swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    const exp = sym.macroExpansion;
+    if (!exp) return;
+    for (const g of exp.generated) {
+      const e = [ev(g.file, g.line, `${g.macro} expansion`, g.name)];
+      ctx.label(g.id, "swift.macro-generated", 0.95, e, { attrs: { macro: g.macro } });
+      const kind = GENERATED_DECL_LABEL[g.declKind];
+      if (kind) ctx.label(g.id, kind, 0.95, e);
+      if (ctx.nodes.has(g.source)) ctx.edge(g.source, "swift.expands-to", g.id, 0.95, e, { attrs: { macro: g.macro } });
+      if (g.owner && ctx.nodes.has(g.owner)) ctx.edge(g.owner, "lang.has-member", g.id, 0.95, e);
+      else if (g.kind === "type") ctx.edge(ids.file(g.file), "lang.declares", g.id, 0.95, e);
+      for (const p of g.conformsTo) ctx.edge(g.id, "lang.conforms", ensureExternal(ctx.nodes, sym, sym.externalId(p)), 0.95, e, { attrs: { generatedBy: g.macro } });
+    }
+    // conformances a macro adds to the annotated type (@Observable → Observable, @Model → PersistentModel, @Reducer → Reducer)
+    for (const c of exp.conformances) {
+      if (!ctx.nodes.has(c.type)) continue;
+      ctx.edge(c.type, "lang.conforms", ensureExternal(ctx.nodes, sym, sym.externalId(c.protocol)), 0.95, [ev(c.file, c.line, `${c.macro} adds conformance`, c.protocol)], { attrs: { generatedBy: c.macro } });
     }
   },
 };

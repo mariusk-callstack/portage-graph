@@ -409,7 +409,9 @@
    "kickstarter": 2
   },
   "ios.swiftui.environment-key": {
-   "kickstarter": 1
+   "countries": 1,
+   "icecubes": 13,
+   "kickstarter": 2
   },
   "ios.swiftui.focus-state": {
    "icecubes": 9,
@@ -577,23 +579,28 @@
    "kickstarter": 12
   },
   "swift.function": {
-   "countries": 1,
-   "icecubes": 46,
-   "kickstarter": 770
+   "countries": 19,
+   "icecubes": 69,
+   "kickstarter": 776
   },
   "swift.identifiable": {
    "icecubes": 74,
    "kickstarter": 29
   },
   "swift.initializer": {
-   "countries": 39,
-   "icecubes": 232,
+   "countries": 42,
+   "icecubes": 237,
    "kickstarter": 2421
   },
   "swift.macro-expanded": {
    "countries": 4,
    "icecubes": 61,
    "kickstarter": 6
+  },
+  "swift.macro-generated": {
+   "countries": 236,
+   "icecubes": 617,
+   "kickstarter": 97
   },
   "swift.main-actor": {
    "countries": 15,
@@ -606,9 +613,9 @@
    "kickstarter": 1
   },
   "swift.method": {
-   "countries": 317,
-   "icecubes": 1781,
-   "kickstarter": 17836
+   "countries": 342,
+   "icecubes": 1166,
+   "kickstarter": 10205
   },
   "swift.objc-exposed": {
    "countries": 1,
@@ -616,9 +623,9 @@
    "kickstarter": 500
   },
   "swift.property": {
-   "countries": 241,
-   "icecubes": 3391,
-   "kickstarter": 18221
+   "countries": 365,
+   "icecubes": 3809,
+   "kickstarter": 18267
   },
   "swift.property-wrapper-type": {
    "kickstarter": 1
@@ -654,9 +661,9 @@
    "kickstarter": 15
   },
   "swift.struct": {
-   "countries": 58,
-   "icecubes": 446,
-   "kickstarter": 1598
+   "countries": 62,
+   "icecubes": 469,
+   "kickstarter": 1616
   },
   "swift.typealias": {
    "countries": 10,
@@ -823,19 +830,19 @@
    "kickstarter": 18376
   },
   "lang.conforms": {
-   "countries": 115,
-   "icecubes": 1041,
-   "kickstarter": 3125
+   "countries": 119,
+   "icecubes": 1064,
+   "kickstarter": 3143
   },
   "lang.declares": {
-   "countries": 170,
-   "icecubes": 868,
-   "kickstarter": 6292
+   "countries": 174,
+   "icecubes": 891,
+   "kickstarter": 6310
   },
   "lang.has-member": {
-   "countries": 580,
-   "icecubes": 5390,
-   "kickstarter": 34215
+   "countries": 776,
+   "icecubes": 5938,
+   "kickstarter": 34280
   },
   "lang.has-type": {
    "countries": 90,
@@ -866,6 +873,11 @@
    "countries": 609,
    "icecubes": 4011,
    "kickstarter": 34600
+  },
+  "swift.expands-to": {
+   "countries": 236,
+   "icecubes": 617,
+   "kickstarter": 97
   },
   "swift.extends-type": {
    "countries": 43,

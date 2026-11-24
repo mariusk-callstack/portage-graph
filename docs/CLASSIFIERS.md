@@ -20,6 +20,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 2 relationships |
 | [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
+| [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 5 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 51 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
@@ -211,6 +212,18 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Synthesised conformances (e.g. enums without associated values are Hashable) are not labels.
 - Emits labels: `swift.objc-exposed`, `swift.codable`°, `swift.codable.decodable`, `swift.codable.encodable`, `swift.error`, `swift.identifiable`, `swift.sendable`
+
+## swift.macro.expansion
+
+**Macro expansion** — Materialise what known macros generate (hidden key types, registrars, backing storage, preview / test registration types, added conformances) as generated nodes linked to the annotated declaration.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: rule; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: attached / freestanding macros on declarations, imports; labels: —; relationships: —
+- Strategy: framework-rules. Alternatives: index (the compiler index records the expansions' definitions and conformances when the build ran the macros: it confirms (agreed) the table's output); AST (running the macro plugins (swift-syntax macro expansion): exact, but executes project-provided code)
+- Limitations: Only macros in the table (src/ios/macros.ts); unknown macros are recorded as swift.macro-expanded on their declaration and nothing is generated. Generated names are the readable form; the compiler's mangled names (#Preview, @Test) are matched to index definitions by position.
+- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.macro-generated`
+- Emits relationships: `lang.declares`, `lang.has-member`, `swift.expands-to`, `lang.conforms`
 
 ## objc.text.decls
 

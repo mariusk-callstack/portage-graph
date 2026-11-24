@@ -53,7 +53,7 @@ extract (analyzers: facts + node identity)
   swiftsyntax-extract v2 (Swift helper) → declarations, scope-attributed references, call sites, bindings
   indexstore-extract (Swift helper) → compiler index occurrences (optional, from an existing DerivedData store)
   Objective-C text reader, Interface Builder reader
-classify (classifiers: claims)    — 44 classifiers, ordered by declared dependencies
+classify (classifiers: claims)    — 45 classifiers, ordered by declared dependencies
 reconcile (findings)             — incremental per fact, then ontology constraints per node / node pair
 validate                         — every finding's label / relationship is declared in the ontology
 materialise                      — Graphology multigraph; edges carry unified type + normalised attributes
@@ -169,6 +169,12 @@ The swift-syntax helper (v2, `swift/swiftsyntax-extract`) differs from the earli
 - **Builder path.** Each reference records its path of enclosing constructions and modifiers (`NavigationStack › List`, `.sheet2`) and whether it is conditional (`if` / `switch` / `?:`).
 - **Structured call sites.** Navigation, composition, state and injection sites record their arguments: constructions, identifiers, maker calls, static factories, casts, `X.self`, wrapped root controllers. Local bindings (`let vc = X.configuredWith(...)`, including operator pipelines such as `|> \.a .~ b`) are recorded per declaration.
 - **Property references in builder positions.** `var body: some View { content }` and `WindowGroup { appDelegate.rootView }` are recorded, so builders reached through properties are followed.
+
+### 6.1a Macro expansion
+
+Macros hide real declarations: types, members and conformances that the compiler and its index see but the source does not show. `src/ios/macros.ts` is a table of known macros (`@Entry`, `@Observable`, `@Model`, `#Preview`, `@Test`, `@Suite`, and the Point-Free `@Reducer`, `@ObservableState`, `@CasePathable`, `@DependencyClient`, `@Presents`, `@ViewAction`, `@Perceptible`) mapped to what each expands to.
+
+`swift.macro.expansion` materialises the expansions as `swift.macro-generated` nodes, linked by `swift.expands-to` and carrying their conformances. Compiler facts about them (the index's `EnvironmentKey` conformance of `__Key_isCompact`) then attach to a node instead of being lost. Where an index exists, its implicit definitions inside the annotated declaration confirm each generated node independently: 100% for `@Observable`, `@Model`, `@Entry`, `#Preview` and `@Suite` on the evaluation apps. Unknown macros are recorded on their declaration (`swift.macro-expanded`) and generate nothing.
 
 ### 6.2 Resolution
 

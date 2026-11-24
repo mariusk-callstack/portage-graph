@@ -12,6 +12,7 @@
 import { ids } from "../model/nodes.js";
 import { externalType, guessModule } from "./frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, usrModule, type IOcc } from "./index/indexstore.js";
+import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
 import type { ProjectFacts } from "./project/project.js";
 import { isTypeDecl, type SAttr, type SDecl, type SFile } from "./syntax/types.js";
@@ -41,6 +42,8 @@ export interface TypeSym {
   /** Enclosing type (nesting). */
   parent?: string;
   bodyRoot?: string;
+  /** Set on types a macro generates (not in source). */
+  generatedBy?: string;
 }
 
 export interface MemberSym {
@@ -103,6 +106,23 @@ export class SymbolTable {
   private pos = new Map<string, IOcc[]>();
   indexedFiles = new Set<string>();
   externals = new Map<string, { module: string; name: string; kind?: string }>();
+  /** Declarations that known macros generate (not in source); generated types are also in typeById. */
+  generated: GeneratedDecl[] = [];
+  generatedTypes: TypeSym[] = [];
+  private generatedInFile = new Map<string, GeneratedDecl[]>();
+  macroExpansion?: MacroExpansion;
+
+  addGenerated(exp: MacroExpansion) {
+    this.macroExpansion = exp;
+    for (const g of exp.generated) {
+      this.generated.push(g);
+      (this.generatedInFile.get(g.file) ?? this.generatedInFile.set(g.file, []).get(g.file)!).push(g);
+      if (g.kind !== "type") continue;
+      const t: TypeSym = { id: g.id, name: g.name, q: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, declKind: g.declKind as DeclKind, language: "swift", attrs: [], mods: [], inherits: [], members: [], parts: [], generatedBy: g.macro };
+      this.generatedTypes.push(t);
+      this.typeById.set(t.id, t);
+    }
+  }
   projectModules = new Set<string>();
 
   constructor(readonly project: ProjectFacts, readonly files: Map<string, SFile>, objc: ObjcDecl[]) {
@@ -334,7 +354,8 @@ export class SymbolTable {
         const k = `${file}:${o.line}:${o.col}`;
         (this.pos.get(k) ?? this.pos.set(k, []).get(k)!).push(o);
         if (has(o.roles, ROLE.definition) && f) {
-          const node = this.matchDefinition(file, f, o);
+          // a definition no source declaration accounts for may be a macro expansion at the same position
+          const node = this.matchDefinition(file, f, o) ?? this.matchGenerated(file, o);
           if (node) this.usrNode.set(o.usr, node);
         }
         for (const r of o.rels) {
@@ -348,6 +369,13 @@ export class SymbolTable {
     this.extendedTypeUsr = extOf;
   }
   extendedTypeUsr = new Map<string, string>();
+
+  /** An index definition inside an annotated declaration's lines, named like one of its macro expansions. */
+  private matchGenerated(file: string, o: IOcc): string | undefined {
+    const cands = (this.generatedInFile.get(file) ?? []).filter((g) => o.line >= g.range[0] && o.line <= g.range[1] && g.indexName.test(o.name));
+    if (!cands.length) return undefined;
+    return cands.sort((a, b) => (a.range[1] - a.range[0]) - (b.range[1] - b.range[0]))[0]!.id; // innermost declaration
+  }
 
   private matchDefinition(file: string, f: SFile, o: IOcc): string | undefined {
     const isType = TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension";
