@@ -48,6 +48,13 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("HelpPageController", "ios.arch.shown.modal")).toBe(true);
     expect(has("HelpPageController", "app.screen")).toBe(true);
   });
+  it("value flow: weakly typed locals, makers and shadowed names", () => {
+    expect(edge("FlowHomeController", "ios.uikit.present", "FirstFlowController")).toBe(true);
+    expect(edge("FlowHomeController", "ios.uikit.present", "SecondFlowController")).toBe(true);
+    expect(edge("FlowHomeController", "ios.uikit.push", "MadeFlowController")).toBe(true);
+    expect(edge("FlowHomeController", "ios.uikit.push", "OtherFlowController")).toBe(true);
+    expect(edge("FlowHomeController", "ios.uikit.push", "CardFlowController")).toBe(false);
+  });
   it("SwiftUI relationships", () => {
     expect(edge("MiniApp", "ios.swiftui.scene-root", "RootView")).toBe(true);
     expect(edge("RootView", "ios.swiftui.tab", "FeedView")).toBe(true);

@@ -9,6 +9,7 @@ import { parseTypeText, type MemberSym, type TypeSym } from "../symbols.js";
 import type { SArg, SDecl, SFile, SRef, SSite } from "../syntax/types.js";
 import { attrNames, findMember, ownerTypeOf, resolveCall, sourceOf, typeOfIdent, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
+import { flowTargets } from "./valueflow.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 
@@ -475,6 +476,7 @@ export const uikitComposition: Classifier<IosFacts> = {
       } else if (s.callee === ".addChild" && s.args[0]) {
         const t = argTarget(ctx, file, s, s.args[0], (id) => isVC(ctx, id));
         if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
+        else if (!t) for (const [id, c] of flowTargets(facts, file, s.d, s.args[0], (x) => isVC(ctx, x), s.l)) if (id !== src) ctx.edge(src, "ios.uikit.add-child", id, c, e("addChild (value flow)", sym.typeById.get(id)!.name));
       } else if ((s.callee === ".register" || s.callee.startsWith(".dequeueReusable")) ) {
         for (const a of s.args) {
           const name = a.typeSelf ?? undefined;
@@ -549,12 +551,18 @@ export const uikitNavigation: Classifier<IosFacts> = {
       return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
     };
     const helpers = presenterHelpers(facts);
+    const sym0 = facts.sym;
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = siteSource(facts, file, s.d);
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
         if (!a) return;
         if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s.l, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
         const t = argTarget(ctx, file, s, a, accept);
+        if (!t) {
+          const vs = [...flowTargets(facts, file, s.d, a, accept, s.l)].filter(([id]) => id !== src && !ctx.hasLabel(id, "ios.uikit.view-controller.alert"));
+          for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s.l, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow", ...(vs.length > 1 ? { conditional: "true" } : {}) } });
+          if (vs.length) return;
+        }
         if (!t && type !== "ios.uikit.root") {
           const sys = systemScreen(facts, file, s, a);
           if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s.l, `${s.callee} system screen (${sys.how})`, sys.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });

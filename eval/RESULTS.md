@@ -72,6 +72,10 @@ Added `ios.arch.shown.*` (7 facets), `ios.arch.shared-state`, and the classifier
 
 Screens resting on no facet: IceCubes 1 / 63, Kickstarter 34 / 83, Signal 87 / 342, Pocket Casts 57 / 223, Wikipedia 52 / 157.
 
+### Value flow and hosted-view facets (tuned apps only)
+
+The extractor records returns, assignments and array appends (`flows`); `valueflow.ts` follows them to a construction, cast or concrete type. 42 new UIKit edges on the six apps, none lost; role and construct scores unchanged. The author checked 12 of 44 from the first version: 11 right, 1 wrong (two variables of one name; fixed, with a fixture test), which also removed a second edge. Screens with no facet: 231 -> 173 of 868 -> 870 (Wikipedia 52 -> 25, Signal 87 -> 73, Pocket Casts 57 -> 41, Kickstarter 34 -> 33, IceCubes 1). Navigation sites with an edge: Wikipedia 175 -> 180 / 249, Kickstarter 142 -> 143 / 160, Signal 301 / 510 (first measured here). A SourceKit check typed 30 of Wikipedia's unresolved sites as not navigation, so the 249 overcounts.
+
 **Correction to the scorer.** `score.py` used to excuse a miss as a "truth gap" when the index showed nothing. That hid real misses (Signal's `extension SDSRecordType: Codable {}`). Index silence no longer settles anything; only a positive compiler relation clears a false positive, and the graph uses the same index, so that is not fully independent. The tuned apps' numbers do not change.
 
 ## Read this first: how independent the numbers are

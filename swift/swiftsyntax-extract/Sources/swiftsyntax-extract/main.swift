@@ -75,6 +75,8 @@ struct Site: Encodable {
   var r: String? = nil
 }
 struct Binding: Encodable { var d: Int; var n: String; var l: Int; var ctor: String? = nil; var ctorQ: String? = nil; var call: String? = nil; var callBase: String? = nil; var t: String? = nil; var cast: String? = nil }
+/// Where a value goes: returned by a declaration (`ret`), assigned to a name (`set`), or put in an array with a name (`add`).
+struct Flow: Encodable { var d: Int; var k: String; var n: String? = nil; var l: Int; var v: Arg }
 struct Import: Encodable { var m: String; var l: Int; var testable: Bool? = nil }
 struct Macro: Encodable { var n: String; var l: Int; var d: Int }
 struct FileOut: Encodable {
@@ -87,6 +89,7 @@ struct FileOut: Encodable {
   var refs: [Ref] = []
   var sites: [Site] = []
   var bindings: [Binding] = []
+  var flows: [Flow] = []
   var macros: [Macro] = []
 }
 
@@ -299,7 +302,7 @@ final class Extractor: SyntaxVisitor {
         guard let id = b.pattern.as(IdentifierPatternSyntax.self) else { continue }
         var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0)
         bd.t = b.typeAnnotation?.type.trimmedDescription
-        if let v = b.initializer?.value { describeValue(v, into: &bd) }
+        if let v = b.initializer?.value { describeValue(v, into: &bd); if v.is(ArrayExprSyntax.self) { recordFlow("add", id.identifier.text, v) } else if v.is(IfExprSyntax.self) || v.is(SwitchExprSyntax.self) || v.is(TernaryExprSyntax.self) { recordFlow("set", id.identifier.text, v) } }
         out.bindings.append(bd)
       }
       varDepth.append(false)
@@ -559,6 +562,10 @@ final class Extractor: SyntaxVisitor {
       }
     }
     recordSite(n)
+    if let m = n.calledExpression.as(MemberAccessExprSyntax.self), ["append", "insert"].contains(m.declName.baseName.text), let v = n.arguments.first?.expression {
+      if let b = m.base?.as(DeclReferenceExprSyntax.self) { recordFlow("add", b.baseName.text, v) }
+      else if let b = m.base?.as(MemberAccessExprSyntax.self), b.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "self" { recordFlow("add", b.declName.baseName.text, v) }
+    }
     return .visitChildren
   }
 
@@ -629,11 +636,47 @@ final class Extractor: SyntaxVisitor {
       var base: String? = nil
       if let m = els[0].as(MemberAccessExprSyntax.self) { target = m.declName.baseName.text; base = m.base?.trimmedDescription }
       else if let d = els[0].as(DeclReferenceExprSyntax.self) { target = d.baseName.text }
+      if let t = target, base == nil || base == "self" { recordFlow(els[2].is(ArrayExprSyntax.self) ? "add" : "set", t, ExprSyntax(els[2])) }
       if let t = target, ["rootViewController", "viewControllers", "rootView", "contentViewController", "detailViewController", "presentedViewController"].contains(t) {
         let (l, c) = pos(n)
         let key = "=\(t)@\(l):\(c)"
         if siteSeen.insert(key).inserted { out.sites.append(Site(d: curDecl, callee: "=" + t, base: base, l: l, c: c, args: [describeArg(nil, ExprSyntax(els[2]))], r: context(Syntax(n)).region)) }
       }
+    }
+    return .visitChildren
+  }
+
+  func recordFlow(_ kind: String, _ name: String?, _ v: ExprSyntax) {
+    if let arr = v.as(ArrayExprSyntax.self) { for el in arr.elements { recordFlow(kind == "ret" ? "ret" : "add", name, el.expression) }; return }
+    if let f = v.as(IfExprSyntax.self) {
+      for b in [f.body] { if b.statements.count == 1, let e = b.statements.first?.item.as(ExprSyntax.self) { recordFlow(kind, name, e) } }
+      if case .codeBlock(let b)? = f.elseBody, b.statements.count == 1, let e = b.statements.first?.item.as(ExprSyntax.self) { recordFlow(kind, name, e) }
+      if case .ifExpr(let x)? = f.elseBody { recordFlow(kind, name, ExprSyntax(x)) }
+      return
+    }
+    if let s = v.as(SwitchExprSyntax.self) {
+      for c in s.cases { if let k = c.as(SwitchCaseSyntax.self), k.statements.count == 1, let e = k.statements.first?.item.as(ExprSyntax.self) { recordFlow(kind, name, e) } }
+      return
+    }
+    let a = describeArg(nil, v)
+    if a.ident == nil && a.call == nil && a.cast == nil && (a.ctors ?? []).isEmpty { return }
+    out.flows.append(Flow(d: curDecl, k: kind, n: name, l: pos(v).0, v: a))
+  }
+
+  /// A return belongs to the enclosing declaration unless a closure or a local function is in between.
+  override func visit(_ n: ReturnStmtSyntax) -> SyntaxVisitorContinueKind {
+    if let e = n.expression {
+      var p = n.parent
+      while let x = p { if x.is(ClosureExprSyntax.self) { return .visitChildren }; if x.is(FunctionDeclSyntax.self) || x.is(AccessorDeclSyntax.self) || x.is(AccessorBlockSyntax.self) { break }; p = x.parent }
+      recordFlow("ret", nil, e)
+    }
+    return .visitChildren
+  }
+
+  /// A single-expression body returns that expression.
+  override func visit(_ n: CodeBlockItemSyntax) -> SyntaxVisitorContinueKind {
+    if let e = n.item.as(ExprSyntax.self), let list = n.parent?.as(CodeBlockItemListSyntax.self), list.count == 1, let holder = list.parent {
+      if holder.is(AccessorBlockSyntax.self) || holder.is(CodeBlockSyntax.self) && (holder.parent?.is(FunctionDeclSyntax.self) == true || holder.parent?.is(AccessorDeclSyntax.self) == true) { recordFlow("ret", nil, e) }
     }
     return .visitChildren
   }

@@ -7,6 +7,7 @@ import type { IosFacts } from "../extract.js";
 import type { SArg } from "../syntax/types.js";
 import { ev } from "./structure.js";
 import { argTarget, siteSource } from "./ui.js";
+import { flowTargets, returnedTargets } from "./valueflow.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 const obj = (f: Finding) => (f.fact as EdgeFact).object;
@@ -46,6 +47,7 @@ export const containment: Classifier<IosFacts> = {
         const m = /^(?:self\.)?([a-z_]\w*)[?!]?\.view[?!]?$/.exec(s.args[0].text.trim());
         if (!m) continue;
         const t = argTarget(ctx, file, s, { text: m[1]!, ident: m[1]! } as SArg, (id) => isVC(ctx, id));
+        if (!t) for (const [id, c] of flowTargets(facts, file, s.d, { text: m[1]!, ident: m[1]! }, (x) => isVC(ctx, x), s.l)) if (id !== siteSource(facts, file, s.d)) mark(id, "embedded", Math.min(0.75, c), "its view is added to another view (value flow)");
         if (t && t.t.id !== siteSource(facts, file, s.d)) mark(t.t.id, "embedded", Math.min(0.85, t.conf), "its view is added to another view");
       }
     }
@@ -58,10 +60,13 @@ export const containment: Classifier<IosFacts> = {
         if (!f) continue;
         const texts: string[] = [];
         if (m.kind === "var" && !m.decl.computed) { const el = /^\[\s*([\w.]+)\s*\]\??$/.exec((m.decl.t ?? "").trim())?.[1]; if (el) texts.push(el); }
-        if (m.kind === "func" && (m.decl.params ?? []).some((p) => /^viewController(Before|After)$/.test(p.l ?? ""))) for (const b of f.bindings) if (b.d === m.decl.i && b.cast) texts.push(b.cast);
+        if (m.kind === "func" && (m.decl.params ?? []).some((p) => /^viewController(Before|After)$/.test(p.l ?? ""))) { for (const [id, c] of returnedTargets(facts, m, (x) => isVC(ctx, x))) if (id !== t.id) mark(id, "page", c, `page returned by ${t.name}`); }
         for (const x of texts) { const r = sym.resolveTypeText(x.replace(/[?!]$/, ""), m.file, m.decl.i); if (r && !r.external && r.id !== t.id && isVC(ctx, r.id)) mark(r.id, "page", 0.85, `page of ${t.name}`); }
       }
     }
+    // a view hosted by a dedicated hosting controller is shown the way its host is (not by the code that builds a host)
+    const hosts = ctx.edges("ios.swiftui.hosts-root-view").filter((f) => isVC(ctx, subj(f)) && ctx.claimsOf(f.key).some((c) => c.evidence.some((e) => e.construct === "UIHostingController generic argument")));
+    for (const f of hosts) for (const k of ["pushed", "modal", "root", "tab", "page", "embedded", "overlay"]) if (ctx.hasLabel(subj(f), `${F}.${k}`)) mark(obj(f), k, 0.8, `shown as its host ${ctx.nodes.get(subj(f))?.name} is`, f);
   },
 };
 
