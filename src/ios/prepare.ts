@@ -148,6 +148,15 @@ export function pickScheme(all: string[], shipped: string[], coverage: ReadonlyM
   return byName(schemes);
 }
 
+/** The configuration a scheme's test action builds in. */
+export function testConfiguration(root: string, xcodeprojs: string[], scheme: string): string | undefined {
+  for (const c of [...xcodeprojs, ...readdirSync(root).filter((e) => e.endsWith(".xcworkspace"))]) {
+    const p = join(root, c, "xcshareddata", "xcschemes", `${scheme}.xcscheme`);
+    if (existsSync(p)) return /<TestAction[^>]*?buildConfiguration = "([^"]+)"/.exec(readFileSync(p, "utf8"))?.[1];
+  }
+  return undefined;
+}
+
 async function gitChanges(root: string): Promise<string[] | undefined> {
   try {
     const { stdout } = await exec("git", ["-C", root, "status", "--porcelain", "--untracked-files=all"], { encoding: "utf8", maxBuffer: 1 << 26 });
@@ -292,6 +301,16 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     notes.push(r.note);
     log0(`prepare: retrying (${r.note})`);
     ({ code, lastLine } = await xcodebuild(root, [...common, action], log, stallMs, opts.signal));
+  }
+  if (code !== 0 && code !== STALLED) {
+    // the scheme may test in its own configuration ("Test"): a test host named after it is not found in Debug
+    const tc = opts.configuration ? undefined : testConfiguration(root, facts.xcodeprojs, scheme);
+    if (tc && tc !== "Debug") {
+      log0(`prepare: build-for-testing failed in Debug; retrying in the scheme's test configuration ${tc}`);
+      const inTest = common.map((x, i) => (common[i - 1] === "-configuration" ? tc : x));
+      ({ code, lastLine } = await xcodebuild(root, [...inTest, action], log, stallMs, opts.signal));
+      if (code === 0) notes.push(`built in the scheme's test configuration ${tc}`);
+    }
   }
   if (code !== 0 && code !== STALLED) {
     // a scheme without a test action, or broken test targets: the plain build still indexes the shipped code

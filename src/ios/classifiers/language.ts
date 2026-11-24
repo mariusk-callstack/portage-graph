@@ -202,6 +202,10 @@ export const indexRelations: Classifier<IosFacts> = {
       for (const f of ctx.edges("app.extends", { from: t.id, includeUntrusted: true })) {
         const fact = f.fact as { object: string; type: string };
         if (seen.has(`${t.id}|${fact.object}`)) continue;
+        // the index resolved this very name in the inheritance clause: it confirms the supertype even where it records no
+        // baseOf relation (an empty extension of an @objc enum)
+        const named = t.inherits.some((s) => (index.byFile.get(s.file) ?? []).some((o) => o.line >= s.line && o.line <= s.line + 6 && o.name === parseTypeText(s.text)?.base && sym.nodeForUsr(o.usr, o.name, o.kind)?.id === fact.object));
+        if (named) continue;
         if (!sym.isProjectType(fact.object) && !externalType(ctx.nodes.get(fact.object)?.name ?? "")) continue;
         ctx.edge(t.id, fact.type, fact.object, 0.95, [ev(t.file, t.line, "compiler index: no such supertype")], { polarity: "deny", complete: true });
       }

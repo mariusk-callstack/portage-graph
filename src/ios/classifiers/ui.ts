@@ -404,6 +404,15 @@ function memberReturn(ctx: Ctx, m: MemberSym, accept: (id: string) => boolean): 
   const facts = ctx.facts;
   const text = m.decl.ret ?? m.decl.t;
   if (text) { const r = facts.sym.resolveTypeText(text, m.file, m.decl.i); if (r && !r.external && accept(r.id)) return r.id; }
+  // a function that returns something else (an image of a controller's view, a value) does not make the controller
+  if (m.decl.k === "func") {
+    const p = text ? parseTypeText(text.replace(/^(some|any)\s+/, "")) : undefined;
+    if (!p) return undefined;
+    const ext = externalType(p.base);
+    const uiType = /^(View|AnyView)$/.test(p.base) || /(ViewController|NavigationController|Controller|View)$/.test(p.base) || !!ext?.concepts.some((c) => c.startsWith("ios.uikit.") || c.startsWith("ios.swiftui."));
+    if (!uiType && !facts.sym.resolveTypeText(text!, m.file, m.decl.i)) return undefined;
+    if (!uiType && facts.sym.resolveTypeText(text!, m.file, m.decl.i)?.external) return undefined;
+  }
   const f = facts.files.get(m.file)!;
   const hits = new Set<string>();
   for (const r of f.refs) if (r.d === m.decl.i && r.k === "construct") { const t = resolveConstruct(facts, m.file, r); if (t && accept(t.id)) hits.add(t.id); }
@@ -423,7 +432,7 @@ function memberReturn(ctx: Ctx, m: MemberSym, accept: (id: string) => boolean): 
  * controller the framework table knows. Containers and the bare UIViewController / UINavigationController base types
  * are not screens; alerts are dialogs (handled separately).
  */
-const NOT_SYSTEM_SCREEN = new Set(["UIViewController", "UINavigationController", "UITabBarController", "UISplitViewController", "UIPageViewController", "UITableViewController", "UICollectionViewController", "UIAlertController", "UISearchController", "UIInputViewController"]);
+const NOT_SYSTEM_SCREEN = new Set(["UIHostingController", "UIViewController", "UINavigationController", "UITabBarController", "UISplitViewController", "UIPageViewController", "UITableViewController", "UICollectionViewController", "UIAlertController", "UISearchController", "UIInputViewController"]);
 export function systemScreen(facts: IosFacts, file: string, s: SSite, a: SArg): { name: string; how: string } | undefined {
   const isProject = (base: string) => { const r = facts.sym.resolveName(base, undefined, file, s.d); return !!r && !r.external; };
   const isScreen = (name: string | undefined) => {
@@ -465,7 +474,7 @@ export const uikitComposition: Classifier<IosFacts> = {
         if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-subview", t.t.id, t.conf, e(`${s.callee} (${t.how})`, t.t.name));
       } else if (s.callee === ".addChild" && s.args[0]) {
         const t = argTarget(ctx, file, s, s.args[0], (id) => isVC(ctx, id));
-        if (t && t.t.id !== src && isVC(ctx, src)) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
+        if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
       } else if ((s.callee === ".register" || s.callee.startsWith(".dequeueReusable")) ) {
         for (const a of s.args) {
           const name = a.typeSelf ?? undefined;
@@ -565,7 +574,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
         if (!a) continue;
         for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
         for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
-      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root" });
+      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root", ...(s.d >= 0 && (facts.index?.byFile.get(file) ?? []).some((o) => o.name === "windowLevel" && o.line >= f.decls[s.d]!.l && o.line <= f.decls[s.d]!.el) ? { overlay: "true" } : {}) }); // a raised window is an overlay
       else if (findHelper(helpers, s.callee, s.args)) {
         // a project helper that pushes / presents one of its parameters: the caller's argument is the target
         const h = findHelper(helpers, s.callee, s.args)!;

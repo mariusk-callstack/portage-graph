@@ -7,6 +7,8 @@ import { basename, dirname, extname, join, relative } from "node:path";
 import { parsePackageManifest } from "./package-manifest.js";
 import { SKIP, walk } from "./walk.js";
 
+const OTHER_PLATFORM_TARGET = /(^|[\s_-])(mac|macos|osx|watch|watchos|watchkit|tv|tvos|vision|visionos|catalyst)([\s_-]|$)|(macOS|watchOS|tvOS|visionOS)$/i;
+
 export interface Target {
   id: string;
   name: string;
@@ -263,7 +265,9 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
   const fileModule = new Map<string, string>();
   for (const f of files) {
     if (!/\.(swift|m|mm|h)$/.test(f) || isManifest(f)) continue;
-    const ts = (fileTargets.get(f) ?? []).map((id) => byId.get(id)!).sort((a, b) => PRODUCT_RANK(a) - PRODUCT_RANK(b) || a.name.localeCompare(b.name));
+    const ts = (fileTargets.get(f) ?? []).map((id) => byId.get(id)!)
+      // a file several targets compile belongs to the iOS one first (not a TV / Watch / Mac app), then to the largest
+      .sort((a, b) => Number(OTHER_PLATFORM_TARGET.test(a.name)) - Number(OTHER_PLATFORM_TARGET.test(b.name)) || PRODUCT_RANK(a) - PRODUCT_RANK(b) || b.sources.length - a.sources.length || a.name.localeCompare(b.name));
     fileModule.set(f, ts[0]?.moduleName ?? unclaimedModule);
   }
   // module dependencies (by target dependencies, package products and package target deps)

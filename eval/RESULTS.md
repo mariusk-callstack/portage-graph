@@ -58,6 +58,14 @@ Wikipedia was used in earlier research rounds, so it is untouched by this librar
 
 Signal (25 / 26, 25 / 30) and Pocket Casts (28 / 28, 28 / 30) after the role fixes are tuned numbers: the fixes were written from their errors. Not fixed after seeing Wikipedia: pills, snapshot-only and embedded controllers labelled screens; a flow edge that ignores which switch case is taken; `UIHostingController` accepted as a system screen (introduced with the system-screen rule).
 
+### After the fixes made from Wikipedia (tuned on it from here)
+
+- False screens: embedded controllers (arrays, storyboard, `addChild` in extensions), overlay windows, makers that return a non-UI value. Of the 5 judged-wrong Wikipedia screens 3 are gone; `ShareAFactViewController` and `WMFReferencePanelViewController` remain at 0.5. All 25 judged-right ones stay. Signal's `ScreenLockViewController` (a lock screen in a raised window) also lost its label, which is arguable.
+- `UIHostingController` is no longer a system screen: 12 bogus navigation edges removed; the hosted SwiftUI view behind them is still not linked.
+- `SDSRecordType` and two similar enums get Codable (Signal text misses 62 -> 59). The index truth, blind to them, counts them as 3 false positives.
+- Files shared by targets take the iOS app's module: Pocket Casts ids under the TV module 475 -> 286, all TV-only files.
+- `prepare` retries in the scheme's test configuration: Wikipedia 1,322 -> 1,422 of 1,594 files indexed.
+
 **Correction to the scorer.** `score.py` used to excuse a miss as a "truth gap" when the index showed nothing. That hid real misses (Signal's `extension SDSRecordType: Codable {}`). Index silence no longer settles anything; only a positive compiler relation clears a false positive, and the graph uses the same index, so that is not fully independent. The tuned apps' numbers do not change.
 
 ## Read this first: how independent the numbers are

@@ -84,16 +84,24 @@ export const screens: Classifier<IosFacts> = {
       mark(obj(f), "ios.arch.screen.swiftui-destination", conf, [fromEvidence(f, type)], f);
     }
     // 2. UIKit: shown controllers
-    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
+    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f)) && f.attrs?.overlay !== "true" && !facts.testFiles.has(ctx.nodes.get(subj(f))?.file ?? "")) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
     for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
+    // held in a stored property (or an array of them) of another UI type
+    const held = new Set<string>();
+    for (const m of sym.members) {
+      if (m.kind !== "var" || !m.owner || m.decl.computed || !isUI(ctx, m.owner)) continue;
+      const el = /^\[\s*([\w.]+)\s*\]\??$/.exec((m.decl.t ?? "").trim())?.[1];
+      const r = el ? sym.resolveTypeText(el, m.file, m.decl.i) : sym.propertyType(m);
+      if (r && !r.external && r.id !== m.owner && isVC(ctx, r.id)) held.add(r.id);
+    }
     // storyboard: segue / embed targets and initial scenes → their classes
     const classOf = (rid: string) => ctx.edges("ios.ib.custom-class", { from: rid }).map(obj).find((x) => sym.isProjectType(x));
     for (const type of ["ios.ib.segue", "ios.ib.embed"]) for (const f of ctx.edges(type)) {
       const c = classOf(obj(f));
       if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.92, [fromEvidence(f, type)], f);
     }
-    for (const rid of ctx.nodesWithLabel("ios.ib.initial-scene")) { const c = classOf(rid); if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.9, [ev(ctx.nodes.get(rid)?.file, undefined, "initial storyboard scene")]); }
+    for (const rid of ctx.nodesWithLabel("ios.ib.initial-scene")) { const c = classOf(rid); if (c && isVC(ctx, c) && !held.has(c)) mark(c, "ios.arch.screen.view-controller", 0.9, [ev(ctx.nodes.get(rid)?.file, undefined, "initial storyboard scene")]); }
     for (const f of ctx.edges("build.principal-class")) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", 0.95, [fromEvidence(f, "extension principal class")], f);
     // 3. hosted SwiftUI roots of shown hosting controllers
     for (const [file, fl] of facts.files) for (const s of fl.sites) {
@@ -131,18 +139,18 @@ export const screens: Classifier<IosFacts> = {
     for (const f of ctx.edges("ios.swiftui.wraps-uikit")) if (!screen.has(obj(f)) && isVC(ctx, obj(f))) embedded.add(obj(f));
     for (const t of sym.types) {
       if (!isVC(ctx, t.id) || container(t.id) || inTests(ctx, t) || screen.has(t.id)) continue;
-      // held in a stored property of another UI type and never navigated to
-      for (const m of sym.members) if (m.kind === "var" && m.owner && m.owner !== t.id && !m.decl.computed && sym.propertyType(m)?.id === t.id && isUI(ctx, m.owner)) { embedded.add(t.id); break; }
+      if (held.has(t.id)) embedded.add(t.id); // and never navigated to
     }
     for (const id of embedded) {
       const t = sym.typeById.get(id);
       if (!t || screen.has(id) || inTests(ctx, t) || container(id)) continue;
       ctx.label(id, "ios.arch.embedded-controller", 0.85, [ev(t.file, t.line, "embedded or held by another UI type, never navigated to")]);
     }
+    const overlay = new Set(ctx.edges("ios.uikit.root").filter((f) => f.attrs?.overlay === "true").map(obj));
     const builtByUI = new Set<string>();
     for (const f of ctx.edges("lang.instantiates")) { const s = subj(f); const owner = sym.memberById.get(s)?.owner ?? s; if (owner !== obj(f) && isUI(ctx, owner)) builtByUI.add(obj(f)); }
     for (const t of sym.types) {
-      if (!isVC(ctx, t.id) || t.declKind === "protocol" || screen.has(t.id) || embedded.has(t.id) || container(t.id) || inTests(ctx, t) || bases.has(t.id)) continue;
+      if (!isVC(ctx, t.id) || t.declKind === "protocol" || screen.has(t.id) || embedded.has(t.id) || overlay.has(t.id) || container(t.id) || inTests(ctx, t) || bases.has(t.id)) continue;
       if (facts.generatedFiles.has(t.file) || ctx.hasLabel(t.id, "ios.uikit.view-controller.alert") || ctx.hasLabel(t.id, "ios.swiftui.hosting-controller") && !ctx.edges("ios.swiftui.hosts-root-view", { from: t.id }).length) continue;
       ctx.label(t.id, "ios.arch.screen.view-controller", 0.5, [ev(t.file, t.line, builtByUI.has(t.id) ? "app view controller built by UI code and never embedded (fallback)" : "app view controller not built or embedded by another UI type (fallback)")]);
       for (const f of ctx.edges("ios.swiftui.hosts-root-view", { from: t.id })) mark(obj(f), "ios.arch.screen.hosted-view", 0.6, [fromEvidence(f, "root view of a hosting controller that is never embedded")], f);
