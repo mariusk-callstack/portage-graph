@@ -9,12 +9,12 @@ The three deliverables of this round:
 
 | Document | What it is |
 |---|---|
-| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog: 228 concepts, 73 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
+| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog: 229 concepts, 73 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
 | [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 44 classifiers (40 implemented, 4 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
 
 Measured accuracy on three apps is in [eval/RESULTS.md](eval/RESULTS.md). Highlights:
-- **Constructs:** precision 0.980–1.000, recall 0.964–1.000 against independent text and compiler-index truth.
+- **Constructs:** precision 0.997–1.000, recall 0.964–1.000 against independent text and compiler-index truth.
 - **Syntax-only references:** F1 0.85–0.88 against the compiler index (research baseline: Kickstarter recall 0.51; now 0.79).
 - **Semantic edges:** 49 of 50 and 28 of 30 judged right in two sampled reads.
 - **Roles:** precision on labelled types 33/33, 22/22, 24/25.

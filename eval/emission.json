@@ -423,6 +423,11 @@
    "icecubes": 5,
    "kickstarter": 1
   },
+  "ios.swiftui.native-view": {
+   "countries": 9,
+   "icecubes": 184,
+   "kickstarter": 73
+  },
   "ios.swiftui.observed-object": {
    "kickstarter": 6
   },

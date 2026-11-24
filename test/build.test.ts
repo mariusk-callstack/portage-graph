@@ -19,6 +19,7 @@ describe("end to end on a fixture app (syntax only)", () => {
   });
   it("framework labels from the supertype closure and attributes", () => {
     expect(has("FeedView", "ios.swiftui.view")).toBe(true);
+    expect(has("FeedView", "ios.swiftui.native-view")).toBe(true);
     expect(has("MiniApp", "ios.swiftui.app")).toBe(true);
     expect(has("FeedViewModel", "ios.observation.observable")).toBe(true);
     expect(has("LegacyListViewController", "ios.uikit.view-controller")).toBe(true);

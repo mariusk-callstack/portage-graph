@@ -22,7 +22,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 |---|---|---|---|
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 33 | 13 |
-| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 74 | 36 |
+| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 75 | 36 |
 | `L3.architecture` | iOS-specific architectural interpretation, only where iOS carries semantics worth keeping below the unified label (how a screen is shown, which kind of view model). | 18 | 1 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), derived from the layers below with provenance. | 40 | 13 |
 
@@ -41,7 +41,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 228 concepts: 159 emitted directly, 19 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 229 concepts: 160 emitted directly, 19 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
 - 73 relationship types: 51 emitted directly, 11 through refinements.
 - 25 unification rules, 38 relationship mappings, 44 classifiers (see CLASSIFIERS.md).
 
@@ -158,6 +158,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | Concept | Name | Definition | Applies to | Parents | Detection | Classifiers | Status |
 |---|---|---|---|---|---|---|---|
 | `ios.swiftui.view` | SwiftUI view | A type that conforms to SwiftUI.View. Says nothing about whether it is a screen.<br>*A View is a component until navigation, presentation or a scene makes it a screen (L3). Most views are not screens.*<br>e.g. `struct AppView: View`, `struct CountryDetails: View` | type | — | index/exact: the compiler's supertype relations reach SwiftUI.View, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach SwiftUI.View through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 9, icecubes 191, kickstarter 77) |
+| `ios.swiftui.native-view` | Native SwiftUI view | A SwiftUI view written in SwiftUI: it conforms to View (directly or through project protocols) and is not a UIKit wrapper (UIViewRepresentable / UIViewControllerRepresentable).<br>*The narrow reading. ios.swiftui.view is the broad one (every View conformer, UIKit wrappers included); both labels exist so either reading can be queried.*<br>e.g. `struct CountryDetails: View`<br>excludes `ios.swiftui.representable` | type | `ios.swiftui.view` | index/exact: the compiler's supertype relations reach SwiftUI.View, and not UIViewRepresentable / UIViewControllerRepresentable, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach SwiftUI.View, and not UIViewRepresentable / UIViewControllerRepresentable through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 9, icecubes 184, kickstarter 73) |
 | `ios.swiftui.view-modifier` | View modifier | A type that conforms to ViewModifier.<br>e.g. `struct ErrorBannerModifier: ViewModifier` | type | — | index/exact: the compiler's supertype relations reach SwiftUI.ViewModifier, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach SwiftUI.ViewModifier through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 3, icecubes 6, kickstarter 3) |
 | `ios.swiftui.style` | SwiftUI style | A type that conforms to a SwiftUI style protocol.<br>e.g. `struct PrimaryButtonStyle: ButtonStyle` | type | — | index/exact: the compiler's supertype relations reach ButtonStyle, LabelStyle, ToggleStyle, ... (any SwiftUI *Style protocol), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach ButtonStyle, LabelStyle, ToggleStyle, ... (any SwiftUI *Style protocol) through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 1, kickstarter 3) |
 | `ios.swiftui.shape` | Shape | A type that conforms to Shape. | type | — | index/exact: the compiler's supertype relations reach SwiftUI.Shape / InsettableShape, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach SwiftUI.Shape / InsettableShape through resolved project types | `ios.rule.framework-supertypes` | defined (not present in the evaluation apps) |
@@ -539,6 +540,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.swiftui.shape`
 - `ios.swiftui.style`
 - `ios.swiftui.view`
+  - `ios.swiftui.native-view`
   - `ios.swiftui.representable`
     - `ios.swiftui.representable.view`
     - `ios.swiftui.representable.view-controller`

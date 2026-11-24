@@ -22,6 +22,14 @@ export const L2_CONCEPTS: Concept[] = [
   sup("ios.swiftui.view", "SwiftUI view", "SwiftUI.View", "A type that conforms to SwiftUI.View. Says nothing about whether it is a screen.", [], ["struct AppView: View", "struct CountryDetails: View"], {
     notes: "A View is a component until navigation, presentation or a scene makes it a screen (L3). Most views are not screens.",
   }),
+  fw({
+    id: "ios.swiftui.native-view", name: "Native SwiftUI view",
+    definition: "A SwiftUI view written in SwiftUI: it conforms to View (directly or through project protocols) and is not a UIKit wrapper (UIViewRepresentable / UIViewControllerRepresentable).",
+    appliesTo: ["type"], parents: ["ios.swiftui.view"], excludes: ["ios.swiftui.representable"],
+    detection: SUPER("SwiftUI.View, and not UIViewRepresentable / UIViewControllerRepresentable"), classifiers: ["ios.rule.framework-supertypes"],
+    examples: ["struct CountryDetails: View"],
+    notes: "The narrow reading. ios.swiftui.view is the broad one (every View conformer, UIKit wrappers included); both labels exist so either reading can be queried.",
+  }),
   sup("ios.swiftui.view-modifier", "View modifier", "SwiftUI.ViewModifier", "A type that conforms to ViewModifier.", [], ["struct ErrorBannerModifier: ViewModifier"]),
   sup("ios.swiftui.style", "SwiftUI style", "ButtonStyle, LabelStyle, ToggleStyle, ... (any SwiftUI *Style protocol)", "A type that conforms to a SwiftUI style protocol.", [], ["struct PrimaryButtonStyle: ButtonStyle"]),
   sup("ios.swiftui.shape", "Shape", "SwiftUI.Shape / InsettableShape", "A type that conforms to Shape.", []),

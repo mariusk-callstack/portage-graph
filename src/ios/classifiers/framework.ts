@@ -61,6 +61,9 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
     }
     // SwiftData's @Model synthesises an Observable conformance: the type is a persistence model, not an @Observable state object
     if (best.has("ios.observation.observable") && t.attrs.some((a) => a.n === "Model" || a.n === "SwiftData.Model")) best.delete("ios.observation.observable");
+    // narrow reading: a View written in SwiftUI, not a UIKit wrapper
+    const view = best.get("ios.swiftui.view") ?? [...best].find(([c]) => c === "ios.swiftui.shape")?.[1];
+    if (layer === "L2.framework" && best.has("ios.swiftui.view") && ![...best.keys()].some((c) => c.startsWith("ios.swiftui.representable"))) best.set("ios.swiftui.native-view", view!);
     for (const [c, r] of best) ctx.label(t.id, c, Math.min(0.99, r.confidence), [ev(t.file, t.line, "supertype closure", [t.name, ...r.path].join(" → "))], { attrs: { via: r.via } });
   }
 }

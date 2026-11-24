@@ -8,7 +8,8 @@ HERE = os.path.dirname(os.path.abspath(__file__)); TRUTH = os.path.join(HERE, "t
 TRUSTED = {"agreed", "single", "resolved"}
 
 CMAP = {  # truth concept → this ontology
-    "ui.swiftui": "ios.swiftui.view", "ui.swiftui.modifier": "ios.swiftui.view-modifier", "ui.swiftui.style": ("ios.swiftui.style", "ios.swiftui.layout"), "ui.swiftui.style~style-only": "ios.swiftui.style",
+    # truth's ui.swiftui = View conformers that are not UIKit wrappers (the narrow reading)
+    "ui.swiftui": "ios.swiftui.native-view", "ui.swiftui.modifier": "ios.swiftui.view-modifier", "ui.swiftui.style": ("ios.swiftui.style", "ios.swiftui.layout"), "ui.swiftui.style~style-only": "ios.swiftui.style",
     "ios.uikit.representable": "ios.swiftui.representable", "ios.uikit.hosting-controller": "ios.swiftui.hosting-controller",
     "swift.isolation.main-actor": "swift.main-actor", "ios.coredata.entity": "ios.coredata.managed-object", "ios.storyboard.scene": "@ib-scene-class",
     "ios.ib.outlet": "ios.uikit.ib-outlet",
