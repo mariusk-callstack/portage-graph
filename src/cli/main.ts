@@ -6,6 +6,7 @@ import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
 import { prepareIndex } from "../ios/prepare.js";
+import { select } from "./select.js";
 import { readSnapshot } from "../graph/snapshot.js";
 import type { MaterialNode } from "../graph/workspace-graph.js";
 import { CLASSIFIERS, CONCEPTS, RELATIONSHIPS, validateOntology } from "../ontology/index.js";
@@ -20,7 +21,8 @@ const fail = (code: number, msg: string): never => { process.stderr.write(msg + 
 
 const USAGE = `portage-graph — iOS workspace knowledge graph
 
-  prepare --root <dir> [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune]
+  prepare --root <dir> [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
+                                                       in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into <dir>/.portage/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
   build --root <dir> [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
@@ -50,6 +52,14 @@ async function main() {
         ...(flag("scheme") ? { scheme: flag("scheme")! } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("project") ? { project: flag("project")! } : {}),
         ...(flag("configuration") ? { configuration: flag("configuration")! } : {}), trustMacros: bool("trust-macros"), prune: bool("prune"),
         ...(flag("stall-minutes") ? { stallMinutes: Number(flag("stall-minutes")) } : {}), log: (m) => process.stderr.write(m + "\n"),
+        // a picker only in an interactive terminal; pipes, CI and agents get the automatic choice (or --scheme)
+        ...(process.stdin.isTTY && process.stderr.isTTY && !bool("yes") ? {
+          chooseScheme: async (cands: { name: string; files: number; targets: string[] }[], auto: string, total: number) => {
+            const choices = cands.map((c) => ({ value: c.name, label: c.name + (c.name === auto ? "  (recommended)" : ""), detail: `${c.files}${total ? `/${total}` : ""} Swift files · ${c.targets.slice(0, 4).join(", ")}${c.targets.length > 4 ? ` +${c.targets.length - 4}` : ""}` }));
+            try { return await select("Scheme to build for the index:", choices, Math.max(0, cands.findIndex((c) => c.name === auto))); }
+            catch { fail(130, "prepare cancelled"); return auto; }
+          },
+        } : {}),
       });
       const rec = r.record;
       out(r, () => [

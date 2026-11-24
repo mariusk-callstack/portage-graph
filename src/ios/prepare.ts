@@ -48,6 +48,11 @@ export interface PrepareOptions {
   /** Delete build products after a successful build, keeping only the index (smaller, next build not incremental). */
   prune?: boolean;
   stallMinutes?: number;
+  /**
+   * Let a person choose among the detected schemes (the CLI shows a picker in a terminal). Called only when no scheme
+   * is given; gets the candidates (most files first) and the automatic choice; returns the scheme to build.
+   */
+  chooseScheme?: (candidates: SchemeCandidate[], auto: string, totalSwiftFiles: number) => Promise<string>;
   log?: (m: string) => void;
   signal?: AbortSignal;
 }
@@ -70,8 +75,35 @@ export function buildContainer(root: string, xcodeprojs: string[], kind?: string
 
 /** Swift files each shared / user scheme compiles (its BuildAction targets through target membership). */
 export function schemeCoverage(root: string, facts: ProjectFacts, onlyProject?: string): Map<string, number> {
-  const filesOf = new Map(facts.targets.map((t) => [t.name, new Set(t.sources.filter((f) => f.endsWith(".swift")))]));
-  const out = new Map<string, number>();
+  return new Map([...schemeDetails(root, facts, onlyProject)].map(([s, d]) => [s, d.files]));
+}
+
+export interface SchemeCandidate { name: string; files: number; targets: string[] }
+
+/** Per scheme: the Swift files it compiles and the targets of its build action. */
+export function schemeDetails(root: string, facts: ProjectFacts, onlyProject?: string): Map<string, { files: number; targets: string[] }> {
+  // what a target really compiles: its own sources plus everything it depends on (targets, linked local packages)
+  const byName = new Map<string, typeof facts.targets>();
+  for (const t of facts.targets) (byName.get(t.name) ?? byName.set(t.name, []).get(t.name)!).push(t);
+  const productTargets = new Map<string, string[]>();
+  for (const p of facts.swiftPackages) for (const pr of p.products) productTargets.set(pr.name, pr.targets);
+  const filesOf = new Map<string, Set<string>>();
+  const closure = (name: string, seen = new Set<string>()): Set<string> => {
+    const hit = filesOf.get(name);
+    if (hit) return hit;
+    const files = new Set<string>();
+    if (seen.has(name)) return files;
+    seen.add(name);
+    for (const t of byName.get(name) ?? []) {
+      for (const f of t.sources) if (f.endsWith(".swift")) files.add(f);
+      const deps = [...t.dependsOnTargets, ...t.packageProducts.flatMap((p) => productTargets.get(p) ?? [p])];
+      for (const d of deps) for (const f of closure(d, seen)) files.add(f);
+    }
+    if (!byName.has(name)) for (const pt of productTargets.get(name) ?? []) for (const f of closure(pt, seen)) files.add(f);
+    filesOf.set(name, files);
+    return files;
+  };
+  const out = new Map<string, { files: number; targets: string[] }>();
   const containers = [...facts.xcodeprojs.filter((p) => !onlyProject || p === onlyProject), ...readdirSync(root).filter((e) => e.endsWith(".xcworkspace"))];
   for (const c of containers) {
     const dirs = [join(root, c, "xcshareddata", "xcschemes")];
@@ -81,11 +113,16 @@ export function schemeCoverage(root: string, facts: ProjectFacts, onlyProject?: 
       try { names = readdirSync(dir).filter((n) => n.endsWith(".xcscheme")); } catch { continue; }
       for (const n of names) {
         const xml = readFileSync(join(dir, n), "utf8");
+        // prepare runs build-for-testing: the build action's targets plus the test action's testables
         const buildAction = /<BuildAction[\s\S]*?<\/BuildAction>/.exec(xml)?.[0] ?? "";
+        const testAction = /<TestAction[\s\S]*?<\/TestAction>/.exec(xml)?.[0] ?? "";
+        const testables = [...(/<Testables>[\s\S]*?<\/Testables>/.exec(testAction)?.[0] ?? "").matchAll(/<TestableReference(?![^>]*skipped = "YES")[\s\S]*?BlueprintName = "([^"]+)"/g)].map((m) => m[1]!);
         const files = new Set<string>();
-        for (const m of buildAction.matchAll(/BlueprintName = "([^"]+)"/g)) for (const f of filesOf.get(m[1]!) ?? []) files.add(f);
+        const targets = [...new Set([...[...buildAction.matchAll(/BlueprintName = "([^"]+)"/g)].map((m) => m[1]!), ...testables])];
+        for (const t of targets) for (const f of closure(t)) files.add(f);
         const scheme = n.replace(/\.xcscheme$/, "");
-        out.set(scheme, Math.max(out.get(scheme) ?? 0, files.size));
+        const prev = out.get(scheme);
+        if (!prev || files.size > prev.files) out.set(scheme, { files: files.size, targets });
       }
     }
   }
@@ -204,7 +241,14 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     }
   }
   const shipped = kind.deliverables.filter((d) => d.role === "shipped").map((d) => d.name);
-  const scheme = opts.scheme ?? (container.label === "Package.swift" ? schemes.find((s) => s.endsWith("-Package")) ?? pickScheme(schemes, shipped, coverage) : pickScheme(schemes, shipped, coverage));
+  const auto = container.label === "Package.swift" ? schemes.find((s) => s.endsWith("-Package")) ?? pickScheme(schemes, shipped, coverage) : pickScheme(schemes, shipped, coverage);
+  let scheme = opts.scheme ?? auto;
+  if (!opts.scheme && auto && opts.chooseScheme && schemes.length > 1) {
+    const details = schemeDetails(root, facts, onlyProject);
+    const candidates: SchemeCandidate[] = schemes.map((name) => ({ name, files: details.get(name)?.files ?? 0, targets: details.get(name)?.targets ?? [] }))
+      .sort((a, b) => b.files - a.files || a.name.localeCompare(b.name));
+    scheme = await opts.chooseScheme(candidates, auto, new Set(facts.targets.flatMap((t) => t.sources.filter((f) => f.endsWith(".swift")))).size);
+  }
   if (!scheme) return record({ status: "failed", container: container.label, scheme: "-", action: "-", errors: ["no scheme to build"], notes: [], projectChanged: [] });
 
   // A store holding records from two schemes mixes symbol identities: start clean when the scheme or container changes.

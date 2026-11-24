@@ -28,6 +28,7 @@ npm install
 npx tsx src/cli/main.ts prepare --root path/to/App                 # optional, once per code change: builds the compiler index into
                                                                    # path/to/App/.portage/derived (runs xcodebuild: the project's build
                                                                    # scripts, plugins and macros; downloads packages). Never committed.
+                                                                   # Several schemes: a picker in a terminal; --scheme S or --yes to skip it.
 npx tsx src/cli/main.ts build --root path/to/App                   # read-only; uses the prepared index if there is one
 npx tsx src/cli/main.ts build --root path/to/App --index ~/Library/Developer/Xcode/DerivedData/App-xxxx   # or any existing index
 npx tsx src/cli/main.ts nodes --label app.screen                 # screens (disputed ones listed separately)
