@@ -362,7 +362,7 @@ export const services: Classifier<IosFacts> = {
       if (!(t.declKind === "class" || t.declKind === "actor") || inTests(ctx, t) || facts.generatedFiles.has(t.file) || isUI(ctx, t.id) || hasRole(t.id)) continue;
       if (NOT_SERVICE_NAME.test(t.name) || /fastlane/i.test(t.file) || t.name === "Coordinator") continue;
       if (t.parent && isUI(ctx, t.parent)) continue;
-      if (ctx.hasLabel(t.id, "ios.uikit.app-delegate") || ctx.hasLabel(t.id, "ios.uikit.delegate") && /Delegate$/.test(t.name) || ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object")) continue;
+      if (ctx.hasLabel(t.id, "ios.uikit.app-delegate") || ctx.hasLabel(t.id, "ios.framework.delegate") && /Delegate$/.test(t.name) || ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object")) continue;
       if (ctx.hasLabel(t.id, "swift.codable") || ctx.hasLabel(t.id, "ios.swiftdata.model") || ctx.hasLabel(t.id, "ios.coredata.managed-object")) continue; // data, not behaviour
       // subclasses of SDK classes other than NSObject are framework plumbing (value transformers, URL protocols, operations)
       const sdkSuper = ctx.edges("lang.inherits", { from: t.id }).map(obj).find((o) => ctx.nodes.get(o)?.kind === "external" && !SDK_BASE_OK.has(ctx.nodes.get(o)!.name));

@@ -117,6 +117,8 @@ add(["Hashable", "Equatable", "Comparable", "CaseIterable", "CustomStringConvert
   "ExpressibleByStringLiteral", "ExpressibleByIntegerLiteral", "OptionSet", "AnyObject", "Actor", "Copyable"], proto("Swift", []));
 add(["NSCoding", "NSSecureCoding", "NSCopying"], proto("Foundation", []));
 
+/** UIKit / Foundation delegate protocols (the narrow ios.uikit.delegate reading). */
+const UIKIT_FOUNDATION_DELEGATE = /^(UI|NS|URLSession|XMLParser|FileManager|Stream|Port|NetService)\w*Delegate$/;
 /** Apple framework prefixes used for the *Delegate / *DataSource conformance rule. */
 const APPLE_PREFIX = /^(UI|NS|WK|MK|CL|AV|SK|PH|UN|MF|SF|CN|AS|QL|GK|CB|EK|MC|WC|PK|AR|SC|VN|CK|HK|IN|EA|NE|MP|CX|PDF|LP|SL|CA|CI|CT|GLK|MTK|URLSession|XMLParser|NSFetchedResults|NSURLConnection|NetService|Stream|Port|NSCache|NSKeyedUnarchiver|NSKeyedArchiver)/;
 
@@ -128,8 +130,9 @@ export function externalType(name: string, imports?: ReadonlySet<string>): Exter
   const t = T[name];
   if (t?.requiresImport && imports && !t.requiresImport.some((m) => imports.has(m))) return undefined;
   if (t) return t;
-  if (APPLE_UNPREFIXED_DELEGATES.has(name)) return { module: "SwiftUI", kind: "protocol", concepts: ["ios.uikit.delegate"] };
-  if (/Delegate$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.uikit.delegate"] };
+  if (APPLE_UNPREFIXED_DELEGATES.has(name)) return { module: "SwiftUI", kind: "protocol", concepts: ["ios.framework.delegate"] };
+  if (UIKIT_FOUNDATION_DELEGATE.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.uikit.delegate"] };
+  if (/Delegate$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.framework.delegate"] };
   if (/DataSource(Prefetching)?$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.uikit.data-source"] };
   return undefined;
 }

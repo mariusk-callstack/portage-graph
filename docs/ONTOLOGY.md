@@ -22,7 +22,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 |---|---|---|---|
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 33 | 13 |
-| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 73 | 36 |
+| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 74 | 36 |
 | `L3.architecture` | iOS-specific architectural interpretation, only where iOS carries semantics worth keeping below the unified label (how a screen is shown, which kind of view model). | 18 | 1 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), derived from the layers below with provenance. | 40 | 13 |
 
@@ -41,7 +41,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 227 concepts: 158 emitted directly, 19 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 228 concepts: 159 emitted directly, 19 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
 - 73 relationship types: 51 emitted directly, 11 through refinements.
 - 25 unification rules, 38 relationship mappings, 44 classifiers (see CLASSIFIERS.md).
 
@@ -201,7 +201,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.uikit.view.scroll` | Scroll view | A UIScrollView subclass. | type | `ios.uikit.view` | index/exact: the compiler's supertype relations reach UIScrollView (incl. UITableView, UICollectionView, UITextView), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach UIScrollView (incl. UITableView, UICollectionView, UITextView) through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 1, kickstarter 2) |
 | `ios.uikit.app-delegate` | App delegate | The type that conforms to UIApplicationDelegate.<br>e.g. `class AppDelegate: UIResponder, UIApplicationDelegate` | type | `ios.uikit.delegate` | index/exact: the compiler's supertype relations reach UIApplicationDelegate, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach UIApplicationDelegate through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 1, icecubes 1, kickstarter 1) |
 | `ios.uikit.scene-delegate` | Scene delegate | The type that conforms to UIWindowSceneDelegate. | type | `ios.uikit.delegate` | index/exact: the compiler's supertype relations reach UIWindowSceneDelegate / UISceneDelegate, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach UIWindowSceneDelegate / UISceneDelegate through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 1, icecubes 1, kickstarter 1) |
-| `ios.uikit.delegate` | Framework delegate | A type that conforms to an Apple framework *Delegate protocol.<br>*A role in a framework callback protocol, not an architectural role. Many view controllers carry it too.*<br>e.g. `extension ProjectPageViewController: UITableViewDelegate` | type | — | index/exact: the compiler's supertype relations reach an Apple *Delegate protocol (UIKit, Foundation, WebKit, ...), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach an Apple *Delegate protocol (UIKit, Foundation, WebKit, ...) through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 1, icecubes 8, kickstarter 52) |
+| `ios.framework.delegate` | Apple framework delegate | A type that conforms to a delegate protocol of any Apple SDK framework. Third-party delegates (Stripe, Lottie, ...) are not included.<br>*The broad reading. ios.uikit.delegate is the UIKit / Foundation subset; both labels exist so either reading can be queried.*<br>e.g. `extension PushNotificationsService: UNUserNotificationCenterDelegate` | type | — | index/exact: the compiler's supertype relations reach an Apple *Delegate protocol from any SDK framework (UIKit, Foundation, UserNotifications, SafariServices, MessageUI, WebKit, SwiftUI DropDelegate, ...), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach an Apple *Delegate protocol from any SDK framework (UIKit, Foundation, UserNotifications, SafariServices, MessageUI, WebKit, SwiftUI DropDelegate, ...) through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 1, icecubes 4, kickstarter 13) |
+| `ios.uikit.delegate` | UIKit / Foundation delegate | A type that conforms to a UIKit or Foundation delegate protocol.<br>*A role in a framework callback protocol, not an architectural role. Many view controllers carry it too.*<br>e.g. `extension ProjectPageViewController: UITableViewDelegate` | type | `ios.framework.delegate` | index/exact: the compiler's supertype relations reach a UIKit or Foundation *Delegate protocol (UI*, NS*, URLSession*, XMLParser, FileManager, Stream, Port, NetService), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach a UIKit or Foundation *Delegate protocol (UI*, NS*, URLSession*, XMLParser, FileManager, Stream, Port, NetService) through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 5, kickstarter 46) |
 | `ios.uikit.data-source` | Framework data source | A type that conforms to an Apple framework *DataSource protocol. | type | — | index/exact: the compiler's supertype relations reach an Apple *DataSource protocol (UITableViewDataSource, ...), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach an Apple *DataSource protocol (UITableViewDataSource, ...) through resolved project types | `ios.rule.framework-supertypes` | emitted (kickstarter 36) |
 | `ios.uikit.ib-outlet` | IBOutlet | A property annotated @IBOutlet (connected from a storyboard or xib).<br>e.g. `@IBOutlet private var titleLabel: UILabel!` | property | — | syntax/exact: attribute IBOutlet / IBOutletCollection | `ios.rule.framework-attributes` | emitted (kickstarter 371) |
 | `ios.uikit.ib-action` | IBAction | A method annotated @IBAction. | function | — | syntax/exact: attribute IBAction / IBSegueAction | `ios.rule.framework-attributes` | emitted (kickstarter 40) |
@@ -514,6 +515,10 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.combine.observable-object`
 - `ios.coredata.managed-object`
 - `ios.extension.principal`
+- `ios.framework.delegate`
+  - `ios.uikit.delegate`
+    - `ios.uikit.app-delegate`
+    - `ios.uikit.scene-delegate`
 - `ios.grdb.record`
 - `ios.ib.nib-view`
 - `ios.ib.scene`
@@ -542,9 +547,6 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.tca.reducer`
 - `ios.texture.node`
 - `ios.uikit.data-source`
-- `ios.uikit.delegate`
-  - `ios.uikit.app-delegate`
-  - `ios.uikit.scene-delegate`
 - `ios.uikit.ib-action`
 - `ios.uikit.ib-outlet`
 - `ios.uikit.view`

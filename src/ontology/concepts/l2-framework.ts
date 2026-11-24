@@ -78,7 +78,11 @@ export const L2_CONCEPTS: Concept[] = [
   sup("ios.uikit.view.scroll", "Scroll view", "UIScrollView (incl. UITableView, UICollectionView, UITextView)", "A UIScrollView subclass.", ["ios.uikit.view"]),
   sup("ios.uikit.app-delegate", "App delegate", "UIApplicationDelegate", "The type that conforms to UIApplicationDelegate.", ["ios.uikit.delegate"], ["class AppDelegate: UIResponder, UIApplicationDelegate"]),
   sup("ios.uikit.scene-delegate", "Scene delegate", "UIWindowSceneDelegate / UISceneDelegate", "The type that conforms to UIWindowSceneDelegate.", ["ios.uikit.delegate"]),
-  sup("ios.uikit.delegate", "Framework delegate", "an Apple *Delegate protocol (UIKit, Foundation, WebKit, ...)", "A type that conforms to an Apple framework *Delegate protocol.", [], ["extension ProjectPageViewController: UITableViewDelegate"], {
+  sup("ios.framework.delegate", "Apple framework delegate", "an Apple *Delegate protocol from any SDK framework (UIKit, Foundation, UserNotifications, SafariServices, MessageUI, WebKit, SwiftUI DropDelegate, ...)",
+    "A type that conforms to a delegate protocol of any Apple SDK framework. Third-party delegates (Stripe, Lottie, ...) are not included.", [], ["extension PushNotificationsService: UNUserNotificationCenterDelegate"], {
+    notes: "The broad reading. ios.uikit.delegate is the UIKit / Foundation subset; both labels exist so either reading can be queried.",
+  }),
+  sup("ios.uikit.delegate", "UIKit / Foundation delegate", "a UIKit or Foundation *Delegate protocol (UI*, NS*, URLSession*, XMLParser, FileManager, Stream, Port, NetService)", "A type that conforms to a UIKit or Foundation delegate protocol.", ["ios.framework.delegate"], ["extension ProjectPageViewController: UITableViewDelegate"], {
     notes: "A role in a framework callback protocol, not an architectural role. Many view controllers carry it too.",
   }),
   sup("ios.uikit.data-source", "Framework data source", "an Apple *DataSource protocol (UITableViewDataSource, ...)", "A type that conforms to an Apple framework *DataSource protocol.", []),

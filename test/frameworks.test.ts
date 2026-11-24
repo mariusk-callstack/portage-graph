@@ -7,7 +7,7 @@ const NAMES = ["View", "ViewModifier", "ButtonStyle", "Shape", "App", "Scene", "
   "UIPageViewController", "UIAlertController", "UIView", "UITableViewCell", "UICollectionViewCell", "UIButton", "UIScrollView", "UILabel", "UIApplicationDelegate",
   "UIWindowSceneDelegate", "ObservableObject", "Observable", "NSManagedObject", "Widget", "WidgetBundle", "TimelineProvider", "TimelineEntry", "ActivityAttributes",
   "AppIntent", "AppEntity", "AppShortcutsProvider", "NSExtensionRequestHandling", "XCTestCase", "ASDisplayNode", "Codable", "Decodable", "Encodable", "Error",
-  "LocalizedError", "Identifiable", "Sendable", "NSObject", "UITableViewDelegate", "UICollectionViewDataSource"];
+  "LocalizedError", "Identifiable", "Sendable", "NSObject", "UITableViewDelegate", "UICollectionViewDataSource", "UNUserNotificationCenterDelegate", "DropDelegate", "URLSessionTaskDelegate"];
 
 describe("framework table", () => {
   it("every concept the table implies may be emitted by the closure classifiers", () => {
@@ -20,5 +20,16 @@ describe("framework table", () => {
       else if (layer === "L2.framework" && !l2.has(c)) bad.push(`${n}: ${c} not emitted by ios.rule.framework-supertypes`);
     }
     expect(bad).toEqual([]);
+  });
+
+  it("delegates split into the UIKit/Foundation reading and the broad Apple reading", () => {
+    expect(externalType("UITableViewDelegate")?.concepts).toEqual(["ios.uikit.delegate"]);
+    expect(externalType("NSFetchedResultsControllerDelegate")?.concepts).toEqual(["ios.uikit.delegate"]);
+    expect(externalType("URLSessionTaskDelegate")?.concepts).toEqual(["ios.uikit.delegate"]);
+    expect(externalType("UNUserNotificationCenterDelegate")?.concepts).toEqual(["ios.framework.delegate"]);
+    expect(externalType("SFSafariViewControllerDelegate")?.concepts).toEqual(["ios.framework.delegate"]);
+    expect(externalType("DropDelegate")?.concepts).toEqual(["ios.framework.delegate"]);
+    expect(externalType("STPPaymentSheetDelegate")).toBeUndefined(); // third-party: neither reading
+    expect(concept("ios.uikit.delegate")?.parents).toContain("ios.framework.delegate");
   });
 });

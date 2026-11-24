@@ -11,7 +11,9 @@ CMAP = {  # truth concept → this ontology
     "ui.swiftui": "ios.swiftui.view", "ui.swiftui.modifier": "ios.swiftui.view-modifier", "ui.swiftui.style": ("ios.swiftui.style", "ios.swiftui.layout"), "ui.swiftui.style~style-only": "ios.swiftui.style",
     "ios.uikit.representable": "ios.swiftui.representable", "ios.uikit.hosting-controller": "ios.swiftui.hosting-controller",
     "swift.isolation.main-actor": "swift.main-actor", "ios.coredata.entity": "ios.coredata.managed-object", "ios.storyboard.scene": "@ib-scene-class",
-    "ios.ib.outlet": "ios.uikit.ib-outlet", "ios.swiftui.environment-key~entry": "ios.swiftui.environment-entry",
+    "ios.ib.outlet": "ios.uikit.ib-outlet",
+    # strict truth (UI / NS / URLSession ... delegates) = the narrow label; "any external delegate" = the broad Apple label
+    "ios.uikit.delegate": "ios.uikit.delegate", "ios.uikit.delegate~any-external": "ios.framework.delegate", "ios.swiftui.environment-key~entry": "ios.swiftui.environment-entry",
     "resource.asset-catalog": "fs.resource.asset-catalog", "resource.strings": "fs.resource.strings", "resource.storyboard": "fs.resource.storyboard", "resource.xib": "fs.resource.xib",
     "resource.shader": "fs.source.metal", "build.info-plist": "fs.config.info-plist", "build.entitlements": "fs.config.entitlements", "build.xcconfig": "fs.config.xcconfig",
     "build.storekit": "fs.config.storekit", "build.test-plan": "fs.config.test-plan", "ios.coredata.model": "fs.resource.coredata-model",
@@ -30,7 +32,8 @@ ROLES = ["app.screen", "app.component", "app.navigator", "app.navigation.coordin
 FILE_LEVEL = {"resource.asset-catalog", "resource.strings", "resource.storyboard", "resource.xib", "resource.shader", "build.info-plist", "build.entitlements",
               "build.xcconfig", "build.storekit", "build.test-plan", "ios.coredata.model"}
 # a label also counts for its ontology parents when the truth lists parents explicitly
-IMPLIES = {"ios.uikit.app-delegate": ["ios.uikit.delegate"], "ios.uikit.scene-delegate": ["ios.uikit.delegate"]}
+IMPLIES = {"ios.uikit.app-delegate": ["ios.uikit.delegate", "ios.framework.delegate"], "ios.uikit.scene-delegate": ["ios.uikit.delegate", "ios.framework.delegate"],
+           "ios.uikit.delegate": ["ios.framework.delegate"]}
 
 def closure(r):
     out = set(); st = [r]

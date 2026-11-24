@@ -350,6 +350,11 @@
    "icecubes": 3,
    "kickstarter": 1
   },
+  "ios.framework.delegate": {
+   "countries": 1,
+   "icecubes": 4,
+   "kickstarter": 13
+  },
   "ios.ib.initial-scene": {
    "kickstarter": 7
   },
@@ -469,9 +474,8 @@
    "kickstarter": 36
   },
   "ios.uikit.delegate": {
-   "countries": 1,
-   "icecubes": 8,
-   "kickstarter": 52
+   "icecubes": 5,
+   "kickstarter": 46
   },
   "ios.uikit.ib-action": {
    "kickstarter": 40
