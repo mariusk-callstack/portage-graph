@@ -79,7 +79,7 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
  * not in an Apple module (when the index names the module), and the type's files import a module that is neither Apple's
  * nor the project's. External already means "no project source declares it", so local packages never count.
  */
-export function thirdPartyDelegates(ctx: Ctx, typeId: string, reached = closure(ctx, typeId)): { r: Reached; why: string }[] {
+function thirdPartyDelegates(ctx: Ctx, typeId: string, reached = closure(ctx, typeId)): { r: Reached; why: string }[] {
   const cands = reached.filter((r) => /Delegate$/.test(r.name) && !externalType(r.name) && !(r.module && APPLE_MODULES.has(r.module)));
   if (!cands.length) return [];
   const { sym, files } = ctx.facts;
@@ -93,26 +93,6 @@ export function thirdPartyDelegates(ctx: Ctx, typeId: string, reached = closure(
   }
   return cands.filter((r) => sdks.size || r.module).map((r) => ({ r, why: r.module ? `module ${r.module}` : `imports ${[...sdks].slice(0, 3).join(", ")}` }));
 }
-
-/** Delegate-style methods: a func of the type that takes the delegating object (STPApplePayContextDelegate → STPApplePayContext). */
-export const delegateMethods: Classifier<IosFacts> = {
-  id: "ios.rule.delegate-methods",
-  after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"],
-  run(ctx: Ctx) {
-    const { sym } = ctx.facts;
-    for (const t of sym.types) {
-      if (t.declKind === "protocol") continue;
-      const ds = thirdPartyDelegates(ctx, t.id);
-      if (!ds.length) continue;
-      const funcs = t.members.filter((m) => m.decl.k === "func");
-      for (const d of ds) {
-        const subject = d.r.name.replace(/Delegate$/, "");
-        const hit = funcs.find((m) => (m.decl.params ?? []).some((p) => (p.t ?? "").replace(/[?!]$/, "").split(".").pop() === subject));
-        if (hit) ctx.label(t.id, "ios.thirdparty.delegate", 0.8, [ev(hit.file, hit.decl.l, "delegate-style method", `${hit.name}(… ${subject} …)`)], { attrs: { protocol: d.r.name } });
-      }
-    }
-  },
-};
 
 export const conformanceRule: Classifier<IosFacts> = { id: "swift.rule.conformance", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L1.language") };
 export const frameworkSupertypes: Classifier<IosFacts> = { id: "ios.rule.framework-supertypes", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L2.framework") };

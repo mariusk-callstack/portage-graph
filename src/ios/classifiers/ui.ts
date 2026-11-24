@@ -405,26 +405,9 @@ function memberReturn(ctx: Ctx, m: MemberSym, accept: (id: string) => boolean): 
   const facts = ctx.facts;
   const text = m.decl.ret ?? m.decl.t;
   if (text) { const r = facts.sym.resolveTypeText(text, m.file, m.decl.i); if (r && !r.external && accept(r.id)) return r.id; }
-  // a function that returns something else (an image of a controller's view, a value) does not make the controller
-  if (m.decl.k === "func") {
-    const p = text ? parseTypeText(text.replace(/^(some|any)\s+/, "")) : undefined;
-    if (!p) return undefined;
-    const ext = externalType(p.base);
-    const uiType = /^(View|AnyView)$/.test(p.base) || /(ViewController|NavigationController|Controller|View)$/.test(p.base) || !!ext?.concepts.some((c) => c.startsWith("ios.uikit.") || c.startsWith("ios.swiftui."));
-    if (!uiType && !facts.sym.resolveTypeText(text!, m.file, m.decl.i)) return undefined;
-    if (!uiType && facts.sym.resolveTypeText(text!, m.file, m.decl.i)?.external) return undefined;
-  }
   const f = facts.files.get(m.file)!;
   const hits = new Set<string>();
   for (const r of f.refs) if (r.d === m.decl.i && r.k === "construct") { const t = resolveConstruct(facts, m.file, r); if (t && accept(t.id)) hits.add(t.id); }
-  // static factories it calls: `return CommentsViewController.configuredWith(...)`
-  if (!hits.size) for (const r of f.refs) {
-    if (r.d !== m.decl.i || r.k !== "static" || !r.q || !/^[A-Z]\w*$/.test(r.q)) continue;
-    const base = facts.sym.resolveName(r.q, undefined, m.file, r.d);
-    if (!base || base.external) continue;
-    const id = factoryReturn(facts, base.id, r.n, m.file, r.d);
-    if (id && accept(id)) hits.add(id);
-  }
   return hits.size === 1 ? [...hits][0] : undefined;
 }
 
@@ -475,7 +458,7 @@ export const uikitComposition: Classifier<IosFacts> = {
         if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-subview", t.t.id, t.conf, e(`${s.callee} (${t.how})`, t.t.name));
       } else if (s.callee === ".addChild" && s.args[0]) {
         const t = argTarget(ctx, file, s, s.args[0], (id) => isVC(ctx, id));
-        if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
+        if (t && t.t.id !== src && isVC(ctx, src)) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
         else if (!t) for (const [id, c] of flowTargets(facts, file, s.d, s.args[0], (x) => isVC(ctx, x), s.l)) if (id !== src) ctx.edge(src, "ios.uikit.add-child", id, c, e("addChild (value flow)", sym.typeById.get(id)!.name));
       } else if ((s.callee === ".register" || s.callee.startsWith(".dequeueReusable")) ) {
         for (const a of s.args) {
@@ -550,7 +533,6 @@ export const uikitNavigation: Classifier<IosFacts> = {
       const b = facts.files.get(file)!.bindings.filter((x) => x.d === s.d && x.n === a.ident).pop();
       return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
     };
-    const helpers = presenterHelpers(facts);
     const sym0 = facts.sym;
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = siteSource(facts, file, s.d);
@@ -580,15 +562,10 @@ export const uikitNavigation: Classifier<IosFacts> = {
       else if (s.callee === ".setViewControllers" || s.callee === "=viewControllers") {
         const a = s.args[0];
         if (!a) continue;
-        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: s.args.some((x) => x.label === "direction") ? "page" : isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
-        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: s.args.some((x) => x.label === "direction") ? "page" : ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
-      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root", ...(s.d >= 0 && (facts.index?.byFile.get(file) ?? []).some((o) => o.name === "windowLevel" && o.line >= f.decls[s.d]!.l && o.line <= f.decls[s.d]!.el) ? { overlay: "true" } : {}) }); // a raised window is an overlay
-      else if (findHelper(helpers, s.callee, s.args)) {
-        // a project helper that pushes / presents one of its parameters: the caller's argument is the target
-        const h = findHelper(helpers, s.callee, s.args)!;
-        const a = s.args[h.index];
-        emit(h.type, a, 0.85, { presentation: h.type === "ios.uikit.present" ? "modal" : "push", via: `helper ${s.callee.slice(1)}` });
-      } else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
+        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root" });
+      else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
         // project wrappers (router.present(vc), coordinator.push(...)): weaker, named by verb
         const a = s.args.find((x) => x.ctors?.length || x.ident || x.call);
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
@@ -596,49 +573,6 @@ export const uikitNavigation: Classifier<IosFacts> = {
     }
   },
 };
-
-/** Call key of a function by name and argument labels: `.present(_:animated:)` → `.present|_,animated`. */
-const helperKey = (callee: string, args: { label?: string }[]) => `${callee}|${args.map((a) => a.label || "_").join(",")}`;
-/** The helper a call reaches: its labels up to the forwarded parameter match (later parameters may have defaults). */
-function findHelper(helpers: Map<string, { index: number; type: string }>, callee: string, args: { label?: string }[]) {
-  for (let k = args.length; k >= 1; k--) { const h = helpers.get(helperKey(callee, args.slice(0, k))); if (h && h.index < k) return h; }
-  return undefined;
-}
-
-/**
- * Project functions that push / present one of their own parameters (`func presentWithOverlay(_ vc: UIViewController)`),
- * found to a fixpoint: a function forwarding its parameter to such a helper is one too. Keyed by name and labels;
- * a key two functions share with different parameter positions or verbs is dropped (ambiguous). Parameters with a
- * default value may be omitted at the call site, so only the leading run of labels up to the forwarded one must match.
- */
-function presenterHelpers(facts: IosFacts): Map<string, { index: number; type: string }> {
-  const out = new Map<string, { index: number; type: string }>();
-  const bad = new Set<string>();
-  const kindOf = (callee: string) => (PUSH.has(callee) ? "ios.uikit.push" : PRESENT.has(callee) || callee === ".showDetailViewController" ? "ios.uikit.present" : undefined);
-  for (let round = 0; round < 4; round++) {
-    let added = 0;
-    for (const [, f] of facts.files) for (const s of f.sites) {
-      const known = findHelper(out, s.callee, s.args);
-      const type = kindOf(s.callee) ?? known?.type;
-      if (!type) continue;
-      const a = known ? s.args[known.index] : (s.args.find((x) => !x.label || x.label === "_") ?? s.args[0]);
-      if (!a?.ident) continue;
-      const d = s.d >= 0 ? f.decls[s.d] : undefined;
-      if (!d || d.k !== "func" || !d.params?.length) continue;
-      const pi = d.params.findIndex((p) => p.n === a.ident);
-      if (pi < 0 || f.bindings.some((b) => b.d === s.d && b.n === a.ident)) continue;
-      const pt = d.params[pi]!.t ?? "";
-      if (/->|^\[|Bool|String|Int\b|URL/.test(pt)) continue; // closures, collections and values are not controllers
-      const key = `.${d.n}|${d.params.slice(0, pi + 1).map((p) => p.l ?? "_").join(",")}`;
-      const prev = out.get(key);
-      if (prev && (prev.index !== pi || prev.type !== type)) { bad.add(key); continue; }
-      if (!prev && !bad.has(key)) { out.set(key, { index: pi, type }); added++; }
-    }
-    if (!added) break;
-  }
-  for (const k of bad) out.delete(k);
-  return out;
-}
 
 export const injection: Classifier<IosFacts> = {
   id: "ios.di.injection",

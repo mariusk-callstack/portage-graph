@@ -145,11 +145,6 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     complete: "framework labels of types whose supertypes are fully resolved", limitations: ["App-private UI frameworks (Telegram ComponentFlow) need a user table entry."], status: "implemented",
   },
   {
-    id: "ios.rule.delegate-methods", name: "Delegate-style methods", purpose: "Second signal for third-party delegates: the type implements a method taking the delegating object (STPApplePayContextDelegate → a func with an STPApplePayContext parameter).",
-    layers: ["L2.framework"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["member signatures"], relationships: ["lang.conforms"] },
-    strategy: "AST", alternatives: [], reliability: "high", limitations: ["Silent for delegates whose methods take no delegating object (callback-only protocols)."], status: "implemented",
-  },
-  {
     id: "ios.rule.framework-attributes", name: "Framework attributes", purpose: "Labels from attributes and macros: @Observable, @Model, @Reducer, @DependencyClient, @Suite/@Test, #Preview, property wrappers, @IBOutlet/@IBAction, EnvironmentValues entries.",
     layers: ["L2.framework"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["attributes", "macros"] },
     strategy: "AST", alternatives: [], reliability: "exact", limitations: ["A project wrapper with the same name as a SwiftUI wrapper is assumed to be SwiftUI's when SwiftUI is imported."], status: "implemented",
@@ -204,21 +199,6 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
 
   // ======================= L3 =======================
-  {
-    id: "ios.arch.containment", name: "Containment", purpose: "How each UI type is shown or held: pushed, modal, root, tab, page, embedded, overlay.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, facts: ["call sites"], relationships: ["app.navigates-to", "app.hosts", "ios.uikit.add-child"] },
-    strategy: "graph-structure", alternatives: [], reliability: "high", limitations: ["Controllers shown through values with no static type have no facet."], status: "implemented",
-  },
-  {
-    id: "ios.arch.counter-evidence", name: "Screen counter-evidence", purpose: "Denies screen labels that containment contradicts: embedded, overlay-only or page-only controllers and what they host.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.arch.shown"] },
-    strategy: "graph-structure", alternatives: [], reliability: "medium", limitations: ["Same evidence group as the screen rules, so it settles only by the margin; otherwise the label is disputed."], status: "implemented",
-  },
-  {
-    id: "ios.shape.counter-evidence", name: "Shape counter-evidence", purpose: "Denies roles a declaration's own shape contradicts: builders as data models, SDK subclasses as services.",
-    layers: ["L4.application"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["members"], relationships: ["lang.inherits"] },
-    strategy: "AST", alternatives: [], reliability: "medium", limitations: [], status: "implemented",
-  },
   {
     id: "ios.arch.screens", name: "Screens", purpose: "Which UI types are screens, and by which route; embedded controllers.",
     layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",

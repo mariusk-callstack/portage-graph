@@ -42,7 +42,7 @@ const ORDER = (r: UnificationRule) => (r.id === "u.component" ? 2 : r.id.startsW
 
 export const unifyLabels: Classifier<IosFacts> = {
   id: "unify.labels",
-  after: ["ios.arch.counter-evidence", "ios.shape.counter-evidence", "ios.arch.screens", "ios.arch.containers", "ios.arch.state-holders", "ios.arch.coordinators", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.test-paths", "ios.manifest.plist"],
+  after: ["ios.arch.screens", "ios.arch.containers", "ios.arch.state-holders", "ios.arch.coordinators", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.test-paths", "ios.manifest.plist"],
   run(ctx: Ctx) {
     for (const rule of [...UNIFICATION_RULES].sort((a, b) => ORDER(a) - ORDER(b))) {
       const done = new Set<string>();

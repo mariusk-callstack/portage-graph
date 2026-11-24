@@ -18,19 +18,6 @@ const N = (how: string): Detection => ({ method: "naming", reliability: "low", h
 const D = (how: string): Detection => ({ method: "derived", reliability: "high", how });
 
 export const L3_CONCEPTS: Concept[] = [
-  // ---- how a UI type is shown or held (facets; a type may have several) ---------------------------------
-  arch({
-    id: "ios.arch.shown", name: "How a UI type is shown", parents: [], classifiers: ["ios.arch.containment"], examples: [],
-    definition: "The way the app shows or holds a UI type. Facets are facts about use; whether the type is a screen is derived from them.",
-    detection: [S("one of the child facets holds")],
-  }),
-  arch({ id: "ios.arch.shown.pushed", name: "Pushed", parents: ["ios.arch.shown"], definition: "Pushed, shown in a detail column, or reached by a NavigationLink, a navigation destination or a call that navigates.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
-  arch({ id: "ios.arch.shown.modal", name: "Modal", parents: ["ios.arch.shown"], definition: "Presented over another screen: present, sheet, full-screen cover or popover.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
-  arch({ id: "ios.arch.shown.root", name: "Root", parents: ["ios.arch.shown"], definition: "Root of a window, scene or navigation stack.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
-  arch({ id: "ios.arch.shown.tab", name: "Tab", parents: ["ios.arch.shown"], definition: "A tab of a tab container.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
-  arch({ id: "ios.arch.shown.page", name: "Page", parents: ["ios.arch.shown"], definition: "A page of a page view controller. It may be a step of a flow or a part of the pager's screen.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
-  arch({ id: "ios.arch.shown.embedded", name: "Embedded", parents: ["ios.arch.shown"], definition: "Placed inside another controller: addChild, an embed segue, or its view added to another view.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
-  arch({ id: "ios.arch.shown.overlay", name: "Overlay", parents: ["ios.arch.shown"], definition: "Root of a window raised above the app's own (a window level is set): pill, toast, inspector.", detection: [S("navigation, hosting and composition edges into the type")], classifiers: ["ios.arch.containment"], examples: [] }),
   // ---- how an iOS artifact is a screen ------------------------------------------------------------------
   arch({
     id: "ios.arch.screen", name: "iOS screen (any route)",
@@ -49,12 +36,12 @@ export const L3_CONCEPTS: Concept[] = [
     definition: "A view controller that is pushed, presented, shown, set as a window / navigation / tab root, the destination of a storyboard segue or the initial scene, or the principal class of a UI extension.",
     parents: ["ios.arch.screen"],
     detection: [S("target of an ios.uikit navigation edge, a hosting/root edge, or a segue"), S("an app view controller not built or embedded by another UI type (fallback, 0.5)", "medium")],
-    classifiers: ["ios.arch.screens", "ios.arch.counter-evidence"], examples: ["navigationController?.pushViewController(ProjectPageViewController.configuredWith(...), animated: true)"],
+    classifiers: ["ios.arch.screens"], examples: ["navigationController?.pushViewController(ProjectPageViewController.configuredWith(...), animated: true)"],
   }),
   arch({
     id: "ios.arch.screen.hosted-view", name: "Hosted SwiftUI screen",
     definition: "A SwiftUI view passed as the rootView of a UIHostingController that is shown as a screen.",
-    parents: ["ios.arch.screen"], detection: [S("target of ios.swiftui.hosts-root-view from a hosting controller that is itself shown")], classifiers: ["ios.arch.screens", "ios.arch.counter-evidence"],
+    parents: ["ios.arch.screen"], detection: [S("target of ios.swiftui.hosts-root-view from a hosting controller that is itself shown")], classifiers: ["ios.arch.screens"],
     examples: ["present(UIHostingController(rootView: SettingsView()), animated: true)"],
   }),
   arch({
@@ -91,11 +78,6 @@ export const L3_CONCEPTS: Concept[] = [
   }),
 
   // ---- state ---------------------------------------------------------------------------------------------
-  arch({
-    id: "ios.arch.shared-state", name: "Shared observable state", parents: [], classifiers: ["ios.arch.state-holders"], examples: ["final class MotionManager: ObservableObject (observed by several unrelated views)"],
-    definition: "An observable object that three or more UI types own or observe and that is not named as a view model: state shared by views, not one screen's view model.",
-    detection: [S("three or more distinct UI owners or observers")],
-  }),
   arch({
     id: "ios.arch.view-model.observable", name: "Observable view model",
     definition: "An ObservableObject or @Observable class that a UI type owns or observes (@StateObject, @State, @ObservedObject, @Bindable, a stored property of a view controller) and that is not shared app-wide.",
@@ -216,7 +198,7 @@ export const L4_CONCEPTS: Concept[] = [
     id: "app.service", name: "Service", definition: "A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.",
     parents: [], excludes: ["app.ui", "app.data.model"],
     detection: [S("behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence", "medium"), N("name ends Service / Manager / Client / Provider")],
-    classifiers: ["ios.shape.counter-evidence", "ios.arch.services", "ios.naming.roles"], examples: ["CountriesWebRepository", "StreamWatcher"],
+    classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["CountriesWebRepository", "StreamWatcher"],
   }),
   app({ id: "app.service.use-case", name: "Use case / interactor", definition: "A service that implements one business operation (Clean Architecture interactor / use case).", parents: ["app.service"], detection: [N("name ends Interactor / UseCase"), S("called by a state holder, calls a repository")], classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["RealCountriesInteractor"] }),
   app({ id: "app.data.repository", name: "Repository", definition: "A service that wraps one or more data sources behind a domain-facing interface.", parents: ["app.service"], detection: [S("wraps a data source (holds or calls a data.source type)"), N("name ends Repository")], classifiers: ["ios.arch.data", "ios.naming.roles"], examples: ["RealCountriesDBRepository"] }),
@@ -229,9 +211,9 @@ export const L4_CONCEPTS: Concept[] = [
     id: "app.data.model", name: "Data model", definition: "A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models.",
     parents: [], excludes: ["app.ui", "app.service", "app.state.holder", "app.navigation.coordinator"],
     detection: [R("Codable / SwiftData / Core Data / GRDB / Realm types used by a service or across modules"), S("value type used by two or more other types across features")],
-    classifiers: ["ios.shape.counter-evidence", "ios.arch.data"], examples: ["struct Country: Codable"],
+    classifiers: ["ios.arch.data"], examples: ["struct Country: Codable"],
   }),
-  app({ id: "app.data.model.dto", name: "DTO", definition: "A data model that mirrors a transport payload (decoded from / encoded to a network or file format).", parents: ["app.data.model"], detection: [R("Codable and used by an API client or decoded with JSONDecoder")], classifiers: ["ios.shape.counter-evidence", "ios.arch.data"], examples: [] }),
+  app({ id: "app.data.model.dto", name: "DTO", definition: "A data model that mirrors a transport payload (decoded from / encoded to a network or file format).", parents: ["app.data.model"], detection: [R("Codable and used by an API client or decoded with JSONDecoder")], classifiers: ["ios.arch.data"], examples: [] }),
   app({ id: "app.data.model.entity", name: "Persistent entity", definition: "A data model stored in a database.", parents: ["app.data.model"], detection: [D("from ios.swiftdata.model / ios.coredata.managed-object / ios.grdb.record / ios.realm.object")], classifiers: ["ios.arch.data", "unify.labels"], examples: ["@Model class Draft"] }),
   app({ id: "app.data.model.error", name: "Error model", definition: "A type that represents a failure.", parents: ["app.data.model"], detection: [D("from swift.error")], classifiers: ["ios.arch.data", "unify.labels"], examples: ["enum APIError: Error"] }),
   app({

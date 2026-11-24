@@ -24,7 +24,6 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
 | [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 5 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 53 labels, 0 relationships |
-| [`ios.rule.delegate-methods`](#iosruledelegate-methods) | L2 | node | syntax | syntax | implemented | 1 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
 | [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
 | [`ios.swiftui.composition`](#iosswiftuicomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 4 relationships |
@@ -35,12 +34,9 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.tca.rules`](#iostcarules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.deeplink.rules`](#iosdeeplinkrules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
-| [`ios.arch.containment`](#iosarchcontainment) | L3 | node | structure | structure | implemented | 8 labels, 0 relationships |
-| [`ios.arch.counter-evidence`](#iosarchcounter-evidence) | L3 | node | structure | structure | implemented | 2 labels, 0 relationships |
-| [`ios.shape.counter-evidence`](#iosshapecounter-evidence) | L4 | node | syntax | syntax | implemented | 3 labels, 0 relationships |
 | [`ios.arch.screens`](#iosarchscreens) | L3 | node | structure | structure | implemented | 6 labels, 0 relationships |
 | [`ios.arch.containers`](#iosarchcontainers) | L3 | node | rule | structure | implemented | 4 labels, 0 relationships |
-| [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 5 labels, 0 relationships |
+| [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 4 labels, 0 relationships |
 | [`ios.arch.coordinators`](#iosarchcoordinators) | L3 | both | structure | structure | implemented | 3 labels, 1 relationships |
 | [`ios.arch.flow`](#iosarchflow) | L3, L4 | edge | derived | structure | implemented | 0 labels, 1 relationships |
 | [`ios.arch.data`](#iosarchdata) | L3, L4 | node | structure | structure | implemented | 11 labels, 0 relationships |
@@ -265,17 +261,6 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Limitations: App-private UI frameworks (Telegram ComponentFlow) need a user table entry.
 - Emits labels: `ios.swiftui.view`, `ios.swiftui.native-view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.external.delegate`°, `ios.thirdparty.delegate`, `ios.framework.delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
 
-## ios.rule.delegate-methods
-
-**Delegate-style methods** — Second signal for third-party delegates: the type implements a method taking the delegating object (STPApplePayContextDelegate → a func with an STPApplePayContext parameter).
-
-- Layers: L2.framework; scope ios; target node; status **implemented**
-- Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: member signatures; labels: —; relationships: `lang.conforms`
-- Strategy: AST. Alternatives: —
-- Limitations: Silent for delegates whose methods take no delegating object (callback-only protocols).
-- Emits labels: `ios.thirdparty.delegate`
-
 ## ios.rule.framework-attributes
 
 **Framework attributes** — Labels from attributes and macros: @Observable, @Model, @Reducer, @DependencyClient, @Suite/@Test, #Preview, property wrappers, @IBOutlet/@IBAction, EnvironmentValues entries.
@@ -387,39 +372,6 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Limitations: The URL → screen mapping inside the handler is not followed.
 - Emits relationships: `ios.swiftui.on-open-url`, `ios.uikit.open-url-delegate`
 
-## ios.arch.containment
-
-**Containment** — How each UI type is shown or held: pushed, modal, root, tab, page, embedded, overlay.
-
-- Layers: L3.architecture; scope ios; target node; status **implemented**
-- Method: structure; correlation group: `structure`; expected reliability: high
-- Inputs — facts: call sites; labels: —; relationships: `app.navigates-to`, `app.hosts`, `ios.uikit.add-child`
-- Strategy: graph-structure. Alternatives: —
-- Limitations: Controllers shown through values with no static type have no facet.
-- Emits labels: `ios.arch.shown`°, `ios.arch.shown.pushed`, `ios.arch.shown.modal`, `ios.arch.shown.root`, `ios.arch.shown.tab`, `ios.arch.shown.page`°, `ios.arch.shown.embedded`, `ios.arch.shown.overlay`°
-
-## ios.arch.counter-evidence
-
-**Screen counter-evidence** — Denies screen labels that containment contradicts: embedded, overlay-only or page-only controllers and what they host.
-
-- Layers: L3.architecture; scope ios; target node; status **implemented**
-- Method: structure; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: —; labels: `ios.arch.shown`; relationships: —
-- Strategy: graph-structure. Alternatives: —
-- Limitations: Same evidence group as the screen rules, so it settles only by the margin; otherwise the label is disputed.
-- Emits labels: `ios.arch.screen.view-controller`, `ios.arch.screen.hosted-view`
-
-## ios.shape.counter-evidence
-
-**Shape counter-evidence** — Denies roles a declaration's own shape contradicts: builders as data models, SDK subclasses as services.
-
-- Layers: L4.application; scope ios; target node; status **implemented**
-- Method: syntax; correlation group: `syntax`; expected reliability: medium
-- Inputs — facts: members; labels: —; relationships: `lang.inherits`
-- Strategy: AST. Alternatives: —
-- Limitations: —
-- Emits labels: `app.service`, `app.data.model`, `app.data.model.dto`
-
 ## ios.arch.screens
 
 **Screens** — Which UI types are screens, and by which route; embedded controllers.
@@ -451,7 +403,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.tca.reducer`; relationships: `app.owns-state`, `app.observes-state`, `app.injects`, `app.provides`
 - Strategy: graph-structure. Alternatives: heuristic (*ViewModel / *Store names)
 - Limitations: A view model created by a parent and passed as a plain stored property is seen only through the parent's construction site.
-- Emits labels: `ios.arch.shared-state`, `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.arch.environment-state`, `ios.arch.tca.feature`°
+- Emits labels: `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.arch.environment-state`, `ios.arch.tca.feature`°
 
 ## ios.arch.coordinators
 
@@ -540,7 +492,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `(every rule's from labels)`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Unified confidence never exceeds the platform finding's.
-- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`, `app.state.holder.view-model`, `app.state.holder.store`, `app.data.source.database`, `app.data.model.entity`, `app.data.model.error`, `app.test`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
+- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.data.source.database`, `app.data.model.entity`, `app.data.model.error`, `app.test`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
 
 ## unify.reach
 

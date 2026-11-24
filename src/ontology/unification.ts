@@ -35,7 +35,6 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   { id: "u.route", target: "app.route", from: ["ios.arch.route"], condition: "always", preserved: ["the navigationDestination that consumes it"], ceiling: 0.9 },
   // ---- state ----
   { id: "u.vm.observable", target: "app.state.holder.view-model", from: ["ios.arch.view-model.observable"], condition: "owned or observed by one UI type (or a small family of related views)", preserved: ["ObservableObject vs @Observable", "owning wrapper"], ceiling: 0.9 },
-  { id: "u.holder.shared", target: "app.state.holder", from: ["ios.arch.shared-state"], condition: "always", preserved: ["its observers"], ceiling: 0.8 },
   { id: "u.vm.reactive", target: "app.state.holder.view-model", from: ["ios.arch.view-model.reactive"], condition: "always", preserved: ["inputs/outputs protocol"], ceiling: 0.9 },
   { id: "u.store.env", target: "app.state.holder.store", from: ["ios.arch.environment-state"], condition: "not a router (routers unify to coordinator)", preserved: ["environment key / type"], ceiling: 0.85 },
   { id: "u.store.tca", target: "app.state.holder", from: ["ios.arch.tca.feature"], condition: "always", preserved: ["reducer, state, action, effects"], lossy: "a TCA reducer is both per-feature logic and composable state; neither view model nor store alone fits, so it unifies to the parent", ceiling: 0.9 },

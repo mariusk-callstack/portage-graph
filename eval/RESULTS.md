@@ -78,6 +78,18 @@ The extractor records returns, assignments and array appends (`flows`); `valuefl
 
 **Correction to the scorer.** `score.py` used to excuse a miss as a "truth gap" when the index showed nothing. That hid real misses (Signal's `extension SDSRecordType: Codable {}`). Index silence no longer settles anything; only a positive compiler relation clears a false positive, and the graph uses the same index, so that is not fully independent. The tuned apps' numbers do not change.
 
+## 00. Proof pass (2026-11-24): ablation of every classifier change of the last rounds
+
+Each change was switched off and all six apps rebuilt (`eval/sourcekit/`, scratch scripts kept for reference; they use absolute paths). Truths: SourceKit's static types at navigation calls (no rule was written against them), text-scan constructs, role labels, the judged Wikipedia screens, and the build's own file lists for modules. Kept only if at least two apps get worse without it and none better, or an exact check confirms every changed item.
+
+- **Kept:** DI precision, generic hosting bases, inherited imports, local-type deny, third-party delegates, value flow, if-let bindings, Apple system screens and their table entries. By exact check: supertypes the index names in the clause (1,500 of 1,505 extra edges are literally in the source, 5 unchecked) and the module of shared files (189 ids corrected, 0 broken). `UIHostingController` stays excluded as part of the system-screen rule.
+- **Reverted, no effect:** delegate methods, extension mapping, external module update, arrays of held controllers, test-file roots.
+- **Reverted, no measured benefit:** containment facets, counter-evidence, page rules, hosted facets, presenting helpers, coordinator rules, maker return guard, static factories, extra delegate prefixes, uppercase mock names.
+- **Reverted, one app only:** nested DI groups (Countries), route arrays and shared state (Pocket Casts), `UseCase` enums and builders (Signal), test doubles by shape, SDK-subclass services, overlay windows, initial scenes, addChild from any source (Wikipedia). Candidates for plugins.
+- **Reverted, mixed:** the built-by-UI screen fallback, and the hosted-view mark that depended on it.
+
+Earlier sections describe numbers from before this pass. SourceKit also found 27 wrong navigation targets, most from a variable-shadowing bug older than these changes; not fixed here.
+
 ## Read this first: how independent the numbers are
 
 - **Truth is independent of this code.** The text-scan truth, the compiler-index truth and the role labels were made by separate tools or people (`truth/PROVENANCE.md`).

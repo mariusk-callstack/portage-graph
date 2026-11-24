@@ -84,24 +84,16 @@ export const screens: Classifier<IosFacts> = {
       mark(obj(f), "ios.arch.screen.swiftui-destination", conf, [fromEvidence(f, type)], f);
     }
     // 2. UIKit: shown controllers
-    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f)) && f.attrs?.overlay !== "true" && !facts.testFiles.has(ctx.nodes.get(subj(f))?.file ?? "")) mark(obj(f), "ios.arch.screen.view-controller", Math.min(f.attrs?.slot === "page" ? 0.6 : 0.95, f.confidence), [fromEvidence(f, type)], f);
+    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
     for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
-    // held in a stored property (or an array of them) of another UI type
-    const held = new Set<string>();
-    for (const m of sym.members) {
-      if (m.kind !== "var" || !m.owner || m.decl.computed || !isUI(ctx, m.owner)) continue;
-      const el = /^\[\s*([\w.]+)\s*\]\??$/.exec((m.decl.t ?? "").trim())?.[1];
-      const r = el ? sym.resolveTypeText(el, m.file, m.decl.i) : sym.propertyType(m);
-      if (r && !r.external && r.id !== m.owner && isVC(ctx, r.id)) held.add(r.id);
-    }
     // storyboard: segue / embed targets and initial scenes → their classes
     const classOf = (rid: string) => ctx.edges("ios.ib.custom-class", { from: rid }).map(obj).find((x) => sym.isProjectType(x));
     for (const type of ["ios.ib.segue", "ios.ib.embed"]) for (const f of ctx.edges(type)) {
       const c = classOf(obj(f));
       if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.92, [fromEvidence(f, type)], f);
     }
-    for (const rid of ctx.nodesWithLabel("ios.ib.initial-scene")) { const c = classOf(rid); if (c && isVC(ctx, c) && !held.has(c)) mark(c, "ios.arch.screen.view-controller", 0.9, [ev(ctx.nodes.get(rid)?.file, undefined, "initial storyboard scene")]); }
+    for (const rid of ctx.nodesWithLabel("ios.ib.initial-scene")) { const c = classOf(rid); if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.9, [ev(ctx.nodes.get(rid)?.file, undefined, "initial storyboard scene")]); }
     for (const f of ctx.edges("build.principal-class")) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", 0.95, [fromEvidence(f, "extension principal class")], f);
     // 3. hosted SwiftUI roots of shown hosting controllers
     for (const [file, fl] of facts.files) for (const s of fl.sites) {
@@ -139,21 +131,20 @@ export const screens: Classifier<IosFacts> = {
     for (const f of ctx.edges("ios.swiftui.wraps-uikit")) if (!screen.has(obj(f)) && isVC(ctx, obj(f))) embedded.add(obj(f));
     for (const t of sym.types) {
       if (!isVC(ctx, t.id) || container(t.id) || inTests(ctx, t) || screen.has(t.id)) continue;
-      if (held.has(t.id)) embedded.add(t.id); // and never navigated to
+      // held in a stored property of another UI type and never navigated to
+      for (const m of sym.members) if (m.kind === "var" && m.owner && m.owner !== t.id && !m.decl.computed && sym.propertyType(m)?.id === t.id && isUI(ctx, m.owner)) { embedded.add(t.id); break; }
     }
     for (const id of embedded) {
       const t = sym.typeById.get(id);
       if (!t || screen.has(id) || inTests(ctx, t) || container(id)) continue;
       ctx.label(id, "ios.arch.embedded-controller", 0.85, [ev(t.file, t.line, "embedded or held by another UI type, never navigated to")]);
     }
-    const overlay = new Set(ctx.edges("ios.uikit.root").filter((f) => f.attrs?.overlay === "true").map(obj));
     const builtByUI = new Set<string>();
     for (const f of ctx.edges("lang.instantiates")) { const s = subj(f); const owner = sym.memberById.get(s)?.owner ?? s; if (owner !== obj(f) && isUI(ctx, owner)) builtByUI.add(obj(f)); }
     for (const t of sym.types) {
-      if (!isVC(ctx, t.id) || t.declKind === "protocol" || screen.has(t.id) || embedded.has(t.id) || overlay.has(t.id) || container(t.id) || inTests(ctx, t) || bases.has(t.id)) continue;
-      if (facts.generatedFiles.has(t.file) || ctx.hasLabel(t.id, "ios.uikit.view-controller.alert") || ctx.hasLabel(t.id, "ios.swiftui.hosting-controller") && !ctx.edges("ios.swiftui.hosts-root-view", { from: t.id }).length) continue;
-      ctx.label(t.id, "ios.arch.screen.view-controller", 0.5, [ev(t.file, t.line, builtByUI.has(t.id) ? "app view controller built by UI code and never embedded (fallback)" : "app view controller not built or embedded by another UI type (fallback)")]);
-      for (const f of ctx.edges("ios.swiftui.hosts-root-view", { from: t.id })) mark(obj(f), "ios.arch.screen.hosted-view", 0.6, [fromEvidence(f, "root view of a hosting controller that is never embedded")], f);
+      if (!isVC(ctx, t.id) || t.declKind === "protocol" || screen.has(t.id) || embedded.has(t.id) || container(t.id) || inTests(ctx, t) || bases.has(t.id) || builtByUI.has(t.id)) continue;
+      if (facts.generatedFiles.has(t.file) || ctx.hasLabel(t.id, "ios.uikit.view-controller.alert") || ctx.hasLabel(t.id, "ios.swiftui.hosting-controller")) continue;
+      ctx.label(t.id, "ios.arch.screen.view-controller", 0.5, [ev(t.file, t.line, "app view controller not built or embedded by another UI type (fallback)")]);
     }
   },
 };
@@ -194,9 +185,7 @@ export const stateHolders: Classifier<IosFacts> = {
       }
       const conf = ctx.edges("lang.conforms", { from: t.id }).map(obj);
       const conformsVM = conf.some((x) => vmProtocols.has(x)) || (conf.some((x) => inputsP.has(x)) && conf.some((x) => outputsP.has(x)));
-      if (observable(t.id) && !isRouterLike && new Set(own.map((f) => sym.memberById.get(subj(f))?.owner ?? subj(f))).size >= 3 && !/(ViewModel|VM|Model|Presenter)$/.test(t.name)) {
-        ctx.label(t.id, "ios.arch.shared-state", 0.8, [ev(t.file, t.line, "owned or observed by three or more UI types", own.map(subj).slice(0, 3).join(", "))]);
-      } else if (own.length && observable(t.id) && !isRouterLike) {
+      if (own.length && observable(t.id) && !isRouterLike) {
         ctx.label(t.id, "ios.arch.view-model.observable", Math.min(0.92, Math.max(...own.map((f) => f.confidence))), [ev(t.file, t.line, "owned or observed by UI", own.map(subj).slice(0, 3).join(", "))], { derivedFrom: own.map((f) => f.key).filter((k) => !k.startsWith("held:")) });
       } else if (conformsVM || (own.some((f) => typ(f) === "ios.uikit.holds-view-model") && t.declKind !== "struct")) {
         ctx.label(t.id, "ios.arch.view-model.reactive", conformsVM ? 0.9 : 0.8, [ev(t.file, t.line, conformsVM ? "conforms to project *ViewModel / Inputs + Outputs protocols" : "held as a view controller's view model")]);
@@ -209,13 +198,10 @@ export const stateHolders: Classifier<IosFacts> = {
 
 export const coordinators: Classifier<IosFacts> = {
   id: "ios.arch.coordinators",
-  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.rule.framework-attributes", "ios.arch.state-holders"],
+  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.rule.framework-attributes"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
-    const buildsVC = new Set<string>();
-    for (const f of ctx.edges("lang.instantiates")) if (isVC(ctx, obj(f))) buildsVC.add(sym.memberById.get(subj(f))?.owner ?? subj(f));
-    const isVM = (id: string) => ctx.hasLabel(id, "ios.arch.view-model.observable") || ctx.hasLabel(id, "ios.arch.view-model.reactive");
     const navSources = new Map<string, number>();
     for (const t of UIKIT_NAV) for (const f of ctx.edges(t)) navSources.set(subj(f), (navSources.get(subj(f)) ?? 0) + 1);
     const routeTypes = new Set<string>();
@@ -231,14 +217,11 @@ export const coordinators: Classifier<IosFacts> = {
       const named = /(Coordinator|Router|Flow|Navigator|FlowController)$/.test(t.name);
       const n = navSources.get(t.id) ?? 0;
       const ownsNav = t.members.some((m) => m.kind === "var" && /^(UINavigationController|UITabBarController)\??!?$/.test((m.decl.t ?? "").trim()) || (m.kind === "var" && (() => { const r = sym.propertyType(m); return !!r && !r.external && isContainerVC(ctx, r.id); })()));
-      // a screen's view model that also presents something stays a view model
-      if (isVM(t.id) && !named) { /* not a coordinator */ }
-      else if (n >= 1) ctx.label(t.id, "ios.arch.coordinator", named ? 0.92 : 0.8, [ev(t.file, t.line, "non-UI type that pushes / presents view controllers", `${n} navigation edge(s)`)]);
+      if (n >= 1) ctx.label(t.id, "ios.arch.coordinator", named ? 0.92 : 0.8, [ev(t.file, t.line, "non-UI type that pushes / presents view controllers", `${n} navigation edge(s)`)]);
       else if (ownsNav && named) ctx.label(t.id, "ios.arch.coordinator", 0.75, [ev(t.file, t.line, "owns a navigation controller and is named as a coordinator")]);
-      else if (named && buildsVC.has(t.id) && t.declKind !== "enum") ctx.label(t.id, "ios.arch.coordinator", 0.7, [ev(t.file, t.line, "named as a coordinator and builds view controllers")]);
       const observable = ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object");
       if (observable) {
-        const pathProp = t.members.find((m) => m.kind === "var" && !m.decl.computed && (/NavigationPath/.test(m.decl.t ?? "") || m.decl.init?.n === "NavigationPath" || (() => { const p = parseTypeText(m.decl.t ?? ""); if (!p) return false; const inner = (m.decl.t ?? "").trim().startsWith("[") ? p.base : undefined; if (!inner) return false; const r = sym.resolveName(inner, p.qualifier, m.file, m.decl.i); return !!r && routeTypes.has(r.id) && (/path|route|stack|destination/i.test(m.name) || sym.typeById.get(r.id)?.declKind === "enum"); })())); // `podcasts: [Podcast]` is data, not a path
+        const pathProp = t.members.find((m) => m.kind === "var" && !m.decl.computed && (/NavigationPath/.test(m.decl.t ?? "") || m.decl.init?.n === "NavigationPath" || (() => { const p = parseTypeText(m.decl.t ?? ""); if (!p) return false; const inner = (m.decl.t ?? "").trim().startsWith("[") ? p.base : undefined; if (!inner) return false; const r = sym.resolveName(inner, p.qualifier, m.file, m.decl.i); return !!r && routeTypes.has(r.id); })()));
         if (pathProp) ctx.label(t.id, "ios.arch.router", 0.9, [ev(pathProp.file, pathProp.decl.l, "observable navigation state", `${pathProp.name}: ${pathProp.decl.t ?? pathProp.decl.init?.n}`)]);
       }
     }
@@ -417,16 +400,11 @@ export const diContainers: Classifier<IosFacts> = {
       if ((deps.length >= 3 && used >= 3 && (named || holdsOnly)) || (named && deps.length >= 2)) { ctx.label(t.id, "app.di.container", named ? 0.8 : 0.65, [ev(t.file, t.line, "holds dependencies and is handed to others", `${deps.length} dependency properties, referenced ${used}×`)]); containers.add(t.id); }
     }
     // groups of dependencies nested in a container (DIContainer.Interactors, .WebRepositories)
-    // (nested in the type or in an extension of it: `extension DIContainer { struct WebRepositories {...} }`)
-    const outer = (t: TypeSym) => t.parent ?? (t.q.includes(".") ? sym.types.find((x) => x.module === t.module && x.q === t.q.slice(0, t.q.lastIndexOf(".")))?.id : undefined);
     for (const t of sym.types) {
-      const parent = outer(t);
-      if (!parent || !containers.has(parent) || t.declKind === "protocol" || inTests(ctx, t) || containers.has(t.id)) continue;
+      if (!t.parent || !containers.has(t.parent) || t.declKind === "protocol" || inTests(ctx, t)) continue;
       const props = t.members.filter((m) => m.kind === "var" && !m.decl.computed && !(m.decl.mods ?? []).includes("static"));
       const deps = props.map((m) => sym.propertyType(m)).filter((r) => r && !r.external).map((r) => sym.typeById.get(r!.id)!).filter((d) => d.declKind === "protocol" || d.declKind === "class" || d.declKind === "actor");
-      // a one-member group counts when every member is a dependency and the name says it is a group
-      const group = /(Repositories|Services|Interactors|UseCases|Clients|Dependencies|Handlers|Managers|Providers)$/.test(t.name);
-      if (props.length >= 2 && deps.length >= Math.max(2, props.length - 1) || group && props.length >= 1 && deps.length === props.length) ctx.label(t.id, "app.di.container", 0.7, [ev(t.file, t.line, "group of dependencies inside a container", `${deps.length} of ${props.length} properties`)]);
+      if (props.length >= 2 && deps.length >= Math.max(2, props.length - 1)) ctx.label(t.id, "app.di.container", 0.7, [ev(t.file, t.line, "group of dependencies inside a container", `${deps.length} of ${props.length} properties`)]);
     }
   },
 };
@@ -439,7 +417,7 @@ export const tests: Classifier<IosFacts> = {
     const { sym } = facts;
     for (const t of sym.types) {
       const inTest = facts.testFiles.has(t.file);
-      const mockName = /^(Mock|Stub|Fake|Spy|Mocked)|(Mock|Stub|Fake|Spy|Mocked|Dummy)$|^[A-Z]{2,}(Mock|Stub|Fake|Spy)[A-Z]/.test(t.name);
+      const mockName = /^(Mock|Stub|Fake|Spy|Mocked)|(Mock|Stub|Fake|Spy|Mocked|Dummy)$/.test(t.name);
       const inMockFolder = /(^|\/)(Mocks?|Fakes?|Stubs?|TestHelpers?|[^/]*TestMocks)\//.test(t.file);
       if (!inTest && !inMockFolder) {
         // a test double shipped in production code (for previews / tests): Mock-prefixed and standing in for a project type
@@ -447,10 +425,6 @@ export const tests: Classifier<IosFacts> = {
         if (/^Mock[A-Z]/.test(t.name) && conforms) ctx.label(t.id, "app.test.mock", 0.8, [ev(t.file, t.line, "Mock-prefixed stand-in for a project type")]);
         continue;
       }
-      // a test double by shape: test code standing in for a production protocol, and not itself a test
-      const double = inTest && ["class", "struct", "actor"].includes(t.declKind) && !ctx.hasLabel(t.id, "ios.xctest.case") && !ctx.hasLabel(t.id, "ios.swift-testing.suite")
-        && ctx.edges("lang.conforms", { from: t.id }).some((f) => { const p = sym.typeById.get(obj(f)); return !!p && !facts.testFiles.has(p.file); });
-      if (double && !mockName && !inMockFolder) { ctx.label(t.id, "app.test.mock", 0.75, [ev(t.file, t.line, "test code implementing a production protocol")]); continue; }
       if (mockName || inMockFolder) ctx.label(t.id, "app.test.mock", mockName ? 0.9 : 0.75, [ev(t.file, t.line, mockName ? "test double name in test code" : "declared in a mocks folder")]);
       else if (inTest) ctx.label(t.id, "app.test", 0.95, [ev(t.file, t.line, "declared in test code")]);
     }
@@ -465,7 +439,7 @@ export const namingRoles: Classifier<IosFacts> = {
     for (const t of facts.sym.types) {
       if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "app.test")) continue;
       const e = (rule: string) => [ev(t.file, t.line, "type name", rule)];
-      if (/(Interactor|UseCase)$/.test(t.name) && t.declKind !== "enum") ctx.label(t.id, "app.service.use-case", 0.55, e("*Interactor / *UseCase"));
+      if (/(Interactor|UseCase)$/.test(t.name)) ctx.label(t.id, "app.service.use-case", 0.55, e("*Interactor / *UseCase"));
       else if (/Repository$/.test(t.name)) ctx.label(t.id, "app.data.repository", 0.5, e("*Repository"));
       else if (/(DIContainer|Dependencies|Assembly|ServiceLocator)$/.test(t.name)) ctx.label(t.id, "app.di.container", 0.45, e("*Container / *Dependencies"));
       else if (/(Service|Manager|Client|Provider|Handler|Store|Cache|Tracker|Logger|Monitor)$/.test(t.name) && t.declKind !== "enum" && t.members.some((m) => m.kind === "func")) ctx.label(t.id, "app.service", 0.45, e("*Service / *Manager / *Client / *Provider"));

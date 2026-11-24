@@ -98,9 +98,3 @@ export function flowTargets(facts: IosFacts, file: string, d: number, arg: SArg,
   return out;
 }
 
-/** The project types a function or computed property can return. */
-export function returnedTargets(facts: IosFacts, m: MemberSym, accept: (id: string) => boolean): Map<string, number> {
-  const out = new Map<string, number>();
-  for (const x of facts.files.get(m.file)?.flows ?? []) if (x.k === "ret" && x.d === m.decl.i) for (const [id, c] of flowTargets(facts, m.file, m.decl.i, x.v, accept, x.l)) out.set(id, Math.max(out.get(id) ?? 0, c));
-  return out;
-}

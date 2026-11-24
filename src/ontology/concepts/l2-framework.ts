@@ -96,9 +96,8 @@ export const L2_CONCEPTS: Concept[] = [
     detection: [
       { method: "index", reliability: "high", how: "the compiler's conformance reaches an external *Delegate protocol whose module (from the USR) is neither a project module nor an Apple SDK, and the type's files import a non-Apple module" },
       { method: "resolution", reliability: "high", how: "the inheritance clause names a *Delegate protocol no project source declares and the framework table does not know as Apple's, and the type's files import a non-Apple module" },
-      { method: "syntax", reliability: "medium", how: "the type implements delegate-style methods: a func taking the delegating type (the protocol name without Delegate, e.g. STPApplePayContext for STPApplePayContextDelegate)" },
     ],
-    classifiers: ["ios.rule.framework-supertypes", "ios.rule.delegate-methods"], examples: ["extension PostCampaignCheckoutViewController: STPApplePayContextDelegate"],
+    classifiers: ["ios.rule.framework-supertypes"], examples: ["extension PostCampaignCheckoutViewController: STPApplePayContextDelegate"],
     notes: "Conformance only: the SDK's own symbols are not read. A delegate protocol vendored as project sources is a project protocol, not this.",
   }),
   sup("ios.framework.delegate", "Apple framework delegate", "an Apple *Delegate protocol from any SDK framework (UIKit, Foundation, UserNotifications, SafariServices, MessageUI, WebKit, SwiftUI DropDelegate, ...)",

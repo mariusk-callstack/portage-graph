@@ -175,9 +175,7 @@ export const indexRelations: Classifier<IosFacts> = {
     for (const [file, occs] of index.byFile) for (const o of occs) {
       for (const r of o.rels) {
         if (has(r.roles, ROLE.baseOf)) {
-          // the derived side may be an extension's own USR (`extension X: Codable {}` in another file): map it through
-          // the syntax extension declaration enclosing the occurrence
-          const derived = sym.usrNode.get(r.usr) ?? extensionAt(ctx.facts, file, o.line);
+          const derived = sym.usrNode.get(r.usr);
           if (!derived || !sym.typeById.has(derived)) continue;
           if (o.kind !== "protocol" && o.kind !== "class") continue;
           const base = sym.nodeForUsr(o.usr, o.name, o.kind);
@@ -212,15 +210,6 @@ export const indexRelations: Classifier<IosFacts> = {
     }
   },
 };
-
-/** The project type extended by the syntax `extension` declaration that encloses `line` in `file`. */
-function extensionAt(facts: IosFacts, file: string, line: number): string | undefined {
-  const f = facts.files.get(file);
-  if (!f) return undefined;
-  const d = f.decls.filter((x) => x.k === "extension" && x.l <= line && x.el >= line).sort((a, b) => b.l - a.l)[0];
-  const id = d ? facts.sym.declNode.get(`${file}#${d.i}`) : undefined;
-  return id && facts.sym.typeById.has(id) ? id : undefined;
-}
 
 // ------------------------------------------------------------------------------------------------ references
 interface RefCtx { ctx: Ctx; facts: IosFacts }
