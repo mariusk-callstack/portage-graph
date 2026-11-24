@@ -16,6 +16,8 @@ export interface SDecl {
   t?: string;
   init?: { k: string; n?: string; q?: string };
   computed?: boolean;
+  /** The variable has an initial-value expression (`= …`). */
+  hasInit?: boolean;
   params?: SParam[];
   sig?: string;
   ret?: string;

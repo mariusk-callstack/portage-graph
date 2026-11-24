@@ -34,6 +34,7 @@ struct Decl: Encodable {
   var t: String? = nil
   var `init`: Init? = nil
   var computed: Bool? = nil
+  var hasInit: Bool? = nil
   var params: [Param]? = nil
   var sig: String? = nil
   var ret: String? = nil
@@ -313,6 +314,7 @@ final class Extractor: SyntaxVisitor {
       let i = addDecl("var", id.identifier.text, n) { d in
         d.attrs = a; d.mods = self.mods(n.modifiers); d.t = b.typeAnnotation?.type.trimmedDescription; d.`init` = ini
         d.computed = computed ? true : nil; d.bodyRoot = bodyRoot
+        d.hasInit = b.initializer != nil ? true : nil
         if n.bindingSpecifier.text == "let" { d.mods = (d.mods ?? []) + ["let"] }
       }
       if first < 0 { first = i }

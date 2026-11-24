@@ -43,32 +43,40 @@ The splits removed 20 false positives: 9 delegates and 11 UIKit wrappers counted
 
 Macro expansions come from two classifiers.
 
-**`swift.index.macros` (compiler group) discovers every expansion the compiler recorded, for any macro.** It recognises:
-- definitions whose demangled name says which macro produced them ("peer macro @State expansion of x", "freestanding macro expansion of Preview");
-- implicit members reported on a type's macro attribute line.
+**`swift.index.macros` (compiler group)** discovers every expansion the compiler recorded, for any macro. It recognises definitions whose demangled name says which macro produced them, and implicit members reported on a type's macro attribute line.
 
-**`swift.macro.expansion` (the table in `src/ios/macros.ts`)** predicts what known macros generate. It is the only source without an index or outside the indexed files. Inside them, each prediction is confirmed or denied by the compiler.
+**`swift.macro.expansion` (the table in `src/ios/macros.ts`)** predicts what each known macro generates. It is the only source for syntax-only builds and unindexed files; inside indexed files each prediction is confirmed or denied by the compiler.
+
+The table covers:
+
+| Group | Macros |
+|---|---|
+| Apple | `@Observable`, `@Model`, `@ModelActor`, `@Entry`, `@State` (a macro in the current SDK), `@Generable`, `@Animatable`, `@DebugDescription`, `@TaskLocal`, `#Preview`, `#Playground`, `@Test`, `@Suite` |
+| Point-Free | `@Reducer`, `@ObservableState`, `@CasePathable`, `@DependencyClient`, `@DependencyEndpoint`, `@Presents`, `@ViewAction`, `@Perceptible` |
+| Third-party | `@Mockable`, `@Spyable`, `@MemberwiseInit` |
+| Markers (no expansion of their own) | `@ObservationIgnored`, `@Attribute`, `@Relationship`, `@Transient`, `@Guide`, ... |
+
+Results (index build):
 
 | Macro | Countries | IceCubes | Kickstarter |
 |---|---|---|---|
-| `@Observable` | — | 463 table, all confirmed | 52 table, all confirmed |
-| `@Model` | 35 table confirmed + 3 index-only | 54 confirmed + 5 index-only | — |
+| `@Observable` | — | 463 confirmed | 52 confirmed |
+| `@Model` | 38 confirmed | 59 confirmed | — |
+| `@ModelActor` | 2 confirmed | — | — |
 | `@Entry` | 2 confirmed | 26 confirmed | 2 confirmed |
+| `@State` | 5 confirmed | 206 confirmed, 3 denied | 23 confirmed |
+| `@Generable` | — | 4 confirmed | — |
 | `#Preview` | 3 confirmed | 10 confirmed | 17 confirmed |
-| `@Suite` | 36 confirmed | 6 table-only (tests not indexed) | 2 confirmed |
-| `@Test` | 160 confirmed + 80 index-only | 58 table-only (tests not indexed) | 24 confirmed + 12 index-only |
-| `@State` (not in the table) | 5 index-only | 206 index-only | 23 index-only |
-| `@ModelActor` (not in the table) | 2 index-only | — | — |
-| `@Generable` (Foundation Models, not in the table) | — | 4 index-only | — |
+| `@Suite` | 36 confirmed | 6 (tests not indexed) | 2 confirmed |
+| `@Test` | 240 confirmed | 87 (tests not indexed) | 36 confirmed |
+| Expansions the index found beyond the table | 0 | 0 | 0 |
 
-- Every table prediction in an indexed file is confirmed: 236, 553 and 97 declarations. None is denied.
-- The index found what the table does not know:
-  - SwiftUI's `@State` is a macro in this SDK: each `@State` property gets a peer `_initialStoredValue_`.
-  - `@ModelActor` and `@Generable` are not in the table at all.
-  - `@Model` generates one more member (`_SwiftDataNoType`), and `@Test` one more helper per test.
-- Outside the index (IceCubes' tests, every syntax-only build), only the table's predictions exist, as `single` claims.
+- **Coverage.** The table now predicts every expansion the compiler recorded in these apps, so syntax-only builds get the same generated declarations (as `single` claims).
+- **`@State` rule.** Its expansion was measured, not assumed: the compiler adds a peer `_initialStoredValue_` exactly for `private` / `fileprivate` `@State` properties with an initial value (explicit, or the implicit `nil` of an optional).
+- **The 3 IceCubes denials.** The rule is right for 234 of the 237 indexed cases. The 3 exceptions are the properties of `MediaPickerPanelView`, where the compiler chose the property-wrapper form instead: backing `__isPhotosPickerPresented` and a memberwise initializer, no peer. With an index the compiler's verdict wins, so those 3 are denied; without one the table over-predicts them.
+- **Earlier additions.** `@State`, `@ModelActor`, `@Generable`, `@Model`'s `_SwiftDataNoType` and `@Test`'s third helper were added after the index discovered them.
 
-`@Test` predictions are matched by position (inside the test function's own lines). The compiler's mangled names compress words the enclosing type already used: `storeCountries` in `CountriesDBRepositoryTests` is written `05storeC0`. Each build runs Xcode's demangler once, batched, over the index's mangled definition names (Countries 78 of 87 demangled, IceCubes 284 of 285, Kickstarter 216 of 248; the rest come back unchanged). Index discovery uses the demangled names to identify the macro; mangled names that do not demangle to a macro expansion are not guessed at.
+`@Test` predictions are matched by position (inside the test function's own lines). The compiler's mangled names compress words the enclosing type already used: `storeCountries` in `CountriesDBRepositoryTests` is written `05storeC0`. Each build runs Xcode's demangler once, batched, over the index's mangled definition names; index discovery uses the demangled names to identify the macro.
 
 Two corrections were found while doing this:
 - Swift Testing in this toolchain generates static `testContentRecord` / `generator` members, not a container struct. The table follows the observed expansion.

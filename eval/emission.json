@@ -580,8 +580,8 @@
   },
   "swift.function": {
    "countries": 19,
-   "icecubes": 69,
-   "kickstarter": 776
+   "icecubes": 89,
+   "kickstarter": 782
   },
   "swift.identifiable": {
    "icecubes": 75,
@@ -599,7 +599,7 @@
   },
   "swift.macro-generated": {
    "countries": 326,
-   "icecubes": 832,
+   "icecubes": 861,
    "kickstarter": 132
   },
   "swift.main-actor": {
@@ -614,7 +614,7 @@
   },
   "swift.method": {
    "countries": 422,
-   "icecubes": 1166,
+   "icecubes": 1175,
    "kickstarter": 10211
   },
   "swift.objc-exposed": {
@@ -624,7 +624,7 @@
   },
   "swift.property": {
    "countries": 372,
-   "icecubes": 4018,
+   "icecubes": 4021,
    "kickstarter": 18290
   },
   "swift.property-wrapper-type": {
@@ -837,11 +837,11 @@
   "lang.declares": {
    "countries": 174,
    "icecubes": 891,
-   "kickstarter": 6316
+   "kickstarter": 6310
   },
   "lang.has-member": {
    "countries": 866,
-   "icecubes": 6153,
+   "icecubes": 6165,
    "kickstarter": 34309
   },
   "lang.has-type": {
@@ -876,7 +876,7 @@
   },
   "swift.expands-to": {
    "countries": 326,
-   "icecubes": 832,
+   "icecubes": 864,
    "kickstarter": 132
   },
   "swift.extends-type": {

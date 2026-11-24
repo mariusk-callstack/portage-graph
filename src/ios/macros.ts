@@ -41,9 +41,11 @@ export interface AddedConformance { type: string; protocol: string; macro: strin
 export interface MacroExpansion { generated: GeneratedDecl[]; conformances: AddedConformance[]; unknown: { source: string; macro: string; file: string; line: number }[] }
 
 /** Macros that only mark declarations for another macro (no expansion of their own here). */
-const MARKERS = new Set(["ObservationIgnored", "ObservationTracked", "Attribute", "Relationship", "Transient", "Unique", "Previewable", "ObservationStateIgnored", "CasePathable"]);
+const MARKERS = new Set(["ObservationIgnored", "ObservationTracked", "Attribute", "Relationship", "Transient", "Unique", "Previewable", "ObservationStateIgnored", "CasePathable",
+  "Guide", "AnimatableIgnored", "PerceptionIgnored", "Init", "InitWrapper", "InitRaw", "MockableIgnored", "Index"]);
 /** Attached macros this table knows (the rest of a declaration's attributes are wrappers or language attributes). */
-export const KNOWN_MACROS = new Set(["Entry", "Observable", "Model", "ObservableState", "Perceptible", "Reducer", "CasePathable", "DependencyClient", "Presents", "ViewAction", "Test", "Suite"]);
+export const KNOWN_MACROS = new Set(["Entry", "Observable", "Model", "ObservableState", "Perceptible", "Reducer", "CasePathable", "DependencyClient", "Presents", "ViewAction", "Test", "Suite",
+  "State", "ModelActor", "Generable", "Animatable", "DebugDescription", "TaskLocal", "DependencyEndpoint", "Mockable", "Spyable", "MemberwiseInit"]);
 
 /** @Entry: the extended values type → the key protocol of its generated key struct. */
 const ENTRY_KEYS: Record<string, string> = { EnvironmentValues: "EnvironmentKey", FocusedValues: "FocusedValueKey", Transaction: "TransactionKey", ContainerValues: "ContainerValueKey" };
@@ -91,6 +93,7 @@ export function expandMacros(sym: SymbolTable, files: Map<string, SFile>): Macro
       member(t, { kind: "property", declKind: "var", name: "persistentBackingData" }, "@Model", t.line);
       member(t, { kind: "property", declKind: "var", name: "schemaMetadata" }, "@Model", t.line);
       member(t, { kind: "function", declKind: "init", name: "init", sig: "init(backingData:)" }, "@Model", t.line);
+      add({ kind: "type", declKind: "struct", name: "_SwiftDataNoType", qname: `${t.q}._SwiftDataNoType`, module: t.module, file: t.file, line: t.line, macro: "@Model", source: t.id, owner: t.id, conformsTo: [], indexName: /^_SwiftDataNoType$/ });
       observationMembers(t, "@Model");
     }
     if (attr(own, "ObservableState")) {
@@ -122,10 +125,41 @@ export function expandMacros(sym: SymbolTable, files: Map<string, SFile>): Macro
       const props = storedVars(t).map((v) => `${v.name}:`).join("");
       if (props) member(t, { kind: "function", declKind: "init", name: "init", sig: `init(${props})` }, "@DependencyClient", t.line);
     }
+    if (attr(own, "ModelActor")) {
+      // SwiftData: an actor with a model executor and container (conformance ModelActor)
+      conform(t, "ModelActor", "@ModelActor");
+      member(t, { kind: "property", declKind: "var", name: "modelExecutor" }, "@ModelActor", t.line);
+      member(t, { kind: "property", declKind: "var", name: "modelContainer" }, "@ModelActor", t.line);
+    }
+    if (attr(own, "Generable")) {
+      // Foundation Models: guided-generation schema, the generated content, a partially generated mirror type
+      conform(t, "Generable", "@Generable");
+      member(t, { kind: "property", declKind: "var", name: "generationSchema" }, "@Generable", t.line);
+      member(t, { kind: "property", declKind: "var", name: "generatedContent" }, "@Generable", t.line);
+      if (!t.members.some((m) => m.name === "id")) member(t, { kind: "property", declKind: "var", name: "id" }, "@Generable", t.line);
+      add({ kind: "type", declKind: "struct", name: "PartiallyGenerated", qname: `${t.q}.PartiallyGenerated`, module: t.module, file: t.file, line: t.line, macro: "@Generable", source: t.id, owner: t.id, conformsTo: [], indexName: /^PartiallyGenerated$/ });
+    }
+    if (attr(own, "Animatable")) {
+      // SwiftUI (iOS 26): animatableData over the animatable stored properties
+      conform(t, "Animatable", "@Animatable");
+      member(t, { kind: "property", declKind: "var", name: "animatableData" }, "@Animatable", t.line);
+    }
+    if (attr(own, "DebugDescription")) member(t, { kind: "property", declKind: "var", name: "_lldb_summary" }, "@DebugDescription", t.line, /_lldb_summary/);
+    if (attr(own, "MemberwiseInit")) {
+      const props = storedVars(t).map((v) => `${v.name}:`).join("");
+      member(t, { kind: "function", declKind: "init", name: "init", sig: `init(${props})` }, "@MemberwiseInit", t.line, /^init\(/);
+    }
+    if ((attr(own, "Mockable") || attr(own, "Spyable")) && t.declKind === "protocol") {
+      // test doubles generated next to the protocol: MockX (Mockable), XSpy (Spyable)
+      const mock = attr(own, "Mockable");
+      const name = mock ? `Mock${t.name}` : `${t.name}Spy`;
+      const id = add({ kind: "type", declKind: "class", name, qname: t.parent ? `${sym.typeById.get(t.parent)?.q ?? ""}.${name}`.replace(/^\./, "") : name, module: t.module, file: t.file, line: t.line, macro: mock ? "@Mockable" : "@Spyable", source: t.id, conformsTo: [], indexName: new RegExp(`^${esc(name)}$`) });
+      out.conformances.push({ type: id, protocol: t.id, macro: mock ? "@Mockable" : "@Spyable", file: t.file, line: t.line });
+    }
     if (attr(own, "Suite")) {
       // Swift Testing: a file-scope test content record and its generator (mangled `$s…<Type>…5SuitefMp_…`)
       for (const [part, kind, declKind] of [["testContentRecord", "property", "var"], ["generator", "function", "free-func"]] as const) {
-        add({ kind, declKind, name: `$suite_${part}(${t.name})`, qname: `$suite_${part}(${t.q})`, module: t.module, file: t.file, line: t.line, macro: "@Suite", source: t.id, conformsTo: [], indexName: new RegExp(`^\\$s.*5SuitefMp_.*${part}`) });
+        add({ id: kind === "property" ? ids.prop(t.module, undefined, `$suite_${part}(${t.q})`) : ids.func(t.module, undefined, `$suite_${part}(${t.q})`), kind, declKind, name: `$suite_${part}(${t.name})`, qname: `$suite_${part}(${t.q})`, module: t.module, file: t.file, line: t.line, macro: "@Suite", source: t.id, conformsTo: [], indexName: new RegExp(`^\\$s.*5SuitefMp_.*${part}`) });
       }
     }
   }
@@ -147,11 +181,23 @@ export function expandMacros(sym: SymbolTable, files: Map<string, SFile>): Macro
       add({ kind: "property", declKind: "var", name: "defaultValue", qname: `${keyQ}.defaultValue`, module: m.module, file: m.file, line: d.l, macro: "@Entry", source: m.id, owner: keyId, conformsTo: [], indexName: /^defaultValue$/ });
     }
     if (d.k === "var" && attr(d, "Presents") && owner) member(owner, { kind: "property", declKind: "var", name: `_${m.name}` }, "@Presents", d.l);
+    // SwiftUI's @State is a macro in the current SDK: it stores the initial value of a private state property in a peer
+    // static `_initialStoredValue_`. Measured on the evaluation apps: generated exactly for private / fileprivate
+    // properties that have an initial value — explicit, or the implicit nil of an optional.
+    const statePeer = (dd: SDecl) => (dd.mods ?? []).some((x) => x === "private" || x === "fileprivate") && (!!dd.hasInit || /[?!]\s*$/.test(dd.t ?? ""));
+    if (d.k === "var" && attr(d, "State") && owner && statePeer(d)) {
+      add({ id: ids.prop(owner.module, owner.q, `$State._initialStoredValue_(${m.name})`), kind: "property", declKind: "var", name: `$State._initialStoredValue_(${m.name})`, qname: `${owner.q}.$State._initialStoredValue_(${m.name})`, module: owner.module, file: m.file, line: d.l, macro: "@State", source: m.id, owner: owner.id, conformsTo: [], indexName: /_initialStoredValue_/, range: [d.l, d.el] });
+    }
+    if (d.k === "var" && attr(d, "TaskLocal")) {
+      // Swift 6: `@TaskLocal static var x` → peer storage `$x: TaskLocal<T>`
+      add({ id: owner ? ids.prop(owner.module, owner.q, `$${m.name}`) : ids.prop(m.module, undefined, `$${m.name}`), kind: "property", declKind: "var", name: `$${m.name}`, qname: `${m.ownerQ ? `${m.ownerQ}.` : ""}$${m.name}`, module: m.module, file: m.file, line: d.l, macro: "@TaskLocal", source: m.id, ...(owner ? { owner: owner.id } : {}), conformsTo: [], indexName: new RegExp(`^\\$${esc(m.name)}$`), range: [d.l, d.el] });
+    }
+    if (d.k === "var" && attr(d, "DependencyEndpoint") && owner) member(owner, { kind: "property", declKind: "var", name: `_${m.name}` }, "@DependencyEndpoint", d.l);
     if (d.k === "func" && attr(d, "Test")) {
       // Swift Testing: each @Test function gets a static test content record and generator on its type (mangled `$s…<func>4TestfMp_…`)
-      for (const [part, kind, declKind] of [["testContentRecord", "property", "var"], ["generator", "function", owner ? "func" : "free-func"]] as const) {
+      for (const [part, kind, declKind] of [["testContentRecord", "property", "var"], ["generator", "function", owner ? "func" : "free-func"], ["helper", "function", owner ? "func" : "free-func"]] as const) {
         const name = `$test_${part}(${m.name})`;
-        add({ kind, declKind, name, qname: `${m.ownerQ ? `${m.ownerQ}.` : ""}${name}`, module: m.module, file: m.file, line: d.l, macro: "@Test", source: m.id, ...(owner ? { owner: owner.id } : {}), conformsTo: [], indexName: new RegExp(`^\\$s.*4TestfMp_.*${part}`) }); // matched within this test's lines: its mangled name may compress the function name
+        add({ id: kind === "property" ? ids.prop(m.module, m.ownerQ, name) : ids.func(m.module, m.ownerQ, name), kind, declKind, name, qname: `${m.ownerQ ? `${m.ownerQ}.` : ""}${name}`, module: m.module, file: m.file, line: d.l, macro: "@Test", source: m.id, ...(owner ? { owner: owner.id } : {}), conformsTo: [], indexName: part === "helper" ? /4TestfMp_\d+Z?[0-9a-f]{12,}fMu_/ : new RegExp(`^\\$s.*4TestfMp_.*${part}`) }); // matched within this test's lines: its mangled name may compress the function name; the helper has a hash-only name
       }
     }
     for (const a of d.attrs ?? []) {
@@ -162,6 +208,10 @@ export function expandMacros(sym: SymbolTable, files: Map<string, SFile>): Macro
 
   // ---- freestanding declaration macros
   for (const [file, f] of files) for (const mac of f.macros) {
+    if (mac.n === "Playground") {
+      add({ kind: "type", declKind: "struct", name: `$Playground(${file.split("/").pop()}:${mac.l})`, qname: `$Playground(${file.split("/").pop()}:${mac.l})`, module: sym.moduleOf(file), file, line: mac.l, macro: "#Playground", source: ids.file(file), conformsTo: [], indexName: /Playground/ });
+      continue;
+    }
     if (mac.n !== "Preview") continue;
     const module = sym.moduleOf(file);
     // `#Preview { ... }` → a file-scope struct conforming to PreviewRegistry (mangled `$s…PreviewfMf_15PreviewRegistryfMu_`)

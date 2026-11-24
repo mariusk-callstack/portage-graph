@@ -69,6 +69,8 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.store.edges("swift.expands-to", { from: id("FeedViewModel"), to: "p:MiniApp/FeedViewModel#_$observationRegistrar" }).length).toBe(1);
     expect(r.store.edges("swift.expands-to", { from: id("FeedViewModel"), to: "p:MiniApp/FeedViewModel#_items" }).length).toBe(1);
     expect(r.store.edges("lang.conforms", { from: id("SessionStore"), to: "x:Observation/Observable" }).length).toBe(1);
+    // SwiftUI's @State is a macro in the current SDK: one peer per property
+    expect(r.store.edges("swift.expands-to", { from: "p:MiniApp/FeedView#composing", to: "p:MiniApp/FeedView#$State._initialStoredValue_(composing)" }).length).toBe(1);
     const preview = r.nodes.all().find((n) => n.name.startsWith("$Preview(Feed.swift"));
     expect(preview && r.store.hasLabel(preview.id, "swift.macro-generated")).toBe(true);
     // generated declarations never get roles
