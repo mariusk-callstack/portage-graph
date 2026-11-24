@@ -10,7 +10,7 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 
 ## 0. Held-out apps: Signal and Pocket Casts (2026-11-24)
 
-Neither app was used to write rules. Indexes come from `prepare` (build-for-testing), text and index truth were regenerated, and role labels (40 types per app) were made blind from source by one model each. Two apps is a small sample. Firefox was dropped (needs its bootstrap). Pocket Casts needed `make external_contributor`, `RBENV_VERSION`, and two scheme-picker fixes.
+**Not clean held-out apps:** Signal (discovery-3 corpus) and Wikipedia (discovery rounds) appear in the earlier research that shaped the methods; Pocket Casts was a research held-out app. The first-pass rows predate any fix made from Signal or Pocket Casts in this library. **Reset:** the first runs reused existing checkouts; all three were repeated from fresh clones at the same commits with empty build folders, and every construct and role number was identical. Indexes come from `prepare` (build-for-testing), text and index truth were regenerated, and role labels (40 types per app) were made blind from source by one model each. Two apps is a small sample. Firefox was dropped (needs its bootstrap). Pocket Casts needed `make external_contributor`, `RBENV_VERSION`, and two scheme-picker fixes.
 
 **First pass = the code before any fix made from these apps.** "Now" includes fixes derived from Signal, so Signal's "now" row is no longer held out.
 
