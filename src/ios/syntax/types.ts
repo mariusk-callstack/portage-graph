@@ -39,7 +39,8 @@ export interface SRef {
 }
 export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean }
 export interface SSite { d: number; callee: string; base?: string; l: number; c: number; args: SArg[]; r?: string }
-export interface SBinding { d: number; n: string; l: number; ctor?: string; ctorQ?: string; call?: string; callBase?: string; t?: string; cast?: string }
+/** A local binding, visible from line `l` to line `e`. */
+export interface SBinding { d: number; n: string; l: number; e: number; ctor?: string; ctorQ?: string; call?: string; callBase?: string; t?: string; cast?: string }
 /** Where a value goes: returned (`ret`), assigned to a name (`set`), or put in an array with a name (`add`). */
 export interface SFlow { d: number; k: "ret" | "set" | "add"; n?: string; l: number; v: SArg }
 export interface SFile {

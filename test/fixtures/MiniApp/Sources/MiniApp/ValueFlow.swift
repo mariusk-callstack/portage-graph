@@ -25,3 +25,21 @@ final class SecondFlowController: UIViewController {}
 final class MadeFlowController: UIViewController {}
 final class CardFlowController: UIViewController {}
 final class OtherFlowController: UIViewController {}
+
+final class ShadowAlphaController: UIViewController {}
+final class ShadowBetaController: UIViewController {}
+final class ShadowGammaController: UIViewController {}
+// the same local name in sibling scopes, and a property of that name used outside them
+final class ShadowHostController: UIViewController {
+  let vc = ShadowGammaController()
+  func open(_ first: Bool) {
+    if first {
+      let vc = ShadowAlphaController()
+      navigationController?.pushViewController(vc, animated: true)
+    } else {
+      let vc = ShadowBetaController()
+      present(vc, animated: true)
+    }
+    addChild(vc)
+  }
+}

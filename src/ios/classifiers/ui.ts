@@ -7,7 +7,7 @@ import { ensureExternal, type IosFacts } from "../extract.js";
 import { externalType } from "../frameworks.js";
 import { parseTypeText, type MemberSym, type TypeSym } from "../symbols.js";
 import type { SArg, SDecl, SFile, SRef, SSite } from "../syntax/types.js";
-import { attrNames, findMember, ownerTypeOf, resolveCall, sourceOf, typeOfIdent, wrappersOf } from "./language.js";
+import { attrNames, findMember, localBinding, ownerTypeOf, resolveCall, sourceOf, typeOfIdent, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
 import { flowTargets } from "./valueflow.js";
 
@@ -59,7 +59,7 @@ function resolveConstruct(facts: IosFacts, file: string, r: SRef): TypeSym | und
 export function resolveProp(facts: IosFacts, file: string, r: SRef): MemberSym | undefined {
   let owner: TypeSym | undefined;
   if (!r.q || r.q === "self") owner = ownerTypeOf(facts, file, r.d);
-  else owner = typeOfIdent(facts, file, r.d, r.q);
+  else owner = typeOfIdent(facts, file, r.d, r.q, r.l);
   if (!owner) return undefined;
   const m = findMember(facts, owner, r.n, undefined, ["var", "func"]);
   if (m && m.kind === "var" && !m.decl.computed && !m.decl.t?.includes("View")) return undefined;
@@ -324,7 +324,7 @@ export const swiftuiState: Classifier<IosFacts> = {
       const a = s.args[0]!;
       let t: TypeSym | undefined;
       if (a.ctors?.length) { const r = sym.resolveName(a.ctors[0]!, undefined, file, s.d); if (r && !r.external) t = sym.typeById.get(r.id); }
-      else if (a.ident) t = typeOfIdent(facts, file, s.d, a.ident);
+      else if (a.ident) t = typeOfIdent(facts, file, s.d, a.ident, s.l);
       if (!t) continue;
       ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.provides-environment", t.id, 0.9, [ev(file, s.l, s.callee, a.text)]);
     }
@@ -345,7 +345,7 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
   const ident = a.ident ?? root;
   if (ident) {
     const f = facts.files.get(file)!;
-    const b = f.bindings.filter((x) => x.d === s.d && x.n === ident).pop();
+    const b = localBinding(f, s.d, ident, s.l);
     // a navigation / hosting controller built from another controller or view: the screen is what it wraps
     const wrapperId = b?.ctor ? byName(b.ctor) : undefined;
     const isNavWrapper = !!wrapperId && (ctx.hasLabel(wrapperId, "ios.uikit.view-controller.navigation") || ctx.hasLabel(wrapperId, "ios.swiftui.hosting-controller"));
@@ -371,7 +371,7 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
       const t = m ? ok(memberReturn(ctx, m, accept)) : undefined;
       if (t) return { t, conf: 0.8, how: `maker ${b.call}` };
     }
-    const t = typeOfIdent(facts, file, s.d, ident);
+    const t = typeOfIdent(facts, file, s.d, ident, s.l);
     if (t && accept(t.id)) return { t, conf: 0.88, how: `identifier ${ident}` };
   }
   if (a.call && a.callBase && /^[A-Z]/.test(a.callBase)) {
@@ -431,7 +431,7 @@ export function systemScreen(facts: IosFacts, file: string, s: SSite, a: SArg): 
   if (a.callBase && isScreen(a.callBase)) return { name: a.callBase, how: `factory ${a.callBase}.${a.call}` };
   if (!a.ident) return undefined;
   const f = facts.files.get(file)!;
-  const b = f.bindings.filter((x) => x.d === s.d && x.n === a.ident && x.l <= s.l).pop();
+  const b = localBinding(f, s.d, a.ident, s.l);
   if (b) {
     for (const [name, how] of [[b.ctor, "construction"], [clean(b.cast), "cast"], [clean(b.t), "annotation"], [b.callBase, `factory ${b.callBase}.${b.call}`]] as const) if (isScreen(name)) return { name: parseTypeText(name!)?.base ?? name!, how: `${a.ident}: ${how}` };
     return undefined;
@@ -530,7 +530,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
     const isAlertArg = (file: string, s: SSite, a: SArg) => {
       if (a.ctors?.includes("UIAlertController") || /UIAlertController/.test(a.text)) return true;
       if (!a.ident) return false;
-      const b = facts.files.get(file)!.bindings.filter((x) => x.d === s.d && x.n === a.ident).pop();
+      const b = localBinding(facts.files.get(file)!, s.d, a.ident, s.l);
       return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
     };
     const sym0 = facts.sym;

@@ -8,7 +8,7 @@ import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType } from "../frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
 import { parseTypeText, type MemberSym, type Resolution, type TypeSym } from "../symbols.js";
-import type { SDecl, SFile, SRef } from "../syntax/types.js";
+import type { SBinding, SDecl, SFile, SRef } from "../syntax/types.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -256,13 +256,20 @@ export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: stri
   return undefined;
 }
 
-/** The type of an identifier used inside a declaration: a property of the enclosing type, a local binding, or a parameter. */
-export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: string): TypeSym | undefined {
+/** The local binding a name means at a line: the latest one before it whose scope still holds the line. */
+export function localBinding(f: SFile, d: number, name: string, line: number): SBinding | undefined {
+  let best: SBinding | undefined;
+  for (const b of f.bindings) if (b.d === d && b.n === name && b.l <= line && line <= b.e && (!best || b.l >= best.l)) best = b;
+  return best;
+}
+
+/** The type of an identifier used at a line inside a declaration: a property of the enclosing type, a local binding, or a parameter. */
+export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: string, line: number): TypeSym | undefined {
   const { sym } = facts;
   const f = facts.files.get(file)!;
   const name = ident.replace(/^[$_]/, "");
   // local binding in the same member
-  const b = f.bindings.filter((x) => x.d === d && x.n === name).pop();
+  const b = localBinding(f, d, name, line);
   if (b) {
     const text = b.cast ?? b.t ?? (b.ctor ? (b.ctorQ ? `${b.ctorQ}.${b.ctor}` : b.ctor) : undefined);
     if (text) { const r = sym.resolveTypeText(text, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
@@ -296,7 +303,7 @@ export function resolveCall(facts: IosFacts, file: string, r: SRef): MemberSym |
     return undefined;
   }
   if (r.k === "mcall" && r.q && /^[a-z_$][\w]*$/.test(r.q)) {
-    const t = typeOfIdent(facts, file, r.d, r.q);
+    const t = typeOfIdent(facts, file, r.d, r.q, r.l);
     if (t) return findMember(facts, t, r.n, r.lbl ?? "", ["func"]);
     return undefined;
   }

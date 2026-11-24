@@ -6,7 +6,7 @@ import type { EdgeFact, Finding } from "../../model/claims.js";
 import type { IosFacts } from "../extract.js";
 import { DATA_API } from "../frameworks.js";
 import { parseTypeText, type TypeSym } from "../symbols.js";
-import { findMember } from "./language.js";
+import { findMember, localBinding } from "./language.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -102,7 +102,7 @@ export const screens: Classifier<IosFacts> = {
       if (!a) continue;
       let line: number | undefined;
       if ((a.ctors ?? []).some((c) => /HostingController$/.test(c))) line = s.l;
-      else if (a.ident) { const b = fl.bindings.filter((x) => x.d === s.d && x.n === a.ident).pop(); if (b?.ctor && /HostingController$/.test(b.ctor)) line = b.l; }
+      else if (a.ident) { const b = localBinding(fl, s.d, a.ident, s.l); if (b?.ctor && /HostingController$/.test(b.ctor)) line = b.l; }
       if (line === undefined) continue;
       for (const r of fl.refs) {
         if (r.k !== "construct" || r.d !== s.d || r.l < line || r.l > line + 3) continue;

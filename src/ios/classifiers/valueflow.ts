@@ -4,7 +4,7 @@
 import type { IosFacts } from "../extract.js";
 import { parseTypeText, type MemberSym, type TypeSym } from "../symbols.js";
 import type { SArg, SBinding } from "../syntax/types.js";
-import { findMember, ownerTypeOf, typeOfIdent } from "./language.js";
+import { findMember, localBinding, ownerTypeOf, typeOfIdent } from "./language.js";
 
 const WRAPPER = /(NavigationController|HostingController)$/;
 const MAX = 6;
@@ -72,7 +72,7 @@ export function flowTargets(facts: IosFacts, file: string, d: number, arg: SArg,
         if (!m) { const fs = [...sym.ctx(f, at).visible].flatMap((mod) => sym.topLevelFunc(mod, a.call!)); if (fs.length === 1) m = fs[0]; }
       } else {
         const id = /^(?:self\.)?([a-z_]\w*)[?!]?$/.exec(base)?.[1];
-        const t = id ? typeOfIdent(facts, f, at, id) : undefined;
+        const t = id ? typeOfIdent(facts, f, at, id, at_l) : undefined;
         m = t ? findMember(facts, t, a.call, undefined, ["func", "var"]) : undefined;
       }
       if (m) returns(m, depth, conf);
@@ -82,7 +82,7 @@ export function flowTargets(facts: IosFacts, file: string, d: number, arg: SArg,
     const file0 = facts.files.get(f)!;
     // the latest binding of the name before the use (an earlier `vc` in another branch is a different variable), and
     // what is assigned or appended to it in between
-    const b = file0.bindings.filter((x) => x.d === at && x.n === a.ident && x.l <= at_l).sort((x, y) => x.l - y.l).pop();
+    const b = localBinding(file0, at, a.ident, at_l);
     const local = !!b;
     if (b) {
       const t = named(b.t, f, at);

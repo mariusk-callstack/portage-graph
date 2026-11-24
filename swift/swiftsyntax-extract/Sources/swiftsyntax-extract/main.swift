@@ -74,7 +74,7 @@ struct Site: Encodable {
   var args: [Arg]
   var r: String? = nil
 }
-struct Binding: Encodable { var d: Int; var n: String; var l: Int; var ctor: String? = nil; var ctorQ: String? = nil; var call: String? = nil; var callBase: String? = nil; var t: String? = nil; var cast: String? = nil }
+struct Binding: Encodable { var d: Int; var n: String; var l: Int; var e: Int; var ctor: String? = nil; var ctorQ: String? = nil; var call: String? = nil; var callBase: String? = nil; var t: String? = nil; var cast: String? = nil }
 /// Where a value goes: returned by a declaration (`ret`), assigned to a name (`set`), or put in an array with a name (`add`).
 struct Flow: Encodable { var d: Int; var k: String; var n: String? = nil; var l: Int; var v: Arg }
 struct Import: Encodable { var m: String; var l: Int; var testable: Bool? = nil }
@@ -138,6 +138,19 @@ final class Extractor: SyntaxVisitor {
   }
   func endLine(_ n: some SyntaxProtocol) -> Int { conv.location(for: n.endPositionBeforeTrailingTrivia).line }
   var curDecl: Int { declStack.last ?? -1 }
+  /// The last line where a local binding is visible: the end of the block, closure or case that declares it
+  /// (for `if let` / `while let`, the body it guards).
+  func scopeEnd(_ n: some SyntaxProtocol) -> Int {
+    let condition = n.is(OptionalBindingConditionSyntax.self)
+    var p = n.parent
+    while let x = p {
+      if condition, let i = x.as(IfExprSyntax.self) { return endLine(i.body) }
+      if condition, let w = x.as(WhileStmtSyntax.self) { return endLine(w.body) }
+      if x.is(CodeBlockSyntax.self) || x.is(ClosureExprSyntax.self) || x.is(SwitchCaseSyntax.self) || x.is(AccessorBlockSyntax.self) || x.is(SourceFileSyntax.self) { return endLine(x) }
+      p = x.parent
+    }
+    return Int(Int32.max)
+  }
 
   func attrs(_ a: AttributeListSyntax) -> [Attr]? {
     let r: [Attr] = a.compactMap { el in
@@ -286,7 +299,7 @@ final class Extractor: SyntaxVisitor {
   /// `if let x = e` / `guard let x = e as? T`: a local binding like `let x = e` (the cast names the type).
   override func visit(_ n: OptionalBindingConditionSyntax) -> SyntaxVisitorContinueKind {
     guard let id = n.pattern.as(IdentifierPatternSyntax.self) else { return .visitChildren }
-    var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0)
+    var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0, e: scopeEnd(n))
     bd.t = n.typeAnnotation?.type.trimmedDescription
     guard let v = n.initializer?.value else { return .visitChildren } // `if let x {` shorthand rebinds x: keep its earlier binding
     describeValue(v, into: &bd)
@@ -300,7 +313,7 @@ final class Extractor: SyntaxVisitor {
       // a local binding: record what it holds
       for b in n.bindings {
         guard let id = b.pattern.as(IdentifierPatternSyntax.self) else { continue }
-        var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0)
+        var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0, e: scopeEnd(n))
         bd.t = b.typeAnnotation?.type.trimmedDescription
         if let v = b.initializer?.value { describeValue(v, into: &bd); if v.is(ArrayExprSyntax.self) { recordFlow("add", id.identifier.text, v) } else if v.is(IfExprSyntax.self) || v.is(SwitchExprSyntax.self) || v.is(TernaryExprSyntax.self) { recordFlow("set", id.identifier.text, v) } }
         out.bindings.append(bd)

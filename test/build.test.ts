@@ -37,6 +37,12 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.store.hasLabel("x:MessageUI/MFMailComposeViewController", "app.screen")).toBe(false); // an SDK screen is not a project screen
     expect(edge("SettingsScreenController", "ios.uikit.push", "SearchScreenController")).toBe(true);
   });
+  it("a local name means the binding in scope at its use", () => {
+    const shows = (type: string) => ["ShadowAlphaController", "ShadowBetaController", "ShadowGammaController"].filter((n) => edge("ShadowHostController", type, n));
+    expect(shows("ios.uikit.push")).toEqual(["ShadowAlphaController"]);
+    expect(shows("ios.uikit.present")).toEqual(["ShadowBetaController"]);
+    expect(shows("ios.uikit.add-child")).toEqual(["ShadowGammaController"]);
+  });
   it("value flow: weakly typed locals, makers and shadowed names", () => {
     expect(edge("FlowHomeController", "ios.uikit.present", "FirstFlowController")).toBe(true);
     expect(edge("FlowHomeController", "ios.uikit.present", "SecondFlowController")).toBe(true);
