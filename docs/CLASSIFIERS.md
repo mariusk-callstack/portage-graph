@@ -23,7 +23,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
 | [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 5 relationships |
-| [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 51 labels, 0 relationships |
+| [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 53 labels, 0 relationships |
+| [`ios.rule.delegate-methods`](#iosruledelegate-methods) | L2 | node | syntax | syntax | implemented | 1 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
 | [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
 | [`ios.swiftui.composition`](#iosswiftuicomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 4 relationships |
@@ -259,7 +260,18 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.inherits`, `lang.conforms`
 - Strategy: framework-rules. Alternatives: LLM (not needed: exact given the closure)
 - Limitations: App-private UI frameworks (Telegram ComponentFlow) need a user table entry.
-- Emits labels: `ios.swiftui.view`, `ios.swiftui.native-view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.framework.delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
+- Emits labels: `ios.swiftui.view`, `ios.swiftui.native-view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.external.delegate`°, `ios.thirdparty.delegate`, `ios.framework.delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
+
+## ios.rule.delegate-methods
+
+**Delegate-style methods** — Second signal for third-party delegates: the type implements a method taking the delegating object (STPApplePayContextDelegate → a func with an STPApplePayContext parameter).
+
+- Layers: L2.framework; scope ios; target node; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: member signatures; labels: —; relationships: `lang.conforms`
+- Strategy: AST. Alternatives: —
+- Limitations: Silent for delegates whose methods take no delegating object (callback-only protocols).
+- Emits labels: `ios.thirdparty.delegate`
 
 ## ios.rule.framework-attributes
 

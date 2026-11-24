@@ -317,7 +317,9 @@ export class SymbolTable {
   externalId(name: string, module?: string, kind?: string): string {
     const tableMod = externalType(name)?.module;
     const id = ids.external(tableMod ?? "ext", name);
-    if (!this.externals.has(id)) this.externals.set(id, { module: tableMod ?? module ?? guessModule(name), name, ...(kind ? { kind } : {}) });
+    const prev = this.externals.get(id);
+    if (!prev) this.externals.set(id, { module: tableMod ?? module ?? guessModule(name), name, ...(kind ? { kind } : {}) });
+    else if (prev.module === "_" && module && module !== "_" && !tableMod) prev.module = module; // syntax saw it first; the index (USR) knows the module
     return id;
   }
 

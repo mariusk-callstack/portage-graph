@@ -120,7 +120,7 @@ add(["NSCoding", "NSSecureCoding", "NSCopying"], proto("Foundation", []));
 /** UIKit / Foundation delegate protocols (the narrow ios.uikit.delegate reading). */
 const UIKIT_FOUNDATION_DELEGATE = /^(UI|NS|URLSession|XMLParser|FileManager|Stream|Port|NetService)\w*Delegate$/;
 /** Apple framework prefixes used for the *Delegate / *DataSource conformance rule. */
-const APPLE_PREFIX = /^(UI|NS|WK|MK|CL|AV|SK|PH|UN|MF|SF|CN|AS|QL|GK|CB|EK|MC|WC|PK|AR|SC|VN|CK|HK|IN|EA|NE|MP|CX|PDF|LP|SL|CA|CI|CT|GLK|MTK|URLSession|XMLParser|NSFetchedResults|NSURLConnection|NetService|Stream|Port|NSCache|NSKeyedUnarchiver|NSKeyedArchiver)/;
+const APPLE_PREFIX = /^(UI|NS|WK|MK|CL|AV|SK|PH|UN|MF|SF|CN|AS|QL|GK|CB|EK|MC|WC|PK|AR|SC|VN|CK|HK|IN|EA|NE|MP|CX|PDF|LP|SL|CA|CI|CT|GLK|MTK|CP|NFC|RP|NI|HM|IC|TK|GC|MX|URLSession|XMLParser|NSFetchedResults|NSURLConnection|NetService|Stream|Port|NSCache|NSKeyedUnarchiver|NSKeyedArchiver)/;
 
 /** Apple delegate protocols without a framework prefix (SwiftUI). */
 const APPLE_UNPREFIXED_DELEGATES = new Set(["DropDelegate"]);

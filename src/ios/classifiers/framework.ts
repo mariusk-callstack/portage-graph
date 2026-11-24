@@ -6,13 +6,13 @@ import type { EdgeFact } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import { concept } from "../../ontology/index.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
-import { externalType } from "../frameworks.js";
+import { APPLE_MODULES, externalType } from "../frameworks.js";
 import { attrNames, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 
-interface Reached { name: string; confidence: number; path: string[]; via: string }
+interface Reached { name: string; confidence: number; path: string[]; via: string; module?: string }
 
 /** External framework types a project type reaches through trusted supertype edges (and the table's own hierarchy). */
 export function closure(ctx: Ctx, typeId: string): Reached[] {
@@ -30,13 +30,13 @@ export function closure(ctx: Ctx, typeId: string): Reached[] {
       const conf = Math.min(cur.conf, f.confidence);
       const via = cur.via || (f.decidedBy ?? "");
       if (n.kind === "external") {
-        const visitExt = (name: string, c: number, path: string[], depth: number) => {
+        const visitExt = (name: string, c: number, path: string[], depth: number, module?: string) => {
           if (depth > 6) return;
           const prev = out.get(name);
-          if (!prev || prev.confidence < c) out.set(name, { name, confidence: c, path, via });
+          if (!prev || prev.confidence < c) out.set(name, { name, confidence: c, path, via, ...(module && module !== "_" ? { module } : {}) });
           for (const s of externalType(name)?.supers ?? []) visitExt(s, c, [...path, s], depth + 1);
         };
-        visitExt(n.name, conf, [...cur.path, n.name], 0);
+        visitExt(n.name, conf, [...cur.path, n.name], 0, n.module);
       } else queue.push({ id: obj, conf, path: [...cur.path, n.name], via });
     }
   }
@@ -65,8 +65,51 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
     const view = best.get("ios.swiftui.view") ?? [...best].find(([c]) => c === "ios.swiftui.shape")?.[1];
     if (layer === "L2.framework" && best.has("ios.swiftui.view") && ![...best.keys()].some((c) => c.startsWith("ios.swiftui.representable"))) best.set("ios.swiftui.native-view", view!);
     for (const [c, r] of best) ctx.label(t.id, c, Math.min(0.99, r.confidence), [ev(t.file, t.line, "supertype closure", [t.name, ...r.path].join(" → "))], { attrs: { via: r.via } });
+    if (layer === "L2.framework") for (const d of thirdPartyDelegates(ctx, t.id, reached)) {
+      ctx.label(t.id, "ios.thirdparty.delegate", Math.min(0.9, d.r.confidence), [ev(t.file, t.line, "supertype closure", `${[t.name, ...d.r.path].join(" → ")} (${d.why})`)], { attrs: { via: d.r.via, protocol: d.r.name } });
+    }
   }
 }
+
+/**
+ * External *Delegate protocols a type reaches that belong to a third-party SDK: not an Apple type by the framework table,
+ * not in an Apple module (when the index names the module), and the type's files import a module that is neither Apple's
+ * nor the project's. External already means "no project source declares it", so local packages never count.
+ */
+export function thirdPartyDelegates(ctx: Ctx, typeId: string, reached = closure(ctx, typeId)): { r: Reached; why: string }[] {
+  const cands = reached.filter((r) => /Delegate$/.test(r.name) && !externalType(r.name) && !(r.module && APPLE_MODULES.has(r.module)));
+  if (!cands.length) return [];
+  const { sym, files } = ctx.facts;
+  const t = sym.types.find((x) => x.id === typeId) ?? sym.generatedTypes.find((x) => x.id === typeId);
+  if (!t) return [];
+  const typeFiles = new Set([t.file, ...t.members.map((m) => m.file)]);
+  const sdks = new Set<string>();
+  for (const f of typeFiles) for (const i of files.get(f)?.imports ?? []) {
+    const m = i.m.split(".")[0]!;
+    if (!APPLE_MODULES.has(m) && !sym.projectModules.has(m) && !m.startsWith("_")) sdks.add(m);
+  }
+  return cands.filter((r) => sdks.size || r.module).map((r) => ({ r, why: r.module ? `module ${r.module}` : `imports ${[...sdks].slice(0, 3).join(", ")}` }));
+}
+
+/** Delegate-style methods: a func of the type that takes the delegating object (STPApplePayContextDelegate → STPApplePayContext). */
+export const delegateMethods: Classifier<IosFacts> = {
+  id: "ios.rule.delegate-methods",
+  after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    for (const t of sym.types) {
+      if (t.declKind === "protocol") continue;
+      const ds = thirdPartyDelegates(ctx, t.id);
+      if (!ds.length) continue;
+      const funcs = t.members.filter((m) => m.decl.k === "func");
+      for (const d of ds) {
+        const subject = d.r.name.replace(/Delegate$/, "");
+        const hit = funcs.find((m) => (m.decl.params ?? []).some((p) => (p.t ?? "").replace(/[?!]$/, "").split(".").pop() === subject));
+        if (hit) ctx.label(t.id, "ios.thirdparty.delegate", 0.8, [ev(hit.file, hit.decl.l, "delegate-style method", `${hit.name}(… ${subject} …)`)], { attrs: { protocol: d.r.name } });
+      }
+    }
+  },
+};
 
 export const conformanceRule: Classifier<IosFacts> = { id: "swift.rule.conformance", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L1.language") };
 export const frameworkSupertypes: Classifier<IosFacts> = { id: "ios.rule.framework-supertypes", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L2.framework") };

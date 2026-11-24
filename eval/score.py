@@ -13,8 +13,8 @@ CMAP = {  # truth concept → this ontology
     "ios.uikit.representable": "ios.swiftui.representable", "ios.uikit.hosting-controller": "ios.swiftui.hosting-controller",
     "swift.isolation.main-actor": "swift.main-actor", "ios.coredata.entity": "ios.coredata.managed-object", "ios.storyboard.scene": "@ib-scene-class",
     "ios.ib.outlet": "ios.uikit.ib-outlet",
-    # strict truth (UI / NS / URLSession ... delegates) = the narrow label; "any external delegate" = the broad Apple label
-    "ios.uikit.delegate": "ios.uikit.delegate", "ios.uikit.delegate~any-external": "ios.framework.delegate", "ios.swiftui.environment-key~entry": "ios.swiftui.environment-entry",
+    # strict truth (UI / NS / URLSession ... delegates) = the narrow label; "any external delegate" = Apple or third-party (the parent label)
+    "ios.uikit.delegate": "ios.uikit.delegate", "ios.uikit.delegate~any-external": "ios.external.delegate", "ios.swiftui.environment-key~entry": "ios.swiftui.environment-entry",
     "resource.asset-catalog": "fs.resource.asset-catalog", "resource.strings": "fs.resource.strings", "resource.storyboard": "fs.resource.storyboard", "resource.xib": "fs.resource.xib",
     "resource.shader": "fs.source.metal", "build.info-plist": "fs.config.info-plist", "build.entitlements": "fs.config.entitlements", "build.xcconfig": "fs.config.xcconfig",
     "build.storekit": "fs.config.storekit", "build.test-plan": "fs.config.test-plan", "ios.coredata.model": "fs.resource.coredata-model",
@@ -33,8 +33,9 @@ ROLES = ["app.screen", "app.component", "app.navigator", "app.navigation.coordin
 FILE_LEVEL = {"resource.asset-catalog", "resource.strings", "resource.storyboard", "resource.xib", "resource.shader", "build.info-plist", "build.entitlements",
               "build.xcconfig", "build.storekit", "build.test-plan", "ios.coredata.model"}
 # a label also counts for its ontology parents when the truth lists parents explicitly
-IMPLIES = {"ios.uikit.app-delegate": ["ios.uikit.delegate", "ios.framework.delegate"], "ios.uikit.scene-delegate": ["ios.uikit.delegate", "ios.framework.delegate"],
-           "ios.uikit.delegate": ["ios.framework.delegate"]}
+IMPLIES = {"ios.uikit.app-delegate": ["ios.uikit.delegate", "ios.framework.delegate", "ios.external.delegate"], "ios.uikit.scene-delegate": ["ios.uikit.delegate", "ios.framework.delegate", "ios.external.delegate"],
+           "ios.uikit.delegate": ["ios.framework.delegate", "ios.external.delegate"], "ios.framework.delegate": ["ios.external.delegate"],
+           "ios.thirdparty.delegate": ["ios.external.delegate"]}
 
 def closure(r):
     out = set(); st = [r]
@@ -102,16 +103,42 @@ def score_types(truth_types, gtypes, concepts):
     out = {}
     for cid in concepts:
         lab = CMAP.get(cid.split("~")[0] if cid not in CMAP else cid, cid.split("~")[0])
-        tp = fp = fn = 0; exfp, exfn = [], []
+        tp = fp = fn = 0; exfp, exfn, fpk, fnk = [], [], [], []
         for t in truth_types:
             g = m.get((t["file"], t["q"])); pos = cid in t["concepts"]; pred = g is not None and any(x in g["built"] for x in (lab if isinstance(lab, tuple) else (lab,)))
             if pos and pred: tp += 1
-            elif pos: fn += 1; len(exfn) < 6 and exfn.append(f"{t['file']}::{t['q']}")
-            elif pred: fp += 1; len(exfp) < 6 and exfp.append(f"{t['file']}::{t['q']}")
+            elif pos: fn += 1; fnk.append((t["file"], t["q"])); len(exfn) < 6 and exfn.append(f"{t['file']}::{t['q']}")
+            elif pred: fp += 1; fpk.append((t["file"], t["q"])); len(exfp) < 6 and exfp.append(f"{t['file']}::{t['q']}")
         if tp + fp + fn:
             p, r, f = prf(tp, fp, fn)
-            out[cid] = {"label": lab, "truth": tp + fn, "tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f, "exFP": exfp, "exFN": exfn}
+            out[cid] = {"label": lab, "truth": tp + fn, "tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f, "exFP": exfp, "exFN": exfn, "_fp": fpk, "_fn": fnk}
     return out, dict(how)
+
+def adjudicate(text, index_truth, hand):
+    """Text-scan disagreements that a deeper truth settles in the graph's favour become truth gaps: reported, not scored.
+    index_truth: the compiler-index truth (conformance closure) for the concepts it covers; hand: verified entries
+    (eval/truth/<app>.adjudicated.json) for concepts the index truth does not cover. The text truth itself is unchanged."""
+    idx = {(t["file"], t["q"]): set(t["concepts"]) for t in (index_truth or {}).get("types", [])}
+    covered = set((index_truth or {}).get("conceptsCovered", []))
+    verdicts = {(h["concept"], h["file"], h["q"]): h for h in hand}
+    gaps = []
+    for cid, v in text.items():
+        if "_fp" not in v: continue
+        for kind, keys in (("fp", v["_fp"]), ("fn", v["_fn"])):
+            keep = []
+            for k in keys:
+                h = verdicts.get((cid, k[0], k[1]))
+                if h and h["graph"] == "right": gaps.append({"concept": cid, "file": k[0], "q": k[1], "was": kind, "by": "hand", "reason": h["reason"]}); continue
+                if cid in covered and k in idx and ((cid in idx[k]) == (kind == "fp")):
+                    gaps.append({"concept": cid, "file": k[0], "q": k[1], "was": kind, "by": "compiler index"}); continue
+                keep.append(k)
+            v[kind] -= len(keys) - len(keep)
+        v["precision"], v["recall"], v["f1"] = prf(v["tp"], v["fp"], v["fn"])
+        v["truth"] = v["tp"] + v["fn"]
+    return gaps
+
+def strip(res):
+    for v in res.values(): v.pop("_fp", None); v.pop("_fn", None)
 
 def score_files(truth_files, gfiles):
     out = {}
@@ -181,11 +208,16 @@ def score_app(app, path):
     pm, _ = score_types([dict(p, kind="property") for p in truth["properties"]], gprops, pc)
     res["text"].update({k + "@property": v for k, v in pm.items()})
     res["text"].update(score_files(truth["files"], gfiles))
-    ip = os.path.join(TRUTH, f"{app}.index.json")
+    ip = os.path.join(TRUTH, f"{app}.index.json"); it = None
     if os.path.exists(ip):
         it = json.load(open(ip))
         if it.get("types"):
             res["index"], res["indexMatch"] = score_types(it["types"], gtypes, sorted(set(it["conceptsCovered"])))
+            strip(res["index"])
+        else: it = None
+    hp = os.path.join(TRUTH, f"{app}.adjudicated.json")
+    res["truthGaps"] = adjudicate(res["text"], it, json.load(open(hp)) if os.path.exists(hp) else [])
+    strip(res["text"])
     res["roles"] = {k: score_roles(v, gtypes) for k, v in role_items(app).items()}
     return res
 
@@ -200,6 +232,9 @@ if __name__ == "__main__":
     r = score_app(app, path)
     print(f"{app}: truth types {r['truthTypes']}, graph types {r['graphTypes']}, match {r['textMatch']}")
     table("constructs vs text-scan truth", r["text"])
+    if r["truthGaps"]:
+        print(f"\ntruth gaps (text scan disagreed, a deeper truth sides with the graph; not scored): {len(r['truthGaps'])}")
+        for g in r["truthGaps"]: print(f"  {g['concept']:34} {g['was']}  {g['q']}  ({g['by']}{': ' + g['reason'] if g.get('reason') else ''})")
     if "index" in r: table("constructs vs compiler-index truth", r["index"])
     for k, v in r["roles"].items():
         print(f"\nroles vs {k}: matched {v['matched']}, with a role {v['withRole']}, right/labelled {v['rightOfLabelled']}, right/all {v['rightOfAll']}, none left silent {v['noneSilent']}")

@@ -25,6 +25,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("LegacyListViewController", "ios.uikit.view-controller")).toBe(true);
     expect(has("Item", "swift.codable")).toBe(true);
   });
+  it("third-party delegates: external protocol plus a non-Apple import; project and Apple protocols excluded", () => {
+    expect(has("CheckoutController", "ios.thirdparty.delegate")).toBe(true);
+    expect(r.store.allFindings().find((f) => f.fact.kind === "label" && f.fact.subject === id("CheckoutController") && f.fact.label === "ios.thirdparty.delegate")?.status).toBe("agreed");
+    expect(has("CheckoutController", "ios.framework.delegate")).toBe(false);
+    expect(has("ReceiptList", "ios.thirdparty.delegate")).toBe(false);
+    expect(has("TelemetrySink", "ios.thirdparty.delegate")).toBe(false);
+    expect(has("TelemetrySink", "ios.framework.delegate")).toBe(true); // HomeKit
+  });
   it("SwiftUI relationships", () => {
     expect(edge("MiniApp", "ios.swiftui.scene-root", "RootView")).toBe(true);
     expect(edge("RootView", "ios.swiftui.tab", "FeedView")).toBe(true);

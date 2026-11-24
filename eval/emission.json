@@ -472,6 +472,9 @@
    "icecubes": 6,
    "kickstarter": 3
   },
+  "ios.thirdparty.delegate": {
+   "kickstarter": 2
+  },
   "ios.uikit.app-delegate": {
    "countries": 1,
    "icecubes": 1,

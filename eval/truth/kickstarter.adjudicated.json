@@ -1,0 +1,4 @@
+[
+ {"concept": "ios.observation.observable", "file": "Kickstarter-Framework/Sources/Kickstarter-Framework-iOSTests/Kickstarter-iOS/Features/VideoFeed/Controller/VideoFeedViewControllerTests.swift", "q": "MockVideoFeedVideoPlayer",
+  "graph": "right", "reason": "subclass of VideoFeedVideoPlayer, which is @Observable (VideoFeedVideoPlayer.swift:7); the text scan only sees the attribute on the type itself"}
+]

@@ -145,6 +145,11 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     complete: "framework labels of types whose supertypes are fully resolved", limitations: ["App-private UI frameworks (Telegram ComponentFlow) need a user table entry."], status: "implemented",
   },
   {
+    id: "ios.rule.delegate-methods", name: "Delegate-style methods", purpose: "Second signal for third-party delegates: the type implements a method taking the delegating object (STPApplePayContextDelegate → a func with an STPApplePayContext parameter).",
+    layers: ["L2.framework"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["member signatures"], relationships: ["lang.conforms"] },
+    strategy: "AST", alternatives: [], reliability: "high", limitations: ["Silent for delegates whose methods take no delegating object (callback-only protocols)."], status: "implemented",
+  },
+  {
     id: "ios.rule.framework-attributes", name: "Framework attributes", purpose: "Labels from attributes and macros: @Observable, @Model, @Reducer, @DependencyClient, @Suite/@Test, #Preview, property wrappers, @IBOutlet/@IBAction, EnvironmentValues entries.",
     layers: ["L2.framework"], scope: "ios", target: "node", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["attributes", "macros"] },
     strategy: "AST", alternatives: [], reliability: "exact", limitations: ["A project wrapper with the same name as a SwiftUI wrapper is assumed to be SwiftUI's when SwiftUI is imported."], status: "implemented",

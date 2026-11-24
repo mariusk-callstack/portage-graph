@@ -6,6 +6,7 @@ All truth is independent of this library's code (no shared code paths).
 |---|---|---|
 | `<app>.json` | `tools/scan.py` (research/ios-ontology, 2026-11-23) | mechanical text scan of Swift / ObjC / storyboards with its own supertype closure |
 | `<app>.index.json` | `tools/index_truth.py` | compiler-index baseOf / extendedBy / childOf relations, own closure (prebuilt IndexStoreDB dump) |
+| `<app>.adjudicated.json` | hand, with a source citation per entry | text-scan disagreements the index truth cannot settle (concepts it does not cover), each checked in the source; `score.py` reports them as truth gaps, not errors |
 | `roles/<app>.json` | Apex (Callstack), **model-made** | 3 blind votes per sampled type; majority; ties excluded |
 | `roles-hand/<app>.json` + `roles-hand-v2.json` | **assistant-made** hand labels (research/ios-ontology) | from source excerpts, blind to Apex; v2 relabels data shapes under the 2026-11-23 definition |
 | `roles-hand/countries.json` | **assistant-made** round-1 hand labels (`research/ios-discovery/labels/countries.json`) | vocabulary mapped by `eval/map_countries_labels.py` (written before scoring) |

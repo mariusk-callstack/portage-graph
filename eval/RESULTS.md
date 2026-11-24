@@ -18,7 +18,7 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 ## 1. Constructs (L1 / L2 labels) vs mechanical truth
 
 Two concepts are split into a broad and a narrow reading, so both exist and each truth maps to the matching one:
-- **Delegates:** `ios.framework.delegate` (any Apple SDK delegate, the truth's broad list) and its child `ios.uikit.delegate` (UIKit / Foundation, the truth's strict list).
+- **Delegates:** `ios.external.delegate` (any SDK delegate, the truth's broad list) with two children: `ios.framework.delegate` (any Apple SDK; its own child `ios.uikit.delegate` is UIKit / Foundation, the truth's strict list) and `ios.thirdparty.delegate` (a non-Apple SDK such as Stripe or Braze).
 - **SwiftUI views:** `ios.swiftui.view` (any `View` conformer, UIKit wrappers included) and its child `ios.swiftui.native-view` (written in SwiftUI, not a `UIViewRepresentable` / `UIViewControllerRepresentable`, the truth's `ui.swiftui`).
 
 | App | Truth | Labelled | Right | Missed | Concepts at F1 ≥ 0.97 | Precision | Recall |
@@ -26,18 +26,20 @@ Two concepts are split into a broad and a narrow reading, so both exist and each
 | Countries | text scan | 67 | 67 | 0 | 16 / 16 | 1.000 | 1.000 |
 | IceCubes | text scan | 642 | 642 | 0 | 26 / 26 | 1.000 | 1.000 |
 | IceCubes | compiler index | 360 | 360 | 0 | 15 / 15 | 1.000 | 1.000 |
-| Kickstarter | text scan | 1,776 | 1,770 | 1 | 37 / 39 | 0.997 | 0.999 |
-| Kickstarter | compiler index | 1,293 | 1,293 | 1 | 24 / 25 | 1.000 | 0.999 |
+| Kickstarter | text scan | 1,771 | 1,771 | 0 | 39 / 39 | 1.000 | 1.000 |
+| Kickstarter | compiler index | 1,294 | 1,294 | 0 | 25 / 25 | 1.000 | 1.000 |
 
-The splits removed 20 false positives: 9 delegates and 11 UIKit wrappers counted as SwiftUI views. The wrappers are still recognised as wrappers (7 / 7 and 4 / 4). Every remaining miss was read; none is an extraction error:
+The splits removed 20 false positives: 9 delegates and 11 UIKit wrappers counted as SwiftUI views. The wrappers are still recognised as wrappers (7 / 7 and 4 / 4).
+
+**Truth gaps.** Where the text scan disagrees with the graph, `score.py` asks a deeper truth: the compiler-index truth for the concepts it covers, else a hand-verified entry with a source citation (`eval/truth/<app>.adjudicated.json`). If that truth sides with the graph, the item is reported as a truth gap and not scored; the text truth itself is unchanged, so it stays independent of the classifiers. Kickstarter has 6 (below); Countries and IceCubes have none. Every item was read:
 
 - **Macro-generated types (formerly 13 + 1 misses vs index truth)** are now resolved by the macro expansion table (§1a): the hidden `__Key_*` structs that `@Entry` generates are nodes, labelled `ios.swiftui.environment-key` through their generated `EnvironmentKey` conformance.
-- **Kickstarter `swift.codable` (4 extra).** Apollo-generated GraphQL types: the compiler index records their `Decodable` conformance (through Apollo's protocols), which the text scan cannot see.
-- **Kickstarter `ios.observation.observable` (1 extra).** `MockVideoFeedVideoPlayer` subclasses an `@Observable` class, so it is observable. The text scan only counts the annotated class.
-- **Kickstarter `FlowLayout` (1 extra).** A `Layout` conformer, which the index truth counts as style and the text truth doesn't (the scorer maps truth's style to `ios.swiftui.style` + `ios.swiftui.layout`).
-- **Kickstarter broad-delegate miss (1).** `PostCampaignCheckoutViewController` conforms to Stripe's `STPApplePayContextDelegate`. The truth's broad list counts any external delegate; `ios.framework.delegate` is deliberately Apple-only.
+- **Kickstarter `swift.codable` (4 truth gaps, compiler index).** Apollo-generated GraphQL types: the compiler index records their `Decodable` conformance (through Apollo's protocols), which the text scan cannot see.
+- **Kickstarter `ios.observation.observable` (1 truth gap, hand-verified; the index truth does not cover the concept).** `MockVideoFeedVideoPlayer` subclasses an `@Observable` class, so it is observable. The text scan only counts the annotated class.
+- **Kickstarter `FlowLayout` (1 truth gap, compiler index).** A `Layout` conformer, which the index truth counts as style and the text truth doesn't (the scorer maps truth's style to `ios.swiftui.style` + `ios.swiftui.layout`).
+- **Kickstarter broad delegates (formerly 1 miss, now 53 / 53).** `PostCampaignCheckoutViewController` conforms to Stripe's `STPApplePayContextDelegate`, which `ios.framework.delegate` deliberately excludes. `ios.thirdparty.delegate` now covers it: an external `*Delegate` protocol (no project source declares it, the framework table does not know it as Apple's, its module is not an Apple SDK when the index names it) on a type whose files import a non-Apple, non-project module. A second classifier in another evidence group, `ios.rule.delegate-methods`, confirms it when the type has a method taking the delegating object (`applePayContext(_: STPApplePayContext, …)`). Both Kickstarter hits are `agreed`: this one and `AppDelegate: BrazeDelegate`. There are no false positives on the three apps; a fixture test covers a project-defined delegate protocol and an unknown delegate with only Apple imports, and neither is claimed.
 
-**Syntax-only builds** give the same scores on Countries and IceCubes. On Kickstarter they miss 3 `ObservableObject` view models whose conformance comes through types syntax cannot resolve: text truth 1,767 right / 4 missed, index truth 1,288 right / 6 missed.
+**Syntax-only builds** give the same scores on Countries and IceCubes. On Kickstarter they miss 3 `ObservableObject` view models whose conformance comes through types syntax cannot resolve; everything else, the third-party delegates included, matches the index build.
 
 ## 1a. Macro expansion: index first, table as fallback
 
@@ -168,9 +170,9 @@ Syntax-only builds score the same. This matches the research finding that better
 
 ## 5. Ontology coverage (measured, `eval/emission.json`)
 
-- 229 concepts: 160 emitted directly on these three apps, 19 through refinements, 1 proposed.
+- 232 concepts: 162 emitted directly on these three apps, 20 through refinements, 1 proposed.
 - The rest are defined but their constructs don't occur in these apps: TCA, Realm, GRDB, Texture, Objective-C classes, App Clips, split / page containers.
-- 73 relationship types: 51 emitted directly, 11 through refinements. Not seen here: TCA scope / store / dependency, storyboard segues (Kickstarter's storyboards contain none), `showDetail`, `@EnvironmentObject`.
+- 74 relationship types: 52 emitted directly, 11 through refinements. Not seen here: TCA scope / store / dependency, storyboard segues (Kickstarter's storyboards contain none), `showDetail`, `@EnvironmentObject`.
 
 ## 6. Speed and memory
 

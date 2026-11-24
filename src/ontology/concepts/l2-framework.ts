@@ -86,8 +86,23 @@ export const L2_CONCEPTS: Concept[] = [
   sup("ios.uikit.view.scroll", "Scroll view", "UIScrollView (incl. UITableView, UICollectionView, UITextView)", "A UIScrollView subclass.", ["ios.uikit.view"]),
   sup("ios.uikit.app-delegate", "App delegate", "UIApplicationDelegate", "The type that conforms to UIApplicationDelegate.", ["ios.uikit.delegate"], ["class AppDelegate: UIResponder, UIApplicationDelegate"]),
   sup("ios.uikit.scene-delegate", "Scene delegate", "UIWindowSceneDelegate / UISceneDelegate", "The type that conforms to UIWindowSceneDelegate.", ["ios.uikit.delegate"]),
+  sup("ios.external.delegate", "External delegate", "a *Delegate protocol declared outside the project (any Apple or third-party SDK)",
+    "A type that conforms to a delegate protocol from any SDK the project links: Apple's or a third party's. Project-defined delegate protocols are not included.", [], [], {
+    notes: "The parent reading: query it to get Apple and third-party delegates together. Classifiers emit the children (ios.framework.delegate, ios.thirdparty.delegate).",
+  }),
+  fw({
+    id: "ios.thirdparty.delegate", name: "Third-party delegate", parents: ["ios.external.delegate"], appliesTo: ["type"],
+    definition: "A type that conforms to a *Delegate protocol from a non-Apple SDK (Stripe, Braze, Lottie, ...): declared outside the project's own modules and not an Apple framework type.",
+    detection: [
+      { method: "index", reliability: "high", how: "the compiler's conformance reaches an external *Delegate protocol whose module (from the USR) is neither a project module nor an Apple SDK, and the type's files import a non-Apple module" },
+      { method: "resolution", reliability: "high", how: "the inheritance clause names a *Delegate protocol no project source declares and the framework table does not know as Apple's, and the type's files import a non-Apple module" },
+      { method: "syntax", reliability: "medium", how: "the type implements delegate-style methods: a func taking the delegating type (the protocol name without Delegate, e.g. STPApplePayContext for STPApplePayContextDelegate)" },
+    ],
+    classifiers: ["ios.rule.framework-supertypes", "ios.rule.delegate-methods"], examples: ["extension PostCampaignCheckoutViewController: STPApplePayContextDelegate"],
+    notes: "Conformance only: the SDK's own symbols are not read. A delegate protocol vendored as project sources is a project protocol, not this.",
+  }),
   sup("ios.framework.delegate", "Apple framework delegate", "an Apple *Delegate protocol from any SDK framework (UIKit, Foundation, UserNotifications, SafariServices, MessageUI, WebKit, SwiftUI DropDelegate, ...)",
-    "A type that conforms to a delegate protocol of any Apple SDK framework. Third-party delegates (Stripe, Lottie, ...) are not included.", [], ["extension PushNotificationsService: UNUserNotificationCenterDelegate"], {
+    "A type that conforms to a delegate protocol of any Apple SDK framework. Third-party delegates (Stripe, Lottie, ...) are ios.thirdparty.delegate.", ["ios.external.delegate"], ["extension PushNotificationsService: UNUserNotificationCenterDelegate"], {
     notes: "The broad reading. ios.uikit.delegate is the UIKit / Foundation subset; both labels exist so either reading can be queried.",
   }),
   sup("ios.uikit.delegate", "UIKit / Foundation delegate", "a UIKit or Foundation *Delegate protocol (UI*, NS*, URLSession*, XMLParser, FileManager, Stream, Port, NetService)", "A type that conforms to a UIKit or Foundation delegate protocol.", ["ios.framework.delegate"], ["extension ProjectPageViewController: UITableViewDelegate"], {
