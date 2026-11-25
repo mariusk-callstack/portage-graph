@@ -53,6 +53,7 @@ struct Ref: Encodable {
   var path: [String]? = nil
   var cond: Bool? = nil
   var lbl: String? = nil // argument labels for calls: "for:animated:"
+  var pp: Bool? = nil // inside an #if clause: the compiler may not have built it, so the index can be silent
 }
 struct Arg: Encodable {
   var label: String?
@@ -111,6 +112,9 @@ let siteCallees: Set<String> = [
   ".setRoot", ".showViewController", ".pushOrPresent", ".presentViewController", ".rootViewController", "UIAlertController", ".dequeueReusableCell",
   ".dequeueReusableSupplementaryView", ".dequeueReusableHeaderFooterView", ".route", ".navigate", ".open", ".coordinate", ".start", ".presentSheet",
   ".presentFullScreen", "AnyView", ".makeUIViewController", "WindowGroup", ".modelContainer",
+  // reached by a runtime name (reflection, selectors, key-value coding, nibs) and resources looked up by name
+  "NSClassFromString", "NSSelectorFromString", ".perform", ".responds", ".value", ".setValue", "Mirror", "UINib", ".loadNibNamed",
+  "UIImage", "UIColor", "Image", "Color", "NSLocalizedString",
 ]
 let siteRegex = try! NSRegularExpression(pattern: "^\\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)[A-Z_]?", options: [])
 let containerCallees: Set<String> = ["NavigationStack", "NavigationView", "NavigationSplitView", "TabView", "WindowGroup", "Window", "DocumentGroup", "Tab", "Settings", "MenuBarExtra"]
@@ -495,9 +499,16 @@ final class Extractor: SyntaxVisitor {
   }
 
   // ---- references ----
+  func inIfConfig(_ n: some SyntaxProtocol) -> Bool {
+    var p = n.parent
+    while let x = p { if x.is(IfConfigClauseSyntax.self) { return true }; p = x.parent }
+    return false
+  }
+
   func addRef(_ name: String, _ kind: String, _ node: some SyntaxProtocol, q: String? = nil, lbl: String? = nil, withContext: Bool = false) {
     let (l, c) = pos(node)
     var r = Ref(d: curDecl, n: name, k: kind, l: l, c: c, q: q, lbl: lbl)
+    if inIfConfig(node) { r.pp = true }
     if withContext || kind == "construct" || kind == "call" || kind == "mcall" || kind == "static" {
       let ctx = context(Syntax(node))
       r.r = ctx.region
@@ -742,7 +753,8 @@ final class Extractor: SyntaxVisitor {
     guard let name = calleeName(n) else { return }
     // any container built around a root (project UINavigationController / UIHostingController subclasses included)
     let wrapsRoot = n.arguments.contains { ["rootViewController", "rootView"].contains($0.label?.text ?? "") }
-    let ok = wrapsRoot || siteCallees.contains(name) || siteRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+    let localized = name == "String" && n.arguments.first?.label?.text == "localized"
+    let ok = wrapsRoot || localized || siteCallees.contains(name) || siteRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     guard ok else { return }
     let (l, c) = callPos(n)
     var base: String? = nil

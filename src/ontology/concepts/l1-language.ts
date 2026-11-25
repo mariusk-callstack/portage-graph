@@ -131,4 +131,19 @@ export const L1_CONCEPTS: Concept[] = [
     appliesTo: ["function"], parents: [], detection: [{ method: "text", reliability: "medium", how: "a line starting with - ( or + ( inside @interface ... @end" }],
     classifiers: ["objc.text.decls"], examples: [], proposed: true,
   },
+  // ---- what static analysis cannot settle, kept visible ----
+  {
+    id: "swift.dynamic-reference", layer: "L1.language", scope: "ios", name: "Dynamic reference",
+    definition: "Code that reaches a class, selector, key, nib or resource by a name at runtime (NSClassFromString, NSSelectorFromString, perform / responds(to:) without #selector, value(forKey:), Mirror, UINib(nibName:), UIImage(named:), Image(\"…\"), NSLocalizedString). Attributes: `kind`, `name` when it is a literal, `resolved` whether the literal names something in the workspace. An unresolved one is an explicit unknown: the target is not guessed.",
+    appliesTo: ["type", "function", "property", "file"], parents: [],
+    detection: [{ method: "syntax", reliability: "exact", how: "call sites of runtime-name APIs; literal arguments matched to declarations and resources" }],
+    classifiers: ["swift.dynamic-references"], examples: ["NSClassFromString(className)", "UIImage(named: \"logo\")"],
+  },
+  {
+    id: "swift.unresolved", layer: "L1.language", scope: "ios", name: "Unresolved symbol",
+    definition: "A type the compiler resolved to a workspace module that no workspace file declares: code generated at build time outside the root (asset symbols, credentials, protobufs into DerivedSources). Attributes `reason`, `uses`. Needs an index; names inside #if clauses are not counted.",
+    appliesTo: ["external"], parents: [],
+    detection: [{ method: "index", reliability: "exact", how: "an indexed file names the type and the index has no workspace declaration for it" }],
+    classifiers: ["swift.dynamic-references"], examples: ["ApiCredentials (generated into DerivedSources)"],
+  },
 ];

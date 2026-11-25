@@ -9,6 +9,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.fs.files`](#iosfsfiles) | L0 | both | filesystem | filesystem | implemented | 28 labels, 1 relationships |
 | [`ios.fs.generated`](#iosfsgenerated) | L0 | node | text | filesystem | implemented | 1 labels, 0 relationships |
 | [`ios.fs.test-paths`](#iosfstest-paths) | L0 | node | manifest | manifest | implemented | 1 labels, 0 relationships |
+| [`ios.resources.contents`](#iosresourcescontents) | L0 | both | manifest | manifest | implemented | 8 labels, 2 relationships |
 | [`ios.manifest.xcodeproj`](#iosmanifestxcodeproj) | L0 | both | manifest | manifest | implemented | 22 labels, 7 relationships |
 | [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
 | [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 3 relationships |
@@ -19,6 +20,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 7 relationships |
 | [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
 | [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 5 relationships |
+| [`swift.dynamic-references`](#swiftdynamic-references) | L1 | both | syntax | syntax | implemented | 2 labels, 2 relationships |
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
@@ -92,6 +94,18 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: manifest. Alternatives: heuristic (folder and file-name conventions only)
 - Limitations: Test helpers compiled into the app target are not test sources.
 - Emits labels: `fs.test-source`
+
+## ios.resources.contents
+
+**Resource contents** — What resource bundles and tables declare: asset catalog entries, localized string keys (one node per table and key), Core Data entities and their classes.
+
+- Layers: L0.filesystem; scope ios; target both; status **implemented**
+- Method: manifest; correlation group: `manifest`; expected reliability: exact
+- Inputs — facts: .xcassets folders, .strings / .stringsdict / .xcstrings, .xcdatamodel contents; labels: —; relationships: —
+- Strategy: manifest. Alternatives: —
+- Limitations: Keys built at runtime and assets loaded from bundles outside catalogs are not declarations here.
+- Emits labels: `fs.asset`°, `fs.asset.image`°, `fs.asset.color`°, `fs.asset.app-icon`°, `fs.asset.symbol`°, `fs.asset.data`°, `fs.string-key`°, `fs.data-entity`°
+- Emits relationships: `fs.declares-resource`°, `fs.represented-by`°
 
 ## ios.manifest.xcodeproj
 
@@ -206,6 +220,18 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: index (swift.index.references (preferred)); LSP (rejected: cost)
 - Limitations: Member calls through properties and inferred types are unresolved (recall). Same-named types in different modules need the import set.
 - Emits relationships: `lang.depends-on`°, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.has-type`
+
+## swift.dynamic-references
+
+**Dynamic references and unresolved names** — Mark code that reaches things by runtime names, link literal names to the declarations and resources they name, and mark type names the index cannot explain as unresolved instead of guessing them.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: exact
+- Inputs — facts: call sites of runtime-name APIs, index occurrences, resource contents; labels: —; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: Names assembled from pieces are reported, never resolved. Unresolved names need an index (without one every SDK name would look unresolved).
+- Emits labels: `swift.dynamic-reference`°, `swift.unresolved`°
+- Emits relationships: `lang.loads-resource`°, `lang.references-by-name`°
 
 ## swift.rule.conformance
 

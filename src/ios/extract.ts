@@ -10,6 +10,7 @@ import { recordedIndex } from "./prepare.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
 import { readIb, type IbDoc } from "./resources/ib.js";
+import { readResourceContents, type ResourceContents } from "./resources/contents.js";
 import { expandMacros } from "./macros.js";
 import { SymbolTable } from "./symbols.js";
 import { parseSwift } from "./syntax/run.js";
@@ -32,6 +33,8 @@ export interface IosFacts {
   files: Map<string, SFile>;
   objc: ObjcDecl[];
   ib: IbDoc[];
+  /** Asset catalog entries, localized string keys, Core Data entities. */
+  resources: ResourceContents;
   sym: SymbolTable;
   index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]>; demangled: Map<string, string>; source: "explicit" | "recorded"; staleFiles: string[] };
   /** Files compiled only into test targets, or test-named when unclaimed. */
@@ -63,6 +66,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   t0 = performance.now();
   const objc = project.files.filter((f) => /\.(h|m|mm)$/.test(f)).flatMap((f) => readObjc(root, f));
   const ib = project.files.filter((f) => /\.(storyboard|xib)$/.test(f)).map((f) => readIb(root, f)).filter((x): x is IbDoc => !!x);
+  const resources = readResourceContents(root, project.files);
   timings.objcIb = Math.round(performance.now() - t0);
 
   t0 = performance.now();
@@ -117,9 +121,31 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const generatedFiles = new Set<string>();
   for (const [f, s] of files) if (GEN_PATH.test(f) || GEN_HEAD.test(s.head)) generatedFiles.add(f);
 
-  const facts: IosFacts = { root, project, kind, files, objc, ib, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
+  const facts: IosFacts = { root, project, kind, files, objc, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
   const nodes = createNodes(facts);
   return { facts, nodes };
+}
+
+/** Localized keys are one node per table and key across languages; the table is its path without the .lproj folder. */
+export const stringTable = (file: string) => file.replace(/[^/]+\.lproj\//, "").replace(/\.(strings|stringsdict|xcstrings)$/, "");
+/** The file that declares a key: the development language's (en / Base) when it has the key, else the first. */
+export function stringDeclarers(res: ResourceContents): Map<string, { file: string; table: string; key: string; languages: Set<string> }> {
+  const out = new Map<string, { file: string; table: string; key: string; languages: Set<string> }>();
+  const rank = (lang?: string) => (lang === "en" || lang === "Base" ? 0 : lang?.startsWith("en") ? 1 : 2);
+  for (const s of res.strings) {
+    const id = ids.resource(stringTable(s.file), s.key);
+    const cur = out.get(id);
+    if (!cur) out.set(id, { file: s.file, table: stringTable(s.file), key: s.key, languages: new Set(s.language ? [s.language] : []) });
+    else { if (s.language) cur.languages.add(s.language); if (rank(s.language) < rank(/([^/]+)\.lproj\//.exec(cur.file)?.[1])) cur.file = s.file; }
+  }
+  return out;
+}
+function resourceNodes(res: ResourceContents): GraphNode[] {
+  const out: GraphNode[] = [];
+  for (const a of res.assets) out.push({ id: ids.resource(a.catalog, a.name), kind: "resource", name: a.name, file: a.catalog, attrs: { element: `${a.kind} asset`, path: a.path } });
+  for (const [id, s] of stringDeclarers(res)) out.push({ id, kind: "resource", name: s.key, file: s.file, attrs: { element: "localized string", table: s.table, languages: s.languages.size } });
+  for (const e of res.entities) out.push({ id: ids.resource(e.model, e.name), kind: "resource", name: e.name, file: e.model, attrs: { element: "Core Data entity", ...(e.className ? { className: e.className } : {}) } });
+  return out;
 }
 
 function createNodes(f: IosFacts): NodeRegistry {
@@ -147,6 +173,7 @@ function createNodes(f: IosFacts): NodeRegistry {
   for (const g of [...sym.generated, ...sym.indexGenerated]) {
     nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { generated: true, macro: g.macro, origin: g.origin ?? "table", ...(g.how ? { how: g.how } : {}) } });
   }
+  for (const r of resourceNodes(f.resources)) nodes.add(r);
   for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { element: s.element, ...(s.customClass ? { customClass: s.customClass } : {}) } });
   // imported external modules
   const imported = new Set<string>();

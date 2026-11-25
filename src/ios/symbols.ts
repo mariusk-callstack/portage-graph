@@ -489,6 +489,20 @@ export class SymbolTable {
     return { id: this.externalId(name, mod ?? ext?.module, kind === "protocol" ? "protocol" : kind === "class" ? "class" : kind), external: true, confidence: 1, via: "index" };
   }
 
+  /** What the index says about a type named at a position: a workspace node, an SDK / package symbol, a symbol of a
+   *  workspace module declared in no workspace file (generated at build time, outside the root), or nothing. */
+  indexVerdict(file: string, line: number, col: number): "node" | "external" | "outside-workspace" | "none" {
+    for (const o of this.occAt(file, line, col)) {
+      if (has(o.roles, ROLE.implicit)) continue;
+      if (this.usrNode.has(o.usr) || !TYPE_SYMBOL_KINDS.has(o.kind)) return this.usrNode.has(o.usr) ? "node" : "external"; // a function or macro the compiler resolved
+      if (o.kind === "extension") continue;
+      if (o.kind === "typealias" && !this.usrNode.has(o.usr)) return "external"; // generic parameters and associated types are recorded as typealiases
+      const mod = usrModule(o.usr);
+      return mod && this.projectModules.has(mod) ? "outside-workspace" : "external";
+    }
+    return "none";
+  }
+
   /** Resolve the type named at (file, line, col): index first, then syntax. */
   resolveAt(file: string, line: number, col: number, name: string, qualifier: string | undefined, decl: number): Resolution | undefined {
     for (const o of this.occAt(file, line, col)) {

@@ -313,7 +313,7 @@ export const dependencies: Classifier<IosFacts> = {
 /** Reach: types only test code references, and types nothing references (iOS reading of the source graph). */
 export const reach: Classifier<IosFacts> = {
   id: "ios.arch.reach",
-  after: ["ios.arch.dependencies", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated"],
+  after: ["ios.arch.dependencies", "swift.dynamic-references", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -329,6 +329,8 @@ export const reach: Classifier<IosFacts> = {
     }
     for (const f of ctx.edges("ios.ib.custom-class")) { const o = (f.fact as EdgeFact).object; (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add((f.fact as EdgeFact).subject); }
     for (const f of ctx.edges("build.principal-class")) { const o = (f.fact as EdgeFact).object; (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add((f.fact as EdgeFact).subject); }
+    // a computed class name can reach any Objective-C visible class: those are unknown, not unreachable
+    const byRuntimeName = ctx.nodesWithLabel("swift.dynamic-reference").some((n) => ctx.labels(n).some((f) => (f.fact as { label: string }).label === "swift.dynamic-reference" && f.attrs?.kind === "class by name"));
     const isTestNode = (id: string) => { const n = ctx.nodes.get(id); return !!n?.file && facts.testFiles.has(n.file); };
     const frameworkEntry = (id: string) => ["swift.main-entry", "ios.swiftui.app", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.extension.principal", "ios.widgetkit.widget-bundle", "ios.widgetkit.widget", "ios.appintents.intent", "ios.appintents.entity", "ios.appintents.shortcuts-provider", "swift.objc-exposed", "ios.swiftui.preview-provider", "ios.xctest.case", "ios.swift-testing.suite", "ios.coredata.managed-object", "ios.swiftui.environment-key", "ios.swiftui.preference-key"].some((l) => ctx.hasLabel(id, l));
     for (const t of sym.types) {
@@ -337,7 +339,8 @@ export const reach: Classifier<IosFacts> = {
       if (inc.length && inc.every(isTestNode)) ctx.label(t.id, "ios.arch.test-only", 0.8, [ev(t.file, t.line, "referenced only from test code", `${inc.length} referrer(s)`)]);
       else if (!inc.length && !frameworkEntry(t.id) && !facts.generatedFiles.has(t.file)) {
         // members used by others count (static API, extensions called through the type)
-        ctx.label(t.id, "ios.arch.unreachable", facts.index && sym.indexedFiles.has(t.file) ? 0.7 : 0.5, [ev(t.file, t.line, "no incoming reference from workspace code, IB or the manifest; no framework entry")]);
+        if (byRuntimeName && ctx.hasLabel(t.id, "swift.objc-exposed")) ctx.label(t.id, "ios.arch.unreachable", 0.5, [ev(t.file, t.line, "no static reference, but the workspace looks classes up by computed names and this one is Objective-C visible")], { polarity: "unknown" });
+        else ctx.label(t.id, "ios.arch.unreachable", facts.index && sym.indexedFiles.has(t.file) ? 0.7 : 0.5, [ev(t.file, t.line, "no incoming reference from workspace code, IB or the manifest; no framework entry")]);
       }
     }
   },

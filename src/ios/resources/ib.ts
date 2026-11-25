@@ -38,6 +38,9 @@ export function readIb(root: string, file: string): IbDoc | undefined {
     } else if (node["@customClass"] && typeof node["@id"] === "string" && el !== "placeholder") {
       out.customViews.push({ id: node["@id"] as string, element: el, customClass: String(node["@customClass"]) });
       if (kind === "xib" && depth <= 3 && /controller/i.test(el)) out.scenes.push({ id: node["@id"] as string, element: el, customClass: String(node["@customClass"]), initial: false });
+      else if (kind === "xib" && depth === 2) out.scenes.push({ id: node["@id"] as string, element: el, customClass: String(node["@customClass"]), initial: false });
+    } else if (kind === "xib" && depth === 2 && typeof node["@id"] === "string" && el !== "placeholder" && el !== "customObject") {
+      out.scenes.push({ id: node["@id"] as string, element: el, initial: false }); // a top-level object without a custom class (a plain view, a gesture recognizer)
     }
     if (el === "segue" && me && typeof node["@destination"] === "string") {
       const sg: IbSegue = { source: me, destination: node["@destination"] as string, kind: String(node["@kind"] ?? "custom") };

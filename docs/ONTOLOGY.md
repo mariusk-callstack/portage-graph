@@ -20,8 +20,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 | Layer | Meaning | Concepts | Relationship types |
 |---|---|---|---|
-| `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
-| `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 34 | 16 |
+| `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 71 | 12 |
+| `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 36 | 18 |
 | `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 37 |
 | `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 40 | 13 |
@@ -41,9 +41,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 252 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
-- 81 relationship types: 52 emitted directly, 11 through refinements.
-- 40 unification rules, 33 relationship mappings, 50 classifiers (see CLASSIFIERS.md).
+- 262 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 85 relationship types: 52 emitted directly, 11 through refinements.
+- 40 unification rules, 33 relationship mappings, 52 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
 
@@ -64,6 +64,14 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `fs.resource.asset-catalog` | Asset catalog | An .xcassets catalog of images, colours, data and app icons. | file | `fs.resource` | filesystem/exact: file extension .xcassets (bundle) | `ios.fs.files` | emitted (countries 2, icecubes 5, kickstarter 3) |
 | `fs.resource.strings` | Localized strings | A localization table (.strings, .stringsdict) or string catalog (.xcstrings). | file | `fs.resource` | filesystem/exact: file extension .strings .stringsdict .xcstrings | `ios.fs.files` | emitted (countries 1, icecubes 13, kickstarter 10) |
 | `fs.resource.coredata-model` | Core Data model | A Core Data managed object model bundle. | file | `fs.resource` | filesystem/exact: file extension .xcdatamodeld (bundle) | `ios.fs.files` | defined (not present in the evaluation apps) |
+| `fs.asset` | Asset | An entry of an asset catalog: an image, colour, app icon, symbol or data set. | resource | — | filesystem/exact: file extension .imageset .colorset .appiconset .symbolset .dataset inside .xcassets | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.asset.image` | Image set | An image set in an asset catalog. | resource | `fs.asset` | filesystem/exact: file extension .imageset | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.asset.color` | Color set | A named colour in an asset catalog. | resource | `fs.asset` | filesystem/exact: file extension .colorset | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.asset.app-icon` | App icon set | An app icon set in an asset catalog. | resource | `fs.asset` | filesystem/exact: file extension .appiconset / .iconset | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.asset.symbol` | Symbol set | A custom SF Symbol in an asset catalog. | resource | `fs.asset` | filesystem/exact: file extension .symbolset | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.asset.data` | Data set | A data asset in an asset catalog. | resource | `fs.asset` | filesystem/exact: file extension .dataset | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.string-key` | Localized string key | A key of a localization table, one node per table across languages (attribute `languages`). | resource | — | filesystem/exact: file extension keys of .strings / .stringsdict / .xcstrings | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.data-entity` | Data model entity | An entity declared in a Core Data model. | resource | — | filesystem/exact: file extension <entity> in .xcdatamodel/contents | `ios.resources.contents` | defined (not present in the evaluation apps) |
 | `fs.resource.font` | Font | A bundled font. | file | `fs.resource` | filesystem/exact: file extension .ttf .otf | `ios.fs.files` | emitted (icecubes 2, kickstarter 2) |
 | `fs.resource.media` | Media | A bundled image, sound, video or JSON fixture outside an asset catalog. | file | `fs.resource` | filesystem/exact: file extension .png .jpg .pdf .json .mp3 .mp4 .lottie | `ios.fs.files` | emitted (countries 1, icecubes 68, kickstarter 1561) |
 | `fs.config` | Build configuration file | A file that configures how a product is built or what it is entitled to. | file | `fs.file` | filesystem/exact: file extension (various) | `ios.fs.files` | emitted via refinements |
@@ -153,6 +161,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `objc.category` | Objective-C category | A category or class extension @interface X (Name) adding members or conformances to X.<br>*Conformances declared in a class extension `@interface X ()` belong to X itself and are inherited by its subclasses.* | type | `objc.type` | text/high: @interface Name (Category) | `objc.text.decls` | defined (not present in the evaluation apps) |
 | `objc.protocol` | Objective-C protocol | An @protocol declaration. | type | `objc.type` | text/high: @protocol Name <...> | `objc.text.decls` | defined (not present in the evaluation apps) |
 | `objc.method` | Objective-C method | A - or + method declared in an @interface / @protocol. | function | — | text/medium: a line starting with - ( or + ( inside @interface ... @end | `objc.text.decls` | proposed |
+| `swift.dynamic-reference` | Dynamic reference | Code that reaches a class, selector, key, nib or resource by a name at runtime (NSClassFromString, NSSelectorFromString, perform / responds(to:) without #selector, value(forKey:), Mirror, UINib(nibName:), UIImage(named:), Image("…"), NSLocalizedString). Attributes: `kind`, `name` when it is a literal, `resolved` whether the literal names something in the workspace. An unresolved one is an explicit unknown: the target is not guessed.<br>e.g. `NSClassFromString(className)`, `UIImage(named: "logo")` | type, function, property, file | — | syntax/exact: call sites of runtime-name APIs; literal arguments matched to declarations and resources | `swift.dynamic-references` | defined (not present in the evaluation apps) |
+| `swift.unresolved` | Unresolved symbol | A type the compiler resolved to a workspace module that no workspace file declares: code generated at build time outside the root (asset symbols, credentials, protobufs into DerivedSources). Attributes `reason`, `uses`. Needs an index; names inside #if clauses are not counted.<br>e.g. `ApiCredentials (generated into DerivedSources)` | external | — | index/exact: an indexed file names the type and the index has no workspace declaration for it | `swift.dynamic-references` | defined (not present in the evaluation apps) |
 
 ### L2 — Framework (iOS SDK and third-party)
 
@@ -340,12 +350,16 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `build.configured-by` | configured by | Target A is configured by Info.plist / entitlements / xcconfig file B. | — | target → file | none — configuration binding | `ios.manifest.xcodeproj` | emitted (icecubes 10, kickstarter 4) |
 | `build.principal-class` | principal class | Extension target A names type B as its NSExtensionPrincipalClass (or main storyboard / scene delegate class in Info.plist). | — | target → type/resource | none —  | `ios.manifest.plist` | emitted (icecubes 3, kickstarter 5) |
 | `build.declares-url-scheme` | declares URL scheme | Target A's Info.plist registers a URL scheme / associated domain (attribute `scheme`).<br>attrs: scheme = the scheme or domain | — | target → file | none — OS registration; the in-app half is app.handles-deeplink | `ios.manifest.plist` | emitted (icecubes 1, kickstarter 2) |
+| `fs.declares-resource` | declares resource | Resource file A declares element B: an asset catalog entry, a localized key (the development language's table), a Core Data entity. | — | file → resource | none —  | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.represented-by` | represented by class | Core Data entity A names class B as its representedClassName. | — | resource → type/external | none —  | `ios.resources.contents` | defined (not present in the evaluation apps) |
 
 ### L1 — Language (Swift, Objective-C)
 
 | Relationship | Name | Definition | Refines | Source → target (expected labels) | Unified | Classifiers | Status |
 |---|---|---|---|---|---|---|---|
-| `lang.depends-on` | code depends on | Code in A needs B: it names, calls, constructs, reads, writes, overrides or imports it. The root of source-level dependencies. | — | file/type/function/property → module/type/function/property/enum-case/external | none —  | `swift.index.references`, `swift.syntax.references`, `swift.index.relations`, `swift.syntax.decls`, `objc.text.decls`, `swift.syntax.supertypes` | emitted via refinements |
+| `lang.depends-on` | code depends on | Code in A needs B: it names, calls, constructs, reads, writes, overrides or imports it. The root of source-level dependencies. | — | file/type/function/property → module/type/function/property/enum-case/external/resource/file | none —  | `swift.index.references`, `swift.syntax.references`, `swift.index.relations`, `swift.syntax.decls`, `objc.text.decls`, `swift.syntax.supertypes` | emitted via refinements |
+| `lang.loads-resource` | loads resource | Code in A loads resource B by a literal name: an asset (UIImage(named:), Image("…"), Color("…")), a localized key (NSLocalizedString, String(localized:)), a nib (UINib(nibName:)). | `lang.depends-on` | type/function/property/file → resource/file | none —  | `swift.dynamic-references` | defined (not present in the evaluation apps) |
+| `lang.references-by-name` | references by name | Code in A names project type B in a string that the runtime resolves (NSClassFromString("B")). | `lang.depends-on` | type/function/property/file → type | none —  | `swift.dynamic-references` | defined (not present in the evaluation apps) |
 | `lang.specializes` | specializes (type system) | Type A subclasses or conforms to B. | `lang.depends-on` | type → type/external | none —  | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls` | emitted via refinements |
 | `lang.declares` | declares | File A contains the declaration of B (a type, top-level function or global). | — | file → type/function/property/enum-case | none — physical location of a declaration | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros` | emitted (countries 174, icecubes 891, kickstarter 6310) |
 | `lang.has-member` | has member | Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension. | — | type → type/function/property/enum-case | none — structural containment | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros` | emitted (countries 866, icecubes 6165, kickstarter 34309) |
@@ -471,6 +485,13 @@ This is the complete vocabulary of node classifications (concepts) and relations
   - `build.target.tool`
   - `build.target.ui-tests`
   - `build.target.unit-tests`
+- `fs.asset`
+  - `fs.asset.app-icon`
+  - `fs.asset.color`
+  - `fs.asset.data`
+  - `fs.asset.image`
+  - `fs.asset.symbol`
+- `fs.data-entity`
 - `fs.directory`
 - `fs.file`
   - `fs.config`
@@ -499,6 +520,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
     - `fs.source.objc-header`
     - `fs.source.swift`
 - `fs.generated`
+- `fs.string-key`
 - `fs.test-source`
 - `fs.vendored`
 
@@ -512,6 +534,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `swift.codable`
   - `swift.codable.decodable`
   - `swift.codable.encodable`
+- `swift.dynamic-reference`
 - `swift.enum-case`
 - `swift.error`
 - `swift.function`
@@ -538,6 +561,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
   - `swift.protocol`
   - `swift.struct`
   - `swift.typealias`
+- `swift.unresolved`
 
 **L2 — Framework (iOS SDK and third-party)**
 
@@ -774,16 +798,20 @@ A query for a parent type matches every refinement below it.
 - `build.principal-class` — principal class
 - `build.produces` — produces module
 - `fs.contains` — contains
+- `fs.declares-resource` — declares resource
+- `fs.represented-by` — represented by class
 - `ios.ib.custom-class` — IB custom class
 - `lang.declares` — declares
 - `lang.depends-on` — code depends on
   - `lang.calls` — calls function
   - `lang.imports` — imports
   - `lang.instantiates` — instantiates
+  - `lang.loads-resource` — loads resource
   - `lang.overrides` — overrides
   - `lang.reads` — reads property
   - `lang.references` — references type
     - `lang.has-type` — has type
+  - `lang.references-by-name` — references by name
   - `lang.specializes` — specializes (type system)
     - `lang.conforms` — conforms to
     - `lang.inherits` — inherits from

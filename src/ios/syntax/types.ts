@@ -36,6 +36,8 @@ export interface SRef {
   path?: string[];
   cond?: boolean;
   lbl?: string;
+  /** Inside an #if clause: the index may be silent because the compiler did not build it. */
+  pp?: boolean;
 }
 export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean }
 export interface SSite { d: number; callee: string; base?: string; l: number; c: number; args: SArg[]; r?: string }

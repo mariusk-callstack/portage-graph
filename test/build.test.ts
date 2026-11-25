@@ -72,6 +72,29 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.graph.node(id("FeedView"))!.labels.find((l) => l.label === "ios.swiftui.view")?.term).toBe("swiftui:View");
     expect(r.graph.node(id("SettingsScreenController"))!.labels.length).toBeGreaterThan(app.node(id("SettingsScreenController"))!.labels.length); // one store: the view filters, it does not copy
   });
+  it("resources inside resource files are nodes: assets, localized keys, Core Data entities", () => {
+    const res = (file: string, name: string) => r.graph.node(`r:Sources/MiniApp/${file}#${name}`);
+    expect(res("Assets.xcassets", "Brand/Logo")!.labels.map((l) => l.term)).toContain("fs:ImageSet"); // namespaced folder
+    expect(res("Assets.xcassets", "Accent")!.labels.map((l) => l.term)).toContain("fs:ColorSet");
+    expect(res("Assets.xcassets", "AppIcon")!.labels.map((l) => l.term)).toContain("fs:AppIconSet");
+    const key = res("Localizable", "feed.title")!;
+    expect(key.labels.map((l) => l.term)).toContain("fs:LocalizedStringKey");
+    expect(key.attrs?.languages).toBe(2);
+    expect(key.file).toBe("Sources/MiniApp/en.lproj/Localizable.strings");
+    expect(res("Localizable", 'feed.empty')).toBeDefined();
+    expect(r.graph.edges().some((e) => e.type === "fs.represented-by" && e.source === "r:Sources/MiniApp/Model.xcdatamodeld#Draft" && e.target === id("DraftRecord"))).toBe(true);
+    expect(res("Model.xcdatamodeld", "Tag")!.labels.map((l) => l.term)).toContain("fs:DataModelEntity");
+  });
+  it("runtime names: literal ones become edges, the rest stay visible as unknown", () => {
+    const load = r.graph.nodes().find((n) => n.qname === "Loader.load")!;
+    const out = r.graph.outEdges(load.id).map((e) => `${e.type} ${e.target}`);
+    expect(out).toContain("lang.loads-resource r:Sources/MiniApp/Assets.xcassets#Brand/Logo");
+    expect(out).toContain("lang.loads-resource r:Sources/MiniApp/Localizable#feed.title");
+    expect(out).toContain(`lang.references-by-name ${id("DraftRecord")}`);
+    const dyn = load.labels.find((l) => l.label === "swift.dynamic-reference")!;
+    expect(dyn.term).toBe("swift:DynamicReference");
+    expect(dyn.attrs?.kind).toBeDefined(); // the computed class name and the missing asset are unknowns
+  });
   it("value flow: weakly typed locals, makers and shadowed names", () => {
     expect(edge("FlowHomeController", "ios.uikit.present", "FirstFlowController")).toBe(true);
     expect(edge("FlowHomeController", "ios.uikit.present", "SecondFlowController")).toBe(true);

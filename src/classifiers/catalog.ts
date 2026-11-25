@@ -64,6 +64,11 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Test helpers compiled into the app target are not test sources."], status: "implemented",
   },
   {
+    id: "ios.resources.contents", name: "Resource contents", purpose: "What resource bundles and tables declare: asset catalog entries, localized string keys (one node per table and key), Core Data entities and their classes.",
+    layers: ["L0.filesystem"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: [".xcassets folders", ".strings / .stringsdict / .xcstrings", ".xcdatamodel contents"] },
+    strategy: "manifest", alternatives: [], reliability: "exact", limitations: ["Keys built at runtime and assets loaded from bundles outside catalogs are not declarations here."], status: "implemented",
+  },
+  {
     id: "ios.manifest.xcodeproj", name: "Xcode projects", purpose: "Read project.pbxproj (via plutil): targets, product types, sources, synchronized folders, resources, build settings, dependencies, package products.",
     layers: ["L0.filesystem"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["project.pbxproj"] },
     strategy: "manifest", alternatives: [{ strategy: "index", note: "the index store's unit files say which module compiled each file" }], reliability: "exact",
@@ -122,6 +127,11 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     layers: ["L1.language"], scope: "ios", target: "edge", method: "resolution", group: "syntax", inputs: { ...NONE, facts: ["swift-syntax references", "symbol table"] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "swift.index.references (preferred)" }, { strategy: "LSP", note: "rejected: cost" }], reliability: "medium",
     limitations: ["Member calls through properties and inferred types are unresolved (recall).", "Same-named types in different modules need the import set."], status: "implemented",
+  },
+  {
+    id: "swift.dynamic-references", name: "Dynamic references and unresolved names", purpose: "Mark code that reaches things by runtime names, link literal names to the declarations and resources they name, and mark type names the index cannot explain as unresolved instead of guessing them.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["call sites of runtime-name APIs", "index occurrences", "resource contents"] },
+    strategy: "AST", alternatives: [], reliability: "exact", limitations: ["Names assembled from pieces are reported, never resolved.", "Unresolved names need an index (without one every SDK name would look unresolved)."], status: "implemented",
   },
   {
     id: "swift.rule.conformance", name: "Standard-library conformances", purpose: "Codable, Error, Identifiable, Sendable, NSObject exposure from the transitive supertype closure.",

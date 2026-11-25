@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<model type="com.apple.IDECoreDataModeler.DataModel" documentVersion="1.0">
+    <entity name="Draft" representedClassName="DraftRecord" syncable="YES" codeGenerationType="class"/>
+    <entity name="Tag" representedClassName=".TagRecord" syncable="YES"/>
+</model>

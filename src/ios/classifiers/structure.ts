@@ -1,4 +1,5 @@
 // L0 classifiers: files, folders, build structure, Info.plist entry points, project kind.
+import { stringDeclarers } from "../extract.js";
 import { basename, dirname, extname } from "node:path";
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { Evidence } from "../../model/claims.js";
@@ -176,3 +177,23 @@ export const projectKind: Classifier<IosFacts> = {
 };
 
 export { ensureExternal };
+
+export const resourceContents: Classifier<IosFacts> = {
+  id: "ios.resources.contents",
+  after: ["ios.fs.files", "swift.syntax.decls", "swift.index.symbols", "objc.text.decls"],
+  run(ctx: Ctx) {
+    const { resources, sym } = ctx.facts;
+    const KIND: Record<string, string> = { image: "fs.asset.image", color: "fs.asset.color", "app-icon": "fs.asset.app-icon", symbol: "fs.asset.symbol", data: "fs.asset.data" };
+    const declares = (file: string, id: string, what: string) => { if (ctx.nodes.has(ids.file(file))) ctx.edge(ids.file(file), "fs.declares-resource", id, 1, [ev(file, undefined, what)]); };
+    for (const a of resources.assets) { const id = ids.resource(a.catalog, a.name); ctx.label(id, KIND[a.kind]!, 1, [ev(a.catalog, undefined, a.path)]); declares(a.catalog, id, a.path); }
+    for (const [id, s] of stringDeclarers(resources)) { ctx.label(id, "fs.string-key", 1, [ev(s.file, undefined, `"${s.key}"`)]); declares(s.file, id, `"${s.key}"`); }
+    for (const e of resources.entities) {
+      const id = ids.resource(e.model, e.name);
+      ctx.label(id, "fs.data-entity", 1, [ev(e.model, undefined, `<entity name="${e.name}">`)]);
+      declares(e.model, id, `<entity name="${e.name}">`);
+      const cls = e.className?.replace(/^\./, "").split(".").pop();
+      const t = cls ? sym.types.find((x) => x.name === cls && x.declKind === "class") : undefined;
+      if (t) ctx.edge(id, "fs.represented-by", t.id, 1, [ev(e.model, undefined, "representedClassName", e.className)]);
+    }
+  },
+};
