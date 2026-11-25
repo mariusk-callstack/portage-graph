@@ -381,7 +381,24 @@ export class SymbolTable {
   private byUsrWithoutModule?: Map<string, Set<string>>;
   private byUsrWithoutModuleSize = -1;
   /** The workspace node of a USR, also under another target's module spelling. */
-  nodeOfUsr(usr: string): string | undefined { return this.usrNode.get(usr) ?? this.usrInOtherModule(usr); }
+  nodeOfUsr(usr: string): string | undefined { return this.usrNode.get(usr) ?? this.usrInOtherModule(usr) ?? this.objcRuntimeType(usr); }
+
+  private objcByName?: Map<string, string[]>;
+  /**
+   * `c:objc(cs)TSGroupModel` / `c:objc(pl)OWSContactField`: an Objective-C class or protocol is named once in the
+   * runtime, so its USR is the project type of that name (declared in a header the index of Swift files does not
+   * cover), when exactly one project type has it.
+   */
+  objcRuntimeType(usr: string): string | undefined {
+    const m = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)$/.exec(usr);
+    if (!m) return undefined;
+    if (!this.objcByName) {
+      this.objcByName = new Map();
+      for (const t of this.types) if (t.language === "objc" && (t.declKind === "class" || t.declKind === "protocol")) (this.objcByName.get(t.name) ?? this.objcByName.set(t.name, []).get(t.name)!).push(t.id);
+    }
+    const ids = this.objcByName.get(m[2]!) ?? [];
+    return ids.length === 1 ? ids[0] : undefined;
+  }
   /** The node of a project declaration referenced under another target's module spelling of its USR, when unique. */
   usrInOtherModule(usr: string): string | undefined {
     const mod = usrModule(usr);

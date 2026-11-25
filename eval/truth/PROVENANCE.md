@@ -20,3 +20,15 @@ All truth is independent of this library's code (no shared code paths).
 - **Held-out: Signal and Pocket Casts.** Text and index truth regenerated with `tools/` (index truth now feeds files to the
   helper on stdin). `roles-heldout/<app>.json`: one model labelled 40 types per app from source, blind to the graph
   (`tools/roles_sample.py`, new seed). Pocket Casts is a writable copy of the research clone.
+
+## 2026-11-25: regenerated from fresh indexes, two truth-tool fixes
+
+All text and index truth was regenerated from the apps as they are scored (`research/reset-eval/*`, `discovery-3/apps/*`, `ios-apps/clean-architecture-swiftui`), each re-prepared from a clean checkout. Two defects in the tools were fixed, and every resulting change was checked in source:
+
+- **`scan.py` (text) and `index_truth.py` (index): Objective-C declared in the project.** A project `@protocol …Delegate` in a header (Signal's `SDSRecordDelegate`, Wikipedia's `WMFPreferredLanguagesViewControllerDelegate`) was counted as an external framework delegate. That gave 58 false `ios.uikit.delegate~any-external` entries in Signal and 4 in Wikipedia. The index tool now also continues the superclass closure through project Objective-C classes. Examples: `FLAnimatedImageView : UIImageView`, and `WMFImageGalleryViewController : NYTPhotosViewController`.
+- **`index_truth.py`: files compiled into several targets.** The index returns one unit per file, whose USRs carry that target's module (`s:21Pocket_Casts_App_Clip…`). Bases are now joined to definitions on the USR without its module, when that names one definition. In Pocket Casts this fixed `NowPlayingPlayerItemViewController` and `VideoViewController` (view controllers) and `PlayPauseLabeledButton` (a control).
+- **`scan.py` skips `.portage/`.** That folder is the library's working folder and holds the built app with copies of plists and strings.
+
+Other changes come from the newer indexes and source state, not from the tools:
+- Wikipedia's index now covers 1,422 of 1,598 Swift files (it was 1,322), adding test targets.
+- Pocket Casts' build now generates `Strings+Generated.swift`, `ThemeColor.swift` and `ThemeStyle.swift`.

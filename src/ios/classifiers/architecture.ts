@@ -188,8 +188,8 @@ export const stateHolders: Classifier<IosFacts> = {
       const conformsVM = conf.some((x) => vmProtocols.has(x)) || (conf.some((x) => inputsP.has(x)) && conf.some((x) => outputsP.has(x)));
       if (own.length && observable(t.id) && !isRouterLike) {
         ctx.label(t.id, "ios.arch.view-model.observable", Math.min(0.92, Math.max(...own.map((f) => f.confidence))), [ev(t.file, t.line, "owned or observed by UI", own.map(subj).slice(0, 3).join(", "))], { derivedFrom: own.map((f) => f.key).filter((k) => !k.startsWith("held:")) });
-      } else if (conformsVM || (own.some((f) => typ(f) === "ios.uikit.holds-view-model") && t.declKind !== "struct")) {
-        ctx.label(t.id, "ios.arch.view-model.reactive", conformsVM ? 0.9 : 0.8, [ev(t.file, t.line, conformsVM ? "conforms to project *ViewModel / Inputs + Outputs protocols" : "held as a view controller's view model")]);
+      } else if (conformsVM || (own.some((f) => typ(f) === "ios.uikit.holds-view-model") && (t.declKind === "class" || t.declKind === "actor"))) {
+        ctx.label(t.id, "ios.arch.view-model.reactive", conformsVM ? 0.9 : 0.8, [ev(t.file, t.line, conformsVM ? "conforms to project *ViewModel / Inputs + Outputs protocols" : "held as a UIKit view controller's or view's view model")]);
       } else if (observable(t.id) && /ViewModel$|VM$/.test(t.name) && t.declKind === "class") {
         ctx.label(t.id, "ios.arch.view-model.observable", 0.7, [ev(t.file, t.line, "observable class named *ViewModel")]);
       }
@@ -481,9 +481,15 @@ export const services: Classifier<IosFacts> = {
       if (t.parent && isUI(ctx, t.parent)) continue;
       if (ctx.hasLabel(t.id, "ios.uikit.app-delegate") || ctx.hasLabel(t.id, "ios.framework.delegate") && /Delegate$/.test(t.name) || ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object")) continue;
       if (ctx.hasLabel(t.id, "swift.codable") || ctx.hasLabel(t.id, "ios.swiftdata.model") || ctx.hasLabel(t.id, "ios.coredata.managed-object")) continue; // data, not behaviour
+      // archived with NSKeyedArchiver: a value object, as Codable is
+      if (ctx.edges("lang.conforms", { from: t.id }).some((f) => /^(NSSecureCoding|NSCoding)$/.test(ctx.nodes.get(obj(f))?.name ?? ""))) continue;
       // subclasses of SDK classes other than NSObject are framework plumbing (value transformers, URL protocols, operations)
       const sdkSuper = ctx.edges("lang.inherits", { from: t.id }).map(obj).find((o) => ctx.nodes.get(o)?.kind === "external" && !SDK_BASE_OK.has(ctx.nodes.get(o)!.name));
       if (sdkSuper) continue;
+      // a subclass of a project Objective-C class (a persisted model base such as an interaction) is what its base
+      // is: as for SDK bases, usage alone does not make it a service
+      const projectSuper = ctx.edges("lang.inherits", { from: t.id }).map(obj).find((o) => sym.typeById.get(o)?.language === "objc" && !SDK_BASE_OK.has(sym.typeById.get(o)!.name) && !ctx.hasLabel(o, "ios.arch.service"));
+      if (projectSuper) continue;
       if (!t.members.some((m) => m.kind === "func")) continue;
       const uses = [...(out.get(t.id) ?? [])].filter((x) => sym.isProjectType(x));
       const views = uses.filter((u) => isView(ctx, u) || isVC(ctx, u));
@@ -561,6 +567,9 @@ export const namingRoles: Classifier<IosFacts> = {
     for (const t of facts.sym.types) {
       if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "ios.arch.test")) continue;
       const e = (rule: string) => [ev(t.file, t.line, "type name", rule)];
+      // a name suggests a role only for a type with behaviour: methods, and not an enumeration of cases
+      // (`enum UseCase { case enableBackups … }` is a value; a caseless enum of static functions is a namespace)
+      if (!t.members.some((m) => m.kind === "func") || (t.declKind === "enum" && t.members.some((m) => m.kind === "case"))) continue;
       if (/(Interactor|UseCase)$/.test(t.name)) ctx.label(t.id, "ios.arch.service.use-case", 0.55, e("*Interactor / *UseCase"));
       else if (/Repository$/.test(t.name)) ctx.label(t.id, "ios.arch.data.repository", 0.5, e("*Repository"));
       else if (/(DIContainer|Dependencies|Assembly|ServiceLocator)$/.test(t.name)) ctx.label(t.id, "ios.arch.di.container", 0.45, e("*Container / *Dependencies"));

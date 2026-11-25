@@ -413,6 +413,11 @@ export const indexReferences: Classifier<IosFacts> = {
     // inside an #if clause proves nothing (the configuration the index was built with may have compiled it out)
     const inIfConfig = new Set<string>();
     for (const [file, f] of facts.files) for (const r of f.refs) if (r.pp) inIfConfig.add(`${file}:${r.l}`);
+    // names the compiler recorded at a line but that resolve to no workspace node (an inheritance clause, a symbol we
+    // could not map): the index saw a reference there, so its silence about our edge is not a "no"
+    const seenUnmapped = new Set<string>();
+    for (const [file, occs] of index.byFile) for (const o of occs) if (!sym.nodeOfUsr(o.usr) || o.rels.some((r) => has(r.roles, ROLE.baseOf))) seenUnmapped.add(`${file}:${o.line}:${o.name.replace(/\(.*$/, "")}`);
+    const baseName = (id: string) => (ctx.nodes.get(id)?.name ?? id.split(/[/#.]/).pop() ?? id).replace(/\(.*$/, "");
     for (const type of ["lang.references", "lang.instantiates", "lang.calls"]) {
       for (const fnd of ctx.edges(type, { includeUntrusted: true })) {
         const fact = fnd.fact as { subject: string; object: string; type: string };
@@ -420,7 +425,7 @@ export const indexReferences: Classifier<IosFacts> = {
         if (!(sym.isProjectType(fact.object) || sym.memberById.has(fact.object))) continue;
         const claims = ctx.claimsOf(fnd.key).filter((c) => c.classifier === "swift.syntax.references");
         if (!claims.length) continue;
-        if (!claims.every((c) => c.evidence.length && c.evidence.every((e) => e.file && sym.indexedFiles.has(e.file) && !inIfConfig.has(`${e.file}:${e.line}`)))) continue;
+        if (!claims.every((c) => c.evidence.length && c.evidence.every((e) => e.file && sym.indexedFiles.has(e.file) && !inIfConfig.has(`${e.file}:${e.line}`) && !seenUnmapped.has(`${e.file}:${e.line}:${baseName(fact.object)}`)))) continue;
         ctx.edge(fact.subject, type, fact.object, 0.9, [ev(claims[0]!.evidence[0]!.file, claims[0]!.evidence[0]!.line, "compiler index: no such reference here")], { polarity: "deny", complete: true });
       }
     }

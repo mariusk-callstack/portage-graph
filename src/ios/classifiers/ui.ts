@@ -546,7 +546,7 @@ export const uikitComposition: Classifier<IosFacts> = {
         if (!r || r.external || r.id === t.id) continue;
         const pt = sym.typeById.get(r.id)!;
         if (isUIView(ctx, pt.id) && !attrNames(m.decl).has("IBOutlet")) ctx.edge(t.id, "ios.uikit.add-subview", pt.id, 0.75, [ev(m.file, m.decl.l, "stored subview property", m.name)]);
-        else if (vc && !isVC(ctx, pt.id) && !isView(ctx, pt.id) && (VM_NAME.test(pt.name) || /^(viewModel|vm|presenter|store)$/i.test(m.name))) ctx.edge(t.id, "ios.uikit.holds-view-model", pt.id, 0.88, [ev(m.file, m.decl.l, "stored view-model property", m.name)]);
+        else if ((vc || uv) && !isVC(ctx, pt.id) && !isView(ctx, pt.id) && !isUIView(ctx, pt.id) && (VM_NAME.test(pt.name) || /^(viewModel|vm|presenter|store)$/i.test(m.name))) ctx.edge(t.id, "ios.uikit.holds-view-model", pt.id, 0.88, [ev(m.file, m.decl.l, "stored view-model property", m.name)]);
       }
     }
   },

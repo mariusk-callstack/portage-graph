@@ -7,7 +7,7 @@
 # Properties: @IBOutlet and @Entry. Storyboard scenes with customClass. File-type concepts.
 import os, re, sys, json, hashlib, subprocess, collections, time
 
-SKIP_DIRS = {".git", ".build", "DerivedData", "Pods", "node_modules", "SourcePackages", ".swiftpm", "Carthage", "xcuserdata"}
+SKIP_DIRS = {".git", ".portage", ".build", "DerivedData", "Pods", "node_modules", "SourcePackages", ".swiftpm", "Carthage", "xcuserdata"}
 
 # ---------------------------------------------------------------- Swift lexing: blank comments and string literals (keep newlines)
 def strip_swift(s):
@@ -196,6 +196,7 @@ def parse_swift(text):
     return decls, exts, aliases, props
 
 IMPORT = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*import\s+(?:class |struct |enum |protocol |func |typealias |var |let )?([\w]+)", re.M)
+OBJC_PROTOCOL = re.compile(r"@protocol\s+(\w+)\b(?!\s*[;,])")  # a declaration; not `@protocol X;` / `@protocol A, B;` / `@protocol(X)`
 OBJC_IFACE = re.compile(r"@interface\s+(\w+)\s*(?:<[^>]*>)?\s*:\s*(\w+)(?:\s*<([^>]*)>)?")
 
 # ---------------------------------------------------------------- framework knowledge (public API facts, not project facts)
@@ -359,10 +360,12 @@ def main(root, slug, out_path):
 
     # ---- Objective-C @interface (closure only; ObjC types are not truth items this round)
     objc_super = collections.defaultdict(set)
+    objc_protocols = set()  # Objective-C protocols the project declares: project names, not framework ones
     for rp in objc:
         try: src = open(os.path.join(root, rp), encoding="utf8", errors="ignore").read()
         except Exception: continue
         src = re.sub(r"/\*.*?\*/", " ", src, flags=re.S); src = re.sub(r"//[^\n]*", " ", src)
+        for m in OBJC_PROTOCOL.finditer(src): objc_protocols.add(m.group(1))
         for m in OBJC_IFACE.finditer(src):
             objc_super[m.group(1)].add(m.group(2))
             for p in (m.group(3) or "").split(","):
@@ -447,7 +450,8 @@ def main(root, slug, out_path):
             stack2 = [simple]
             while stack2:
                 x = stack2.pop()
-                if x in names: continue
+                if x in names or x in quals: continue
+                if x in objc_protocols: quals.add(x); continue  # a project Objective-C protocol
                 names.add(x)
                 if x in FW_PARENT: stack2.append(FW_PARENT[x])
                 for y in objc_super.get(x, ()): stack2.append(y)
