@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { build, type BuildResult } from "../src/build.js";
+import { RELATIONSHIPS } from "../src/ontology/index.js";
 
 const ROOT = resolve(__dirname, "fixtures/MiniApp");
 let r: BuildResult;
@@ -42,6 +43,19 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(shows("ios.uikit.push")).toEqual(["ShadowAlphaController"]);
     expect(shows("ios.uikit.present")).toEqual(["ShadowBetaController"]);
     expect(shows("ios.uikit.add-child")).toEqual(["ShadowGammaController"]);
+  });
+  it("three logical graphs over one store: source feeds platform feeds unified", () => {
+    const layerOf = (t: string) => RELATIONSHIPS.find((x) => x.id === t)!.layer;
+    for (const n of r.graph.nodes()) for (const l of n.labels) if (l.layer === "L4.application") expect(l.classifiers.every((k) => k.startsWith("unify."))).toBe(true);
+    const app = r.graph.view("application"), plat = r.graph.view("platform"), src = r.graph.view("source");
+    expect(src.order).toBe(r.graph.order);
+    expect(app.nodes().every((n) => n.labels.length && n.labels.every((l) => l.layer === "L4.application"))).toBe(true);
+    expect(app.edges().every((e) => layerOf(e.type) !== "L0.filesystem" && layerOf(e.type) !== "L1.language")).toBe(true);
+    expect(src.edges().every((e) => layerOf(e.type) === "L0.filesystem" || layerOf(e.type) === "L1.language")).toBe(true);
+    expect(plat.edges().every((e) => layerOf(e.type) === "L2.framework" || layerOf(e.type) === "L3.architecture")).toBe(true);
+    expect(app.node(id("SettingsScreenController"))?.labels.map((l) => l.label)).toContain("app.screen");
+    expect(app.edges().some((e) => e.source === id("SettingsScreenController") && (e.unified ?? e.type) === "app.navigates-to")).toBe(true);
+    expect(r.graph.node(id("SettingsScreenController"))!.labels.length).toBeGreaterThan(app.node(id("SettingsScreenController"))!.labels.length); // one store: the view filters, it does not copy
   });
   it("value flow: weakly typed locals, makers and shadowed names", () => {
     expect(edge("FlowHomeController", "ios.uikit.present", "FirstFlowController")).toBe(true);

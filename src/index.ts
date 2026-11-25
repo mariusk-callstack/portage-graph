@@ -1,6 +1,6 @@
 // Public API of portage-graph (iOS).
 export { build, type BuildOptions, type BuildResult, type Decision, type Escalation } from "./build.js";
-export { WorkspaceGraph, type MaterialEdge, type MaterialNode, type NodeLabel, type Neighbor } from "./graph/workspace-graph.js";
+export { WorkspaceGraph, VIEW_LAYERS, type GraphView, type MaterialEdge, type MaterialNode, type NodeLabel, type Neighbor } from "./graph/workspace-graph.js";
 export { readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 export { ClaimStore } from "./reconcile/store.js";
 export { reconcileFact, combineIndependent, MARGIN } from "./reconcile/reconcile.js";

@@ -231,29 +231,29 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.arch.data", name: "Data roles", purpose: "API clients, databases, key-value and file stores (by the APIs they call), repositories (wrap a data source), data models (Codable / persistence / error types used across boundaries).",
-    layers: ["L3.architecture", "L4.application"], scope: "ios", target: "node", method: "structure", group: "structure",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
     inputs: { facts: ["references to Apple / third-party data APIs"], labels: ["swift.codable", "swift.error", "ios.swiftdata.model", "ios.coredata.managed-object"], relationships: ["lang.references", "lang.calls", "lang.instantiates"] },
     strategy: "graph-structure", alternatives: [{ strategy: "LLM", note: "data-model boundary judgments" }], reliability: "medium", limitations: ["Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs."], status: "implemented",
   },
   {
     id: "ios.arch.services", name: "Behaviour services", purpose: "A class or actor with no other role that has methods, uses two or more project types and is used by others.",
-    layers: ["L4.application"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "lang.calls"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "lang.calls"] },
     strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "Service/Manager/Client names" }], reliability: "medium",
     limitations: ["Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded."], status: "implemented",
   },
   {
     id: "ios.arch.di", name: "DI containers", purpose: "Types that hold many service-typed properties and are passed to many others.",
-    layers: ["L4.application"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "ios.init-injection"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "ios.init-injection"] },
     strategy: "graph-structure", alternatives: [], reliability: "medium", limitations: [], status: "implemented",
   },
   {
     id: "ios.arch.tests", name: "Tests and mocks", purpose: "Test code and test doubles.",
-    layers: ["L4.application"], scope: "ios", target: "node", method: "rule", group: "manifest", inputs: { ...NONE, labels: ["fs.test-source", "ios.xctest.case", "ios.swift-testing.suite"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "manifest", inputs: { ...NONE, labels: ["fs.test-source", "ios.xctest.case", "ios.swift-testing.suite"] },
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
   },
   {
     id: "ios.naming.roles", name: "Naming priors", purpose: "Weak role priors from type names (…Service, …Repository, …Interactor, …Container). Never decisive alone against structure.",
-    layers: ["L4.application"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { ...NONE, facts: ["type names"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { ...NONE, facts: ["type names"] },
     strategy: "heuristic", alternatives: [], reliability: "low", limitations: ["Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did."], status: "implemented",
   },
 

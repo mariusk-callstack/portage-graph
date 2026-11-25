@@ -65,8 +65,8 @@ function ontologyDoc(em?: Emission): string {
     "L0.filesystem": "Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests.",
     "L1.language": "Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls.",
     "L2.framework": "What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject).",
-    "L3.architecture": "iOS-specific architectural interpretation, only where iOS carries semantics worth keeping below the unified label (how a screen is shown, which kind of view model).",
-    "L4.application": "Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), derived from the layers below with provenance.",
+    "L3.architecture": "iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph.",
+    "L4.application": "Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph.",
   };
   for (const l of LAYERS) L.push(`| ${code(l)} | ${LDESC[l]} | ${nC(l)} | ${nR(l)} |`);
   L.push("", "**Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.", "");

@@ -1,11 +1,11 @@
 // L3: iOS architecture. Platform-specific architectural interpretations, defined only where the iOS construct carries
 // semantics worth preserving below the unified label (HOW something is a screen: pushed controller vs SwiftUI
-// destination vs hosted view; WHICH kind of view model). Platform-neutral roles whose iOS meaning is identical to the
-// unified meaning (service, repository, data model, DI container, test) have no L3 twin: iOS classifiers emit the
-// unified label directly, with iOS evidence. Duplicating them per platform would add names, not semantics.
+// destination vs hosted view; WHICH kind of view model). Roles whose iOS meaning is the unified meaning (service,
+// repository, data model, DI container, test) get a generated L3 twin (`ios.arch.<role>`, see TWINS): iOS classifiers
+// emit the twin with iOS evidence and unification projects it one to one. So the unified layer is only ever derived.
 //
-// L4: unified application semantics. Platform-independent; derived from L2/L3 findings by unification classifiers
-// (see `unification.ts`) or emitted directly from evidence. Every unified label keeps provenance to the platform
+// L4: unified application semantics. Platform-independent; derived only by unification classifiers (`unify.*`) from
+// L2/L3 findings or from graph structure (see `unification.ts`). Every unified label keeps provenance to the platform
 // findings it came from.
 import type { Concept, Detection } from "../types.js";
 
@@ -240,3 +240,19 @@ export const L4_CONCEPTS: Concept[] = [
     notes: "Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.",
   }),
 ];
+
+/** Unified roles whose iOS evidence is the same role: each gets an L3 twin `ios.arch.<role>` and a one-to-one projection. */
+export const TWINS = ["app.service", "app.service.use-case", "app.data.repository", "app.data.source", "app.data.source.api", "app.data.source.database", "app.data.source.key-value", "app.data.source.file", "app.data.model", "app.data.model.dto", "app.di.container", "app.test", "app.test.mock"];
+export const twinOf = (unified: string) => `ios.arch.${unified.slice(4)}`;
+for (const id of TWINS) {
+  const u = L4_CONCEPTS.find((c) => c.id === id)!;
+  const own = u.classifiers.filter((k) => !k.startsWith("unify."));
+  L3_CONCEPTS.push({
+    ...u, id: twinOf(id), layer: "L3.architecture", scope: "ios", name: `${u.name} (iOS evidence)`,
+    parents: u.parents.filter((p) => TWINS.includes(p)).map(twinOf), excludes: undefined, classifiers: own,
+    detection: id === "app.test" ? [S("declared in test code (test target or test folder)")] : u.detection.filter((d) => d.method !== "derived"),
+  });
+  u.classifiers = ["unify.labels", ...u.classifiers.filter((k) => k.startsWith("unify.") && k !== "unify.labels")];
+  u.detection = [D(`from ${twinOf(id)}`), ...u.detection.filter((d) => d.method === "derived")];
+}
+for (const c of L4_CONCEPTS) c.classifiers = c.classifiers.filter((k) => k.startsWith("unify."));

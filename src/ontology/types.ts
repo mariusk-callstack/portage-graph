@@ -156,6 +156,8 @@ export interface UnificationRule {
   lossy?: string;
   /** Confidence transform: unified confidence = min(rule ceiling, input finding confidence). */
   ceiling: number;
+  /** Only the exact `from` concept counts, not its descendants (one-to-one projections of L3 twins). */
+  exact?: boolean;
 }
 
 /** How a platform relationship maps to a unified one: subsumption plus attribute normalisation. */

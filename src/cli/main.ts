@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // portage-graph CLI. Results to stdout (text on a terminal, JSON with --json or a pipe), progress to stderr.
 // Exit codes: 0 ok, 2 invalid input, 3 no graph yet, 1 anything else.
+import { VIEW_LAYERS, type GraphView } from "../graph/workspace-graph.js";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
@@ -35,12 +36,17 @@ const USAGE = `portage-graph — iOS workspace knowledge graph
   stats
   ontology [--check]                                   vocabulary sizes; --check validates
   docs --out <dir>                                     regenerate the catalogs from the ontology data
-Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json`;
+Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
+        --view source|platform|application   query one logical graph (L0+L1 | L2+L3 | L4) over the same store`;
 
 async function loadGraph() {
   const file = flag("graph") ?? join(resolve(flag("root") ?? "."), ".portage", "graph", "graph.ndjson");
   if (!existsSync(file)) fail(3, `no graph at ${file}: run \`portage-graph build --root <dir>\` first`);
-  return readSnapshot(file);
+  const r = await readSnapshot(file);
+  const view = flag("view");
+  if (view === undefined) return r;
+  if (!(view in VIEW_LAYERS)) fail(2, `--view must be one of ${Object.keys(VIEW_LAYERS).join(", ")}`);
+  return { ...r, graph: r.graph.view(view as GraphView) };
 }
 const nodeLine = (n: MaterialNode) => `${n.id}  ${n.labels.filter((l) => l.layer === "L4.application" || l.layer === "L3.architecture").map((l) => `${l.label}${l.status === "agreed" || l.status === "single" || l.status === "resolved" ? "" : `?${l.status}`}`).join(" ")}`;
 

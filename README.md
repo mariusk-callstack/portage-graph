@@ -3,13 +3,14 @@
 A knowledge graph of an **iOS** workspace, built for migration work. It produces a typed property multigraph of files, targets, modules, types and members, in which:
 - every node carries several labels at once, on five semantic layers (filesystem, language, framework, iOS architecture, unified application semantics);
 - relationships are typed at the same layers;
+- the layers form three logical graphs over the one store, each fed only by the one below: the **source graph** (L0 files and build structure, L1 declarations and references), the **platform semantic graph** (L2 SwiftUI / UIKit / framework constructs, L3 their iOS architectural reading) and the **unified application graph** (L4 screens, components, services, state, navigation). Unified labels are only ever derived by `unify.*` classifiers from platform findings (the ontology validator enforces it); `graph.view("application")` or `--view application` returns one of them without copying;
 - every label and relationship is a **claim** from a named classifier, with confidence and evidence, reconciled into a **finding** with a status (`agreed`, `single`, `resolved`, `disputed`, `denied`, `conditional`, `unknown`).
 
 The three deliverables of this round:
 
 | Document | What it is |
 |---|---|
-| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog: 230 concepts, 74 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
+| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog: 245 concepts, 74 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
 | [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 46 classifiers (42 implemented, 4 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
 
@@ -33,6 +34,7 @@ npx tsx src/cli/main.ts build --root path/to/App                   # read-only; 
 npx tsx src/cli/main.ts build --root path/to/App --index ~/Library/Developer/Xcode/DerivedData/App-xxxx   # or any existing index
 npx tsx src/cli/main.ts nodes --label app.screen                 # screens (disputed ones listed separately)
 npx tsx src/cli/main.ts node ProjectPageViewController           # labels per layer with status, classifiers, reasons; edges
+npx tsx src/cli/main.ts neighbors ProjectPageViewController --view application   # only the unified application graph
 npx tsx src/cli/main.ts neighbors CountriesList --types app.navigates-to,app.renders --depth 2
 npx tsx src/cli/main.ts path MainApp CountryDetails
 npx tsx src/cli/main.ts disputes

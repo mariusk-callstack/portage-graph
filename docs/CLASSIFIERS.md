@@ -39,12 +39,12 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 4 labels, 0 relationships |
 | [`ios.arch.coordinators`](#iosarchcoordinators) | L3 | both | structure | structure | implemented | 3 labels, 1 relationships |
 | [`ios.arch.flow`](#iosarchflow) | L3, L4 | edge | derived | structure | implemented | 0 labels, 1 relationships |
-| [`ios.arch.data`](#iosarchdata) | L3, L4 | node | structure | structure | implemented | 11 labels, 0 relationships |
-| [`ios.arch.services`](#iosarchservices) | L4 | node | structure | structure | implemented | 2 labels, 0 relationships |
-| [`ios.arch.di`](#iosarchdi) | L4 | node | structure | structure | implemented | 1 labels, 0 relationships |
-| [`ios.arch.tests`](#iosarchtests) | L4 | node | rule | manifest | implemented | 2 labels, 0 relationships |
-| [`ios.naming.roles`](#iosnamingroles) | L4 | node | naming | naming | implemented | 4 labels, 0 relationships |
-| [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 23 labels, 0 relationships |
+| [`ios.arch.data`](#iosarchdata) | L3 | node | structure | structure | implemented | 9 labels, 0 relationships |
+| [`ios.arch.services`](#iosarchservices) | L3 | node | structure | structure | implemented | 2 labels, 0 relationships |
+| [`ios.arch.di`](#iosarchdi) | L3 | node | structure | structure | implemented | 1 labels, 0 relationships |
+| [`ios.arch.tests`](#iosarchtests) | L3 | node | rule | manifest | implemented | 2 labels, 0 relationships |
+| [`ios.naming.roles`](#iosnamingroles) | L3 | node | naming | naming | implemented | 4 labels, 0 relationships |
+| [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 34 labels, 0 relationships |
 | [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 10 labels, 0 relationships |
 | [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 13 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
@@ -432,56 +432,56 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 **Data roles** — API clients, databases, key-value and file stores (by the APIs they call), repositories (wrap a data source), data models (Codable / persistence / error types used across boundaries).
 
-- Layers: L3.architecture, L4.application; scope ios; target node; status **implemented**
+- Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
 - Inputs — facts: references to Apple / third-party data APIs; labels: `swift.codable`, `swift.error`, `ios.swiftdata.model`, `ios.coredata.managed-object`; relationships: `lang.references`, `lang.calls`, `lang.instantiates`
 - Strategy: graph-structure. Alternatives: LLM (data-model boundary judgments)
 - Limitations: Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs.
-- Emits labels: `ios.arch.persistence-stack`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`
+- Emits labels: `ios.arch.persistence-stack`, `ios.arch.data.repository`°, `ios.arch.data.source`°, `ios.arch.data.source.api`°, `ios.arch.data.source.database`°, `ios.arch.data.source.key-value`°, `ios.arch.data.source.file`°, `ios.arch.data.model`°, `ios.arch.data.model.dto`°
 
 ## ios.arch.services
 
 **Behaviour services** — A class or actor with no other role that has methods, uses two or more project types and is used by others.
 
-- Layers: L4.application; scope ios; target node; status **implemented**
+- Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
 - Inputs — facts: —; labels: —; relationships: `lang.references`, `lang.calls`
 - Strategy: graph-structure. Alternatives: heuristic (Service/Manager/Client names)
 - Limitations: Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded.
-- Emits labels: `app.service`, `app.service.use-case`
+- Emits labels: `ios.arch.service`°, `ios.arch.service.use-case`°
 
 ## ios.arch.di
 
 **DI containers** — Types that hold many service-typed properties and are passed to many others.
 
-- Layers: L4.application; scope ios; target node; status **implemented**
+- Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
 - Inputs — facts: —; labels: —; relationships: `lang.references`, `ios.init-injection`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: —
-- Emits labels: `app.di.container`
+- Emits labels: `ios.arch.di.container`°
 
 ## ios.arch.tests
 
 **Tests and mocks** — Test code and test doubles.
 
-- Layers: L4.application; scope ios; target node; status **implemented**
+- Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: rule; correlation group: `manifest`; expected reliability: high
 - Inputs — facts: —; labels: `fs.test-source`, `ios.xctest.case`, `ios.swift-testing.suite`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits labels: `app.test`, `app.test.mock`
+- Emits labels: `ios.arch.test`°, `ios.arch.test.mock`°
 
 ## ios.naming.roles
 
 **Naming priors** — Weak role priors from type names (…Service, …Repository, …Interactor, …Container). Never decisive alone against structure.
 
-- Layers: L4.application; scope ios; target node; status **implemented**
+- Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: naming; correlation group: `naming`; expected reliability: low
 - Inputs — facts: type names; labels: —; relationships: —
 - Strategy: heuristic. Alternatives: —
 - Limitations: Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did.
-- Emits labels: `app.service`, `app.service.use-case`, `app.data.repository`, `app.di.container`
+- Emits labels: `ios.arch.service`°, `ios.arch.service.use-case`°, `ios.arch.data.repository`°, `ios.arch.di.container`°
 
 ## unify.labels
 
@@ -492,7 +492,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `(every rule's from labels)`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Unified confidence never exceeds the platform finding's.
-- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.data.source.database`, `app.data.model.entity`, `app.data.model.error`, `app.test`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
+- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.service`, `app.service.use-case`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`, `app.di.container`, `app.test`, `app.test.mock`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
 
 ## unify.reach
 

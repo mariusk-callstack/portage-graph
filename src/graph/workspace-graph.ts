@@ -5,7 +5,7 @@ import Graphology from "graphology";
 import type { FindingStatus } from "../model/claims.js";
 import { TRUSTED } from "../model/claims.js";
 import type { GraphNode } from "../model/nodes.js";
-import { conceptAncestors, relationshipAncestors } from "../ontology/index.js";
+import { conceptAncestors, layerOfRelationship, relationshipAncestors } from "../ontology/index.js";
 import type { Layer } from "../ontology/types.js";
 
 const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: new (opts?: object) => import("graphology-types").default };
@@ -13,6 +13,19 @@ const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: ne
 export interface NodeLabel { label: string; layer: Layer; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
 export interface MaterialNode extends GraphNode { labels: NodeLabel[] }
 export interface MaterialEdge { id: string; type: string; source: string; target: string; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; attrs?: Record<string, unknown>; evidence?: { file?: string; line?: number; construct: string }[] }
+
+/**
+ * The three logical graphs over the one store (no copies; a view shares node and edge objects with its graph):
+ * - `source`: files, build structure, declarations and references (L0 filesystem + L1 language);
+ * - `platform`: iOS framework constructs and their architectural reading (L2 framework + L3 architecture);
+ * - `application`: unified, platform-independent semantics (L4), only ever derived from the layers below.
+ */
+export type GraphView = "source" | "platform" | "application";
+export const VIEW_LAYERS: Record<GraphView, readonly Layer[]> = {
+  source: ["L0.filesystem", "L1.language"],
+  platform: ["L2.framework", "L3.architecture"],
+  application: ["L4.application"],
+};
 
 export interface Neighbor { node: MaterialNode; edge: MaterialEdge; hop: number; direction: "out" | "in" }
 
@@ -108,6 +121,32 @@ export class WorkspaceGraph {
     let cur = to;
     while (cur !== from) { const e = prev.get(cur)!; path.unshift(e); cur = e.source; }
     return path;
+  }
+
+  /**
+   * One logical graph. Nodes keep only that view's labels. `source` keeps every node and the L0/L1 edges; `platform`
+   * keeps nodes with a platform label and the L2/L3 edges between kept nodes; `application` keeps nodes with a unified
+   * label and the edges between two of them that are unified (L4) or platform edges refining a unified type, read as
+   * that type. Source edges never enter the application view directly: source feeds platform, platform feeds unified.
+   */
+  view(name: GraphView): WorkspaceGraph {
+    const layers = new Set(VIEW_LAYERS[name]);
+    const v = new WorkspaceGraph();
+    for (const n of this.nodes()) {
+      const labels = n.labels.filter((l) => layers.has(l.layer));
+      if (name !== "source" && !labels.length) continue;
+      v.addNode({ ...n, labels });
+    }
+    for (const e of this.edges()) {
+      if (!v.g.hasNode(e.source) || !v.g.hasNode(e.target)) continue;
+      const layer = layerOfRelationship(e.type);
+      if (name === "application") {
+        if (layer !== "L4.application" && layer !== "L2.framework" && layer !== "L3.architecture") continue;
+        const unified = layer === "L4.application" ? e.type : relationshipAncestors(e.type).find((t) => layerOfRelationship(t) === "L4.application");
+        if (unified) v.addEdge(unified === e.type ? e : { ...e, unified });
+      } else if (layer && layers.has(layer)) v.addEdge(e);
+    }
+    return v;
   }
 
   outEdges(id: string): MaterialEdge[] { return this.g.hasNode(id) ? this.g.mapOutEdges(id, (_, a) => a as MaterialEdge) : []; }

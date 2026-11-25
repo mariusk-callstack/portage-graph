@@ -23,8 +23,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 34 | 14 |
 | `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 77 | 36 |
-| `L3.architecture` | iOS-specific architectural interpretation, only where iOS carries semantics worth keeping below the unified label (how a screen is shown, which kind of view model). | 18 | 1 |
-| `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), derived from the layers below with provenance. | 40 | 13 |
+| `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 31 | 1 |
+| `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 40 | 13 |
 
 **Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.
 
@@ -41,9 +41,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 232 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 245 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
 - 74 relationship types: 52 emitted directly, 11 through refinements.
-- 25 unification rules, 38 relationship mappings, 46 classifiers (see CLASSIFIERS.md).
+- 38 unification rules, 38 relationship mappings, 46 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
 
@@ -258,6 +258,19 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.arch.router` | SwiftUI router | An observable object that holds navigation state (a NavigationPath, a [Route] path array or a presented-sheet value) that views bind to.<br>e.g. `@Observable final class RouterPath { var path: [RouterDestination] = [] }` | type | — | structure/high: observable type with a stored NavigationPath / [T] path where T is a route type, bound by a NavigationStack(path:) | `ios.arch.coordinators` | emitted (icecubes 1) |
 | `ios.arch.route` | SwiftUI route value | A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination.<br>e.g. `enum RouterDestination: Hashable` | type | — | structure/high: the for: type of a navigationDestination | `ios.arch.coordinators` | emitted (countries 1, icecubes 1, kickstarter 1) |
 | `ios.arch.persistence-stack` | Persistence stack owner | The type that creates and owns a Core Data NSPersistentContainer / NSManagedObjectContext stack, a SwiftData ModelContainer, a GRDB DatabaseQueue/Pool or a Realm configuration.<br>e.g. `final class PersistenceController { let container: NSPersistentContainer }` | type | — | structure/high: constructs or stores NSPersistentContainer / ModelContainer / DatabaseQueue / DatabasePool / Realm | `ios.arch.data` | emitted (icecubes 1) |
+| `ios.arch.service` | Service (iOS evidence) | A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.<br>e.g. `CountriesWebRepository`, `StreamWatcher` | type | — | structure/medium: behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence<br>naming/low: name ends Service / Manager / Client / Provider | `ios.arch.services`, `ios.naming.roles` | defined (not present in the evaluation apps) |
+| `ios.arch.service.use-case` | Use case / interactor (iOS evidence) | A service that implements one business operation (Clean Architecture interactor / use case).<br>e.g. `RealCountriesInteractor` | type | `ios.arch.service` | naming/low: name ends Interactor / UseCase<br>structure/high: called by a state holder, calls a repository | `ios.arch.services`, `ios.naming.roles` | defined (not present in the evaluation apps) |
+| `ios.arch.data.repository` | Repository (iOS evidence) | A service that wraps one or more data sources behind a domain-facing interface.<br>e.g. `RealCountriesDBRepository` | type | `ios.arch.service` | structure/high: wraps a data source (holds or calls a data.source type)<br>naming/low: name ends Repository | `ios.arch.data`, `ios.naming.roles` | defined (not present in the evaluation apps) |
+| `ios.arch.data.source` | Data source (iOS evidence) | A service that talks to a storage or transport directly. | type | `ios.arch.service` | structure/high: uses a transport / storage API directly | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.data.source.api` | API client (iOS evidence) | A data source that performs network requests.<br>e.g. `Service (KsApi)` | type | `ios.arch.data.source` | structure/high: calls URLSession / Alamofire / Apollo / a generated API client directly | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.data.source.database` | Database (iOS evidence) | A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite). | type | `ios.arch.data.source` | structure/high: fetches / saves through a context | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.data.source.key-value` | Key-value store (iOS evidence) | A data source over UserDefaults, Keychain or iCloud KVS. | type | `ios.arch.data.source` | structure/high: wraps UserDefaults / Keychain (SecItem*) / NSUbiquitousKeyValueStore | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.data.source.file` | File store (iOS evidence) | A data source over files (FileManager, Data(contentsOf:), write(to:)). | type | `ios.arch.data.source` | structure/high: reads / writes files through FileManager | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.data.model` | Data model (iOS evidence) | A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models.<br>e.g. `struct Country: Codable` | type | — | rule/high: Codable / SwiftData / Core Data / GRDB / Realm types used by a service or across modules<br>structure/high: value type used by two or more other types across features | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.data.model.dto` | DTO (iOS evidence) | A data model that mirrors a transport payload (decoded from / encoded to a network or file format). | type | `ios.arch.data.model` | rule/high: Codable and used by an API client or decoded with JSONDecoder | `ios.arch.data` | defined (not present in the evaluation apps) |
+| `ios.arch.di.container` | Dependency container (iOS evidence) | An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator).<br>e.g. `DIContainer (Countries)` | type | — | structure/high: holds three or more service-typed stored properties and is injected / passed to many types<br>naming/low: name ends Container / Dependencies / Environment / Resolver / Assembly | `ios.arch.di`, `ios.naming.roles` | defined (not present in the evaluation apps) |
+| `ios.arch.test` | Test code (iOS evidence) | Code that exists to test the app. | type, file, function | — | structure/high: declared in test code (test target or test folder) | `ios.arch.tests` | defined (not present in the evaluation apps) |
+| `ios.arch.test.mock` | Test double (iOS evidence) | A mock, stub, fake or spy standing in for a real dependency.<br>e.g. `MockedCountriesWebRepository` | type | `ios.arch.test` | structure/high: declared in test code or a mocks folder and conforms to / subclasses a project protocol or class<br>naming/low: name starts or ends Mock / Stub / Fake / Spy | `ios.arch.tests` | defined (not present in the evaluation apps) |
 
 ### L4 — Unified application semantics
 
@@ -278,21 +291,21 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `app.state.holder` | State holder | An object that holds UI-relevant state and logic that UI observes.<br>excludes `app.ui`, `app.data.model`, `app.service` | type | — | derived/high: from ios.arch.view-model.* / environment-state / tca.feature | `unify.labels` | emitted via refinements |
 | `app.state.holder.view-model` | View model | A state holder dedicated to one screen or component.<br>e.g. `TimelineViewModel`<br>excludes `app.state.holder.store` | type | `app.state.holder` | derived/high: from ios.arch.view-model.observable / .reactive | `unify.labels` | emitted (icecubes 22, kickstarter 173) |
 | `app.state.holder.store` | Store | A state holder shared across screens (app-wide or feature-wide state container).<br>e.g. `AppAccountsManager injected at the root`<br>excludes `app.state.holder.view-model` | type | `app.state.holder` | derived/high: from ios.arch.environment-state | `unify.labels` | emitted (icecubes 12) |
-| `app.service` | Service | A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.<br>e.g. `CountriesWebRepository`, `StreamWatcher`<br>excludes `app.ui`, `app.data.model` | type | — | structure/medium: behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence<br>naming/low: name ends Service / Manager / Client / Provider | `ios.arch.services`, `ios.naming.roles` | emitted (countries 5, icecubes 31, kickstarter 50) |
-| `app.service.use-case` | Use case / interactor | A service that implements one business operation (Clean Architecture interactor / use case).<br>e.g. `RealCountriesInteractor` | type | `app.service` | naming/low: name ends Interactor / UseCase<br>structure/high: called by a state holder, calls a repository | `ios.arch.services`, `ios.naming.roles` | emitted (countries 6, kickstarter 2) |
-| `app.data.repository` | Repository | A service that wraps one or more data sources behind a domain-facing interface.<br>e.g. `RealCountriesDBRepository` | type | `app.service` | structure/high: wraps a data source (holds or calls a data.source type)<br>naming/low: name ends Repository | `ios.arch.data`, `ios.naming.roles` | emitted (countries 4, kickstarter 2) |
-| `app.data.source` | Data source | A service that talks to a storage or transport directly. | type | `app.service` | structure/high: uses a transport / storage API directly | `ios.arch.data` | emitted via refinements |
-| `app.data.source.api` | API client | A data source that performs network requests.<br>e.g. `Service (KsApi)` | type | `app.data.source` | structure/high: calls URLSession / Alamofire / Apollo / a generated API client directly | `ios.arch.data` | emitted (countries 3, icecubes 8, kickstarter 3) |
-| `app.data.source.database` | Database | A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite). | type | `app.data.source` | derived/high: from ios.arch.persistence-stack<br>structure/high: fetches / saves through a context | `ios.arch.data`, `unify.labels` | emitted (icecubes 2) |
-| `app.data.source.key-value` | Key-value store | A data source over UserDefaults, Keychain or iCloud KVS. | type | `app.data.source` | structure/high: wraps UserDefaults / Keychain (SecItem*) / NSUbiquitousKeyValueStore | `ios.arch.data` | emitted (icecubes 3, kickstarter 2) |
-| `app.data.source.file` | File store | A data source over files (FileManager, Data(contentsOf:), write(to:)). | type | `app.data.source` | structure/high: reads / writes files through FileManager | `ios.arch.data` | emitted (icecubes 2, kickstarter 1) |
-| `app.data.model` | Data model | A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models.<br>e.g. `struct Country: Codable`<br>excludes `app.ui`, `app.service`, `app.state.holder`, `app.navigation.coordinator` | type | — | rule/high: Codable / SwiftData / Core Data / GRDB / Realm types used by a service or across modules<br>structure/high: value type used by two or more other types across features | `ios.arch.data` | emitted (countries 1, icecubes 82, kickstarter 225) |
-| `app.data.model.dto` | DTO | A data model that mirrors a transport payload (decoded from / encoded to a network or file format). | type | `app.data.model` | rule/high: Codable and used by an API client or decoded with JSONDecoder | `ios.arch.data` | emitted (countries 2, icecubes 10, kickstarter 988) |
-| `app.data.model.entity` | Persistent entity | A data model stored in a database.<br>e.g. `@Model class Draft` | type | `app.data.model` | derived/high: from ios.swiftdata.model / ios.coredata.managed-object / ios.grdb.record / ios.realm.object | `ios.arch.data`, `unify.labels` | emitted (countries 3, icecubes 5) |
-| `app.data.model.error` | Error model | A type that represents a failure.<br>e.g. `enum APIError: Error` | type | `app.data.model` | derived/high: from swift.error | `ios.arch.data`, `unify.labels` | emitted (countries 2, icecubes 11, kickstarter 7) |
-| `app.di.container` | Dependency container | An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator).<br>e.g. `DIContainer (Countries)`<br>excludes `app.ui`, `app.data.model` | type | — | structure/high: holds three or more service-typed stored properties and is injected / passed to many types<br>naming/low: name ends Container / Dependencies / Environment / Resolver / Assembly | `ios.arch.di`, `ios.naming.roles` | emitted (countries 2, kickstarter 1) |
-| `app.test` | Test code | Code that exists to test the app. | type, file, function | — | derived/high: from ios.xctest.case / ios.swift-testing.suite / fs.test-source | `ios.arch.tests`, `unify.labels` | emitted (countries 54, icecubes 39, kickstarter 1166) |
-| `app.test.mock` | Test double | A mock, stub, fake or spy standing in for a real dependency.<br>e.g. `MockedCountriesWebRepository` | type | `app.test` | structure/high: declared in test code or a mocks folder and conforms to / subclasses a project protocol or class<br>naming/low: name starts or ends Mock / Stub / Fake / Spy | `ios.arch.tests` | emitted (countries 41, icecubes 7, kickstarter 431) |
+| `app.service` | Service | A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.<br>e.g. `CountriesWebRepository`, `StreamWatcher`<br>excludes `app.ui`, `app.data.model` | type | — | derived/high: from ios.arch.service | `unify.labels` | emitted (countries 5, icecubes 31, kickstarter 50) |
+| `app.service.use-case` | Use case / interactor | A service that implements one business operation (Clean Architecture interactor / use case).<br>e.g. `RealCountriesInteractor` | type | `app.service` | derived/high: from ios.arch.service.use-case | `unify.labels` | emitted (countries 6, kickstarter 2) |
+| `app.data.repository` | Repository | A service that wraps one or more data sources behind a domain-facing interface.<br>e.g. `RealCountriesDBRepository` | type | `app.service` | derived/high: from ios.arch.data.repository | `unify.labels` | emitted (countries 4, kickstarter 2) |
+| `app.data.source` | Data source | A service that talks to a storage or transport directly. | type | `app.service` | derived/high: from ios.arch.data.source | `unify.labels` | emitted via refinements |
+| `app.data.source.api` | API client | A data source that performs network requests.<br>e.g. `Service (KsApi)` | type | `app.data.source` | derived/high: from ios.arch.data.source.api | `unify.labels` | emitted (countries 3, icecubes 8, kickstarter 3) |
+| `app.data.source.database` | Database | A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite). | type | `app.data.source` | derived/high: from ios.arch.data.source.database<br>derived/high: from ios.arch.persistence-stack | `unify.labels` | emitted (icecubes 2) |
+| `app.data.source.key-value` | Key-value store | A data source over UserDefaults, Keychain or iCloud KVS. | type | `app.data.source` | derived/high: from ios.arch.data.source.key-value | `unify.labels` | emitted (icecubes 3, kickstarter 2) |
+| `app.data.source.file` | File store | A data source over files (FileManager, Data(contentsOf:), write(to:)). | type | `app.data.source` | derived/high: from ios.arch.data.source.file | `unify.labels` | emitted (icecubes 2, kickstarter 1) |
+| `app.data.model` | Data model | A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models.<br>e.g. `struct Country: Codable`<br>excludes `app.ui`, `app.service`, `app.state.holder`, `app.navigation.coordinator` | type | — | derived/high: from ios.arch.data.model | `unify.labels` | emitted (countries 1, icecubes 82, kickstarter 225) |
+| `app.data.model.dto` | DTO | A data model that mirrors a transport payload (decoded from / encoded to a network or file format). | type | `app.data.model` | derived/high: from ios.arch.data.model.dto | `unify.labels` | emitted (countries 2, icecubes 10, kickstarter 988) |
+| `app.data.model.entity` | Persistent entity | A data model stored in a database.<br>e.g. `@Model class Draft` | type | `app.data.model` | derived/high: from ios.swiftdata.model / ios.coredata.managed-object / ios.grdb.record / ios.realm.object | `unify.labels` | emitted (countries 3, icecubes 5) |
+| `app.data.model.error` | Error model | A type that represents a failure.<br>e.g. `enum APIError: Error` | type | `app.data.model` | derived/high: from swift.error | `unify.labels` | emitted (countries 2, icecubes 11, kickstarter 7) |
+| `app.di.container` | Dependency container | An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator).<br>e.g. `DIContainer (Countries)`<br>excludes `app.ui`, `app.data.model` | type | — | derived/high: from ios.arch.di.container | `unify.labels` | emitted (countries 2, kickstarter 1) |
+| `app.test` | Test code | Code that exists to test the app. | type, file, function | — | derived/high: from ios.arch.test<br>derived/high: from ios.xctest.case / ios.swift-testing.suite / fs.test-source | `unify.labels` | emitted (countries 54, icecubes 39, kickstarter 1166) |
+| `app.test.mock` | Test double | A mock, stub, fake or spy standing in for a real dependency.<br>e.g. `MockedCountriesWebRepository` | type | `app.test` | derived/high: from ios.arch.test.mock | `unify.labels` | emitted (countries 41, icecubes 7, kickstarter 431) |
 | `app.entry` | Entry point | Where the system starts running app code. | type, target | — | derived/high: from entry-point constructs | `unify.reach` | emitted via refinements |
 | `app.entry.app` | App entry | The process entry (@main App / UIApplicationMain app delegate). | type | `app.entry` | derived/high: from ios.swiftui.app + swift.main-entry, or the @main app delegate | `unify.reach`, `unify.labels` | emitted (countries 1, icecubes 2, kickstarter 1) |
 | `app.entry.lifecycle` | Lifecycle delegate | An app or scene lifecycle delegate. | type | `app.entry` | derived/high: from ios.uikit.app-delegate / ios.uikit.scene-delegate | `unify.reach`, `unify.labels` | emitted (countries 2, icecubes 2, kickstarter 2) |
@@ -599,6 +612,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.arch.container.split`
 - `ios.arch.container.tabs`
 - `ios.arch.coordinator`
+- `ios.arch.data.model`
+  - `ios.arch.data.model.dto`
+- `ios.arch.di.container`
 - `ios.arch.embedded-controller`
 - `ios.arch.environment-state`
 - `ios.arch.persistence-stack`
@@ -609,7 +625,17 @@ This is the complete vocabulary of node classifications (concepts) and relations
   - `ios.arch.screen.swiftui-destination`
   - `ios.arch.screen.view-controller`
   - `ios.arch.screen.wrapped-controller`
+- `ios.arch.service`
+  - `ios.arch.data.repository`
+  - `ios.arch.data.source`
+    - `ios.arch.data.source.api`
+    - `ios.arch.data.source.database`
+    - `ios.arch.data.source.file`
+    - `ios.arch.data.source.key-value`
+  - `ios.arch.service.use-case`
 - `ios.arch.tca.feature`
+- `ios.arch.test`
+  - `ios.arch.test.mock`
 - `ios.arch.view-model.observable`
 - `ios.arch.view-model.reactive`
 
@@ -781,6 +807,19 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 | `u.entry.extension` | `app.entry.extension` | `ios.extension.principal`, `ios.widgetkit.widget-bundle` | always | extension point | — | 0.95 |
 | `u.entry.intent` | `app.entry.intent` | `ios.appintents.intent` | not test code | — | — | 0.95 |
 | `u.test` | `app.test` | `ios.xctest.case`, `ios.swift-testing.suite`, `fs.test-source` | always | XCTest vs Swift Testing | — | 0.99 |
+| `u.twin.service` | `app.service` | `ios.arch.service` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.service.use-case` | `app.service.use-case` | `ios.arch.service.use-case` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.repository` | `app.data.repository` | `ios.arch.data.repository` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.source` | `app.data.source` | `ios.arch.data.source` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.source.api` | `app.data.source.api` | `ios.arch.data.source.api` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.source.database` | `app.data.source.database` | `ios.arch.data.source.database` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.source.key-value` | `app.data.source.key-value` | `ios.arch.data.source.key-value` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.source.file` | `app.data.source.file` | `ios.arch.data.source.file` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.model` | `app.data.model` | `ios.arch.data.model` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.model.dto` | `app.data.model.dto` | `ios.arch.data.model.dto` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.di.container` | `app.di.container` | `ios.arch.di.container` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.test` | `app.test` | `ios.arch.test` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.test.mock` | `app.test.mock` | `ios.arch.test.mock` | always | the iOS evidence on the L3 twin | — | 1 |
 
 ### Relationship mappings (subsumption + normalised attributes)
 

@@ -89,6 +89,9 @@ export function emissionsOf(classifierId: string): { labels: string[]; relations
   };
 }
 
+/** The layer a relationship type is declared on. */
+export function layerOfRelationship(id: string): Layer | undefined { return relById.get(id)?.layer; }
+
 export function layerOfConcept(id: string): Layer | undefined {
   return conceptById.get(id)?.layer;
 }
@@ -110,6 +113,7 @@ export function validateOntology(): OntologyIssue[] {
     if (c.scope === "unified" && !c.id.startsWith("app.")) err(c.id, "unified concepts live in the app.* namespace");
     if (c.scope === "ios" && c.id.startsWith("app.")) err(c.id, "app.* is reserved for unified concepts");
     if (c.scope === "unified" && c.layer !== "L4.application") err(c.id, "unified concepts are L4");
+    if (c.layer === "L4.application" && c.classifiers.some((k) => !k.startsWith("unify."))) err(c.id, "unified concepts are only derived (unify.* classifiers)");
     if (!c.definition || c.definition.length < 10) err(c.id, "missing definition");
     if (!c.appliesTo.length) err(c.id, "appliesTo is empty");
     for (const k of c.appliesTo) if (!kinds.has(k)) err(c.id, `unknown artifact kind ${k}`);

@@ -4,6 +4,7 @@
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { EdgeFact, Finding, LabelFact } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
+import { combineIndependent } from "../../reconcile/reconcile.js";
 import { conceptAncestors, UNIFICATION_RULES, type UnificationRule } from "../../ontology/index.js";
 import type { IosFacts } from "../extract.js";
 import { ev } from "./structure.js";
@@ -31,7 +32,7 @@ function conditionHolds(ctx: Ctx, rule: UnificationRule, node: string): boolean 
     case "u.store.env": return !has("ios.arch.router");
     case "u.entry.app": return has("ios.swiftui.app") ? has("swift.main-entry") || true : has("swift.main-entry") && (has("ios.uikit.app-delegate") || !has("ios.swiftui.app"));
     case "u.entity": case "u.error": case "u.entry.lifecycle": case "u.entry.intent":
-      return !inTests && !(rule.id === "u.error" && (has("ios.swiftui.view") || has("ios.uikit.view-controller") || has("app.service")));
+      return !inTests && !(rule.id === "u.error" && (has("ios.swiftui.view") || has("ios.uikit.view-controller") || has("ios.arch.service")));
     case "u.vm.observable": return !inTests;
     default: return true;
   }
@@ -44,17 +45,31 @@ export const unifyLabels: Classifier<IosFacts> = {
   id: "unify.labels",
   after: ["ios.arch.screens", "ios.arch.containers", "ios.arch.state-holders", "ios.arch.coordinators", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.test-paths", "ios.manifest.plist"],
   run(ctx: Ctx) {
+    // several rules can project the same unified label (an XCTest case that is also declared in test code). Projections
+    // whose platform findings rest on independent claim groups corroborate each other (combined as reconciliation
+    // does); overlapping ones do not (the strongest counts).
+    type Cand = { rule: UnificationRule; conf: number; from: Finding; supporting: Finding[]; groups: Set<string> };
+    const cands = new Map<string, { node: string; list: Cand[] }>();
     for (const rule of [...UNIFICATION_RULES].sort((a, b) => ORDER(a) - ORDER(b))) {
       const done = new Set<string>();
       for (const from of rule.from) for (const node of ctx.nodesWithLabel(from)) {
         if (done.has(node)) continue;
-        const supporting = ctx.labels(node).filter((f) => conceptAncestors(label(f)).includes(from));
+        const supporting = ctx.labels(node).filter((f) => (rule.exact ? label(f) === from : conceptAncestors(label(f)).includes(from)));
         if (!supporting.length || !conditionHolds(ctx, rule, node)) continue;
         done.add(node);
-        const best = supporting.sort((a, b) => b.confidence - a.confidence)[0]!;
-        const n = ctx.nodes.get(node);
-        ctx.label(node, rule.target, Math.min(rule.ceiling, best.confidence), [ev(n?.file, n?.line, `unified from ${label(best)}`, rule.id)], { derivedFrom: supporting.map((f) => f.key), attrs: { sourceSemantics: label(best), platform: "ios", rule: rule.id } });
+        const top = supporting.sort((a, b) => b.confidence - a.confidence)[0]!;
+        const groups = new Set(ctx.claimsOf(top.key).filter((c) => top.support.includes(c.id)).map((c) => c.group));
+        const key = `${node}|${rule.target}`;
+        (cands.get(key) ?? cands.set(key, { node, list: [] }).get(key)!).list.push({ rule, conf: Math.min(rule.ceiling, top.confidence), from: top, supporting, groups });
       }
+    }
+    for (const { node, list } of cands.values()) {
+      list.sort((a, b) => b.conf - a.conf);
+      const used = new Set<string>(), ps: number[] = [];
+      for (const c of list) if (![...c.groups].some((g) => used.has(g))) { ps.push(c.conf); c.groups.forEach((g) => used.add(g)); }
+      const best = list[0]!, n = ctx.nodes.get(node);
+      const conf = Math.min(Math.max(...list.map((c) => c.rule.ceiling)), combineIndependent(ps));
+      ctx.label(node, best.rule.target, conf, list.map((c) => ev(n?.file, n?.line, `unified from ${label(c.from)}`, c.rule.id)), { derivedFrom: [...new Set(list.flatMap((c) => c.supporting.map((f) => f.key)))], attrs: { sourceSemantics: label(best.from), platform: "ios", rule: list.map((c) => c.rule.id).join(",") } });
     }
   },
 };

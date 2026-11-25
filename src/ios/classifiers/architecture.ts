@@ -290,7 +290,7 @@ export const dataRoles: Classifier<IosFacts> = {
       if (sym.isProjectType(o)) (usedBy.get(o) ?? usedBy.set(o, new Set()).get(o)!).add(s);
     }
     const sources = new Map<string, string>();
-    const hasRole = (id: string) => ["ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.arch.environment-state", "ios.arch.coordinator", "ios.arch.router", "ios.arch.tca.feature", "app.di.container", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.swiftui.app"].some((l) => ctx.hasLabel(id, l));
+    const hasRole = (id: string) => ["ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.arch.environment-state", "ios.arch.coordinator", "ios.arch.router", "ios.arch.tca.feature", "ios.arch.di.container", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.swiftui.app"].some((l) => ctx.hasLabel(id, l));
     for (const t of sym.types) {
       if (t.declKind === "protocol" || inTests(ctx, t) || isUI(ctx, t.id) || hasRole(t.id)) continue;
       const out = uses.get(t.id) ?? new Map();
@@ -302,7 +302,7 @@ export const dataRoles: Classifier<IosFacts> = {
       if (!hasMethods || ["enum"].includes(t.declKind) && !kinds.size) continue;
       const best = [...kinds].sort((a, b) => b[1].length - a[1].length)[0];
       if (best && t.declKind !== "enum") {
-        const label = `app.data.source.${best[0]}`;
+        const label = `ios.arch.data.source.${best[0]}`;
         ctx.label(t.id, label, 0.75, [ev(t.file, t.line, `uses ${best[0]} APIs directly`, best[1].join(", "))]);
         sources.set(t.id, label);
       }
@@ -317,10 +317,10 @@ export const dataRoles: Classifier<IosFacts> = {
       const injected = ctx.edges("ios.init-injection", { from: t.id }).map(obj).filter((x) => sources.has(x) || sourceProtocols.has(x));
       const wrapped = [...new Set([...held, ...injected])];
       if (!wrapped.length) continue;
-      ctx.label(t.id, "app.data.repository", /Repository$/.test(t.name) ? 0.85 : 0.65, [ev(t.file, t.line, "holds a data source", wrapped.map((w) => ctx.nodes.get(w)?.name).join(", "))]);
+      ctx.label(t.id, "ios.arch.data.repository", /Repository$/.test(t.name) ? 0.85 : 0.65, [ev(t.file, t.line, "holds a data source", wrapped.map((w) => ctx.nodes.get(w)?.name).join(", "))]);
     }
     // data models: transport (DTO), persistence (entity, via unification), errors (via unification), shared value types
-    const apiClients = new Set([...sources].filter(([, l]) => l === "app.data.source.api").map(([id]) => id));
+    const apiClients = new Set([...sources].filter(([, l]) => l === "ios.arch.data.source.api").map(([id]) => id));
     for (const t of sym.types) {
       if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || hasRole(t.id) || sources.has(t.id)) continue;
       if (ctx.hasLabel(t.id, "ios.swiftdata.model") || ctx.hasLabel(t.id, "ios.coredata.managed-object") || ctx.hasLabel(t.id, "swift.error")) continue; // unify.labels
@@ -330,11 +330,11 @@ export const dataRoles: Classifier<IosFacts> = {
       const codable = ctx.hasLabel(t.id, "swift.codable");
       const simpleEnum = t.declKind === "enum" && t.members.filter((m) => m.kind === "case").every((m) => !m.decl.params?.length);
       const generatedTransport = facts.generatedFiles.has(t.file) && /\.graphql\.swift$|\.pb\.swift$|(^|\/)(Protos?|GraphAPI|Generated)\//.test(t.file) && t.declKind !== "class";
-      if (generatedTransport) ctx.label(t.id, "app.data.model.dto", 0.8, [ev(t.file, t.line, "generated transport type (GraphQL / protobuf)")]);
-      else if (codable && [...users].some((u) => apiClients.has(u) || apiClients.has(sym.typeById.get(u)?.parent ?? ""))) ctx.label(t.id, "app.data.model.dto", 0.8, [ev(t.file, t.line, "Codable and used by an API client")]);
-      else if (codable && !simpleEnum && t.members.filter((m) => m.kind === "var" && !m.decl.computed).length >= 2) ctx.label(t.id, "app.data.model", 0.7, [ev(t.file, t.line, "Codable data shape")]);
+      if (generatedTransport) ctx.label(t.id, "ios.arch.data.model.dto", 0.8, [ev(t.file, t.line, "generated transport type (GraphQL / protobuf)")]);
+      else if (codable && [...users].some((u) => apiClients.has(u) || apiClients.has(sym.typeById.get(u)?.parent ?? ""))) ctx.label(t.id, "ios.arch.data.model.dto", 0.8, [ev(t.file, t.line, "Codable and used by an API client")]);
+      else if (codable && !simpleEnum && t.members.filter((m) => m.kind === "var" && !m.decl.computed).length >= 2) ctx.label(t.id, "ios.arch.data.model", 0.7, [ev(t.file, t.line, "Codable data shape")]);
       else if (!simpleEnum && ["struct", "class"].includes(t.declKind) && !t.parent && !/(Container|Dependencies|Environment)$/.test(t.name) && users.size >= 3 && new Set([...users].filter((u) => !facts.testFiles.has(sym.typeById.get(u)?.file ?? "")).map((u) => sym.typeById.get(u)?.module)).size >= 2 && t.members.filter((m) => m.kind === "var" && !m.decl.computed).length >= 2 && !t.members.some((m) => m.kind === "func")) {
-        ctx.label(t.id, "app.data.model", 0.6, [ev(t.file, t.line, "value type shared across modules", `${users.size} users`)]);
+        ctx.label(t.id, "ios.arch.data.model", 0.6, [ev(t.file, t.line, "value type shared across modules", `${users.size} users`)]);
       }
     }
   },
@@ -372,7 +372,7 @@ export const services: Classifier<IosFacts> = {
       const views = uses.filter((u) => isView(ctx, u) || isVC(ctx, u));
       if (views.length >= 2 || ctx.edges("lang.instantiates", { from: t.id }).some((f) => isView(ctx, obj(f)))) continue;
       const usedBy = [...(inc.get(t.id) ?? [])].filter((x) => x !== t.id);
-      if (uses.length >= 2 && usedBy.length >= 1) ctx.label(t.id, "app.service", 0.6, [ev(t.file, t.line, "behaviour: methods, uses project types and is used by others", `uses ${uses.length}, used by ${usedBy.length}`)]);
+      if (uses.length >= 2 && usedBy.length >= 1) ctx.label(t.id, "ios.arch.service", 0.6, [ev(t.file, t.line, "behaviour: methods, uses project types and is used by others", `uses ${uses.length}, used by ${usedBy.length}`)]);
     }
   },
 };
@@ -397,14 +397,14 @@ export const diContainers: Classifier<IosFacts> = {
       const behaves = t.members.filter((m) => m.kind === "func").length;
       const otherRole = /(ViewModel|VM|State|Flow|Coordinator|Router|Presenter)$/.test(t.name) || ["ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.arch.coordinator", "ios.arch.router", "ios.arch.environment-state"].some((l) => ctx.hasLabel(t.id, l));
       const holdsOnly = !otherRole && deps.length / stored.length >= 0.6 && behaves <= deps.length / 2;
-      if ((deps.length >= 3 && used >= 3 && (named || holdsOnly)) || (named && deps.length >= 2)) { ctx.label(t.id, "app.di.container", named ? 0.8 : 0.65, [ev(t.file, t.line, "holds dependencies and is handed to others", `${deps.length} dependency properties, referenced ${used}×`)]); containers.add(t.id); }
+      if ((deps.length >= 3 && used >= 3 && (named || holdsOnly)) || (named && deps.length >= 2)) { ctx.label(t.id, "ios.arch.di.container", named ? 0.8 : 0.65, [ev(t.file, t.line, "holds dependencies and is handed to others", `${deps.length} dependency properties, referenced ${used}×`)]); containers.add(t.id); }
     }
     // groups of dependencies nested in a container (DIContainer.Interactors, .WebRepositories)
     for (const t of sym.types) {
       if (!t.parent || !containers.has(t.parent) || t.declKind === "protocol" || inTests(ctx, t)) continue;
       const props = t.members.filter((m) => m.kind === "var" && !m.decl.computed && !(m.decl.mods ?? []).includes("static"));
       const deps = props.map((m) => sym.propertyType(m)).filter((r) => r && !r.external).map((r) => sym.typeById.get(r!.id)!).filter((d) => d.declKind === "protocol" || d.declKind === "class" || d.declKind === "actor");
-      if (props.length >= 2 && deps.length >= Math.max(2, props.length - 1)) ctx.label(t.id, "app.di.container", 0.7, [ev(t.file, t.line, "group of dependencies inside a container", `${deps.length} of ${props.length} properties`)]);
+      if (props.length >= 2 && deps.length >= Math.max(2, props.length - 1)) ctx.label(t.id, "ios.arch.di.container", 0.7, [ev(t.file, t.line, "group of dependencies inside a container", `${deps.length} of ${props.length} properties`)]);
     }
   },
 };
@@ -422,11 +422,11 @@ export const tests: Classifier<IosFacts> = {
       if (!inTest && !inMockFolder) {
         // a test double shipped in production code (for previews / tests): Mock-prefixed and standing in for a project type
         const conforms = ctx.edges("app.extends", { from: t.id }).some((f) => sym.isProjectType(obj(f)));
-        if (/^Mock[A-Z]/.test(t.name) && conforms) ctx.label(t.id, "app.test.mock", 0.8, [ev(t.file, t.line, "Mock-prefixed stand-in for a project type")]);
+        if (/^Mock[A-Z]/.test(t.name) && conforms) ctx.label(t.id, "ios.arch.test.mock", 0.8, [ev(t.file, t.line, "Mock-prefixed stand-in for a project type")]);
         continue;
       }
-      if (mockName || inMockFolder) ctx.label(t.id, "app.test.mock", mockName ? 0.9 : 0.75, [ev(t.file, t.line, mockName ? "test double name in test code" : "declared in a mocks folder")]);
-      else if (inTest) ctx.label(t.id, "app.test", 0.95, [ev(t.file, t.line, "declared in test code")]);
+      if (mockName || inMockFolder) ctx.label(t.id, "ios.arch.test.mock", mockName ? 0.9 : 0.75, [ev(t.file, t.line, mockName ? "test double name in test code" : "declared in a mocks folder")]);
+      else if (inTest) ctx.label(t.id, "ios.arch.test", 0.95, [ev(t.file, t.line, "declared in test code")]);
     }
   },
 };
@@ -437,12 +437,12 @@ export const namingRoles: Classifier<IosFacts> = {
   run(ctx: Ctx) {
     const facts = ctx.facts;
     for (const t of facts.sym.types) {
-      if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "app.test")) continue;
+      if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "ios.arch.test")) continue;
       const e = (rule: string) => [ev(t.file, t.line, "type name", rule)];
-      if (/(Interactor|UseCase)$/.test(t.name)) ctx.label(t.id, "app.service.use-case", 0.55, e("*Interactor / *UseCase"));
-      else if (/Repository$/.test(t.name)) ctx.label(t.id, "app.data.repository", 0.5, e("*Repository"));
-      else if (/(DIContainer|Dependencies|Assembly|ServiceLocator)$/.test(t.name)) ctx.label(t.id, "app.di.container", 0.45, e("*Container / *Dependencies"));
-      else if (/(Service|Manager|Client|Provider|Handler|Store|Cache|Tracker|Logger|Monitor)$/.test(t.name) && t.declKind !== "enum" && t.members.some((m) => m.kind === "func")) ctx.label(t.id, "app.service", 0.45, e("*Service / *Manager / *Client / *Provider"));
+      if (/(Interactor|UseCase)$/.test(t.name)) ctx.label(t.id, "ios.arch.service.use-case", 0.55, e("*Interactor / *UseCase"));
+      else if (/Repository$/.test(t.name)) ctx.label(t.id, "ios.arch.data.repository", 0.5, e("*Repository"));
+      else if (/(DIContainer|Dependencies|Assembly|ServiceLocator)$/.test(t.name)) ctx.label(t.id, "ios.arch.di.container", 0.45, e("*Container / *Dependencies"));
+      else if (/(Service|Manager|Client|Provider|Handler|Store|Cache|Tracker|Logger|Monitor)$/.test(t.name) && t.declKind !== "enum" && t.members.some((m) => m.kind === "func")) ctx.label(t.id, "ios.arch.service", 0.45, e("*Service / *Manager / *Client / *Provider"));
     }
     void findMember;
   },
