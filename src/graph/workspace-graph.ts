@@ -10,9 +10,11 @@ import type { Layer } from "../ontology/types.js";
 
 const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: new (opts?: object) => import("graphology-types").default };
 
-export interface NodeLabel { label: string; /** written form: `swiftui:View`, `StateHolder` */ term?: string; layer: Layer; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
+/** fact: the compiler, SDK definitions, manifest or IB say so; inference: an interpretation; derived: a unified projection. */
+export type Basis = "fact" | "inference" | "derived";
+export interface NodeLabel { label: string; /** written form: `swiftui:View`, `StateHolder` */ term?: string; layer: Layer; basis?: Basis; /** the findings it was derived from (written forms; `@node` when on another node) */ from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
 export interface MaterialNode extends GraphNode { labels: NodeLabel[] }
-export interface MaterialEdge { id: string; type: string; source: string; target: string; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; attrs?: Record<string, unknown>; evidence?: { file?: string; line?: number; construct: string }[] }
+export interface MaterialEdge { id: string; type: string; source: string; target: string; basis?: Basis; from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; attrs?: Record<string, unknown>; evidence?: { file?: string; line?: number; construct: string }[] }
 
 /**
  * The three logical graphs over the one store (no copies; a view shares node and edge objects with its graph):

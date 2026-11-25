@@ -22,7 +22,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 |---|---|---|---|
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 34 | 16 |
-| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 36 |
+| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 37 |
 | `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 40 | 13 |
 
@@ -42,7 +42,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 ## Summary
 
 - 252 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
-- 80 relationship types: 52 emitted directly, 11 through refinements.
+- 81 relationship types: 52 emitted directly, 11 through refinements.
 - 40 unification rules, 33 relationship mappings, 50 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
@@ -402,6 +402,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.tca.store-of` | TCA store | View A holds a Store / StoreOf of reducer B.<br>e.g. `let store: StoreOf<GameFeature>` | `app.observes-state` | type (ios.swiftui.view) → type (ios.tca.reducer) | `app.observes-state` | `ios.tca.rules` | defined (not present in the evaluation apps) |
 | `ios.swiftui.on-open-url` | onOpenURL | View / scene A handles opened URLs with .onOpenURL (or .onContinueUserActivity). | `app.handles-deeplink` | type/function/property/file → type/external/target | `app.handles-deeplink` | `ios.deeplink.rules` | emitted (icecubes 1) |
 | `ios.uikit.open-url-delegate` | openURL delegate | App / scene delegate A implements application(_:open:options:) / scene(_:openURLContexts:) / continue userActivity. | `app.handles-deeplink` | type/function → type/external/target | `app.handles-deeplink` | `ios.deeplink.rules` | emitted (countries 1, kickstarter 2) |
+| `ios.manifest.root` | Info.plist root | Target A's Info.plist names type or storyboard scene B as what it starts with: NSExtensionPrincipalClass, the scene delegate class, or the main storyboard's initial scene.<br>attrs: slot = extension-root \| scene-root | `app.hosts` | target → type/resource | `app.hosts` | `ios.manifest.plist` | defined (not present in the evaluation apps) |
 
 ### L3 — iOS architecture
 
@@ -716,6 +717,7 @@ A query for a parent type matches every refinement below it.
     - `ios.arch.specializes` — role specializes role
   - `app.hosts` — hosts
     - `ios.ib.embed` — storyboard embed
+    - `ios.manifest.root` — Info.plist root
     - `ios.swiftui.scene-root` — scene root
     - `ios.swiftui.stack-root` — navigation stack root
     - `ios.swiftui.tab` — tab
@@ -906,13 +908,13 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 
 | Unified type | Refinements (level) |
 |---|---|
-| `app.depends-on` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.specializes` (L3), `ios.arch.coordinator-starts` (L3) |
+| `app.depends-on` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.manifest.root` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.specializes` (L3), `ios.arch.coordinator-starts` (L3) |
 | `app.extends` | `ios.arch.specializes` (L3) |
 | `app.calls` | `ios.arch.calls` (L3) |
 | `app.renders` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2) |
 | `app.navigates-to` | `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.ib.segue` (L2), `ios.arch.navigates-via-call` (L3) |
 | `app.presents-dialog` | `ios.uikit.present-dialog` (L2) |
-| `app.hosts` | `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.ib.embed` (L2) |
+| `app.hosts` | `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.ib.embed` (L2), `ios.manifest.root` (L2) |
 | `app.owns-state` | `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.uikit.holds-view-model` (L2) |
 | `app.observes-state` | `ios.swiftui.observes-object` (L2), `ios.tca.store-of` (L2) |
 | `app.injects` | `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2) |

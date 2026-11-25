@@ -11,7 +11,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.fs.test-paths`](#iosfstest-paths) | L0 | node | manifest | manifest | implemented | 1 labels, 0 relationships |
 | [`ios.manifest.xcodeproj`](#iosmanifestxcodeproj) | L0 | both | manifest | manifest | implemented | 22 labels, 7 relationships |
 | [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
-| [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 2 relationships |
+| [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 3 relationships |
 | [`ios.project.kind`](#iosprojectkind) | L0 | node | manifest | manifest | implemented | 4 labels, 0 relationships |
 | [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 5 relationships |
 | [`swift.index.symbols`](#swiftindexsymbols) | L1 | node | index | compiler | implemented | 15 labels, 0 relationships |
@@ -127,7 +127,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: manifest. Alternatives: —
 - Limitations: $(PRODUCT_MODULE_NAME).Class is resolved by stripping the module prefix.
 - Emits labels: `ios.extension.principal`
-- Emits relationships: `build.principal-class`, `build.declares-url-scheme`
+- Emits relationships: `build.principal-class`, `build.declares-url-scheme`, `ios.manifest.root`°
 
 ## ios.project.kind
 

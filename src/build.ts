@@ -8,7 +8,8 @@ import { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
 import { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
 import { factKey, type EdgeFact, type Finding, type LabelFact } from "./model/claims.js";
 import type { NodeRegistry } from "./model/nodes.js";
-import { labelDisplay, concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { basisOf } from "./classifiers/catalog.js";
+import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import { ClaimStore } from "./reconcile/store.js";
 
 /** An engineer's decision (.portage/decisions.json). */
@@ -106,15 +107,32 @@ function loadDecisions(root: string): Decision[] {
 
 const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m]));
 
+/** A finding's basis: a fact if any supporting classifier states facts, else an inference, else derived. */
+function basisFor(claims: readonly { classifier: string; basis?: "fact" | "inference" }[]): "fact" | "inference" | "derived" {
+  const bs = claims.map((c) => { if (c.basis) return c.basis; const s = classifierSpec(c.classifier); return s ? basisOf(s) : "inference"; });
+  return bs.includes("fact") ? "fact" : bs.includes("inference") ? "inference" : "derived";
+}
+/** Provenance in written form: `swiftui:View` on the same node, `ios:Service @t:App/X` elsewhere, `ios.uikit.push A -> B` for edges. */
+function provenance(keys: string[], subject: string): string[] | undefined {
+  const out = [...new Set(keys.map((k) => {
+    const p = k.split("|");
+    if (p[0] === "L") return p[1] === subject ? labelDisplay(p[2]!) : `${labelDisplay(p[2]!)} @${p[1]}`;
+    return `${p[2]} ${p[1]} -> ${p[3]}`;
+  }))].slice(0, 6);
+  return out.length ? out : undefined;
+}
+
 function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore): WorkspaceGraph {
   const g = new WorkspaceGraph();
   const labels = new Map<string, MaterialNode["labels"]>();
   for (const f of findings) {
     if (f.fact.kind !== "label" || f.status === "denied") continue;
     const c = concept(f.fact.label)!;
-    const classifiers = [...new Set(store.claimsFor(f.key).filter((x) => f.support.includes(x.id)).map((x) => x.classifier))].sort();
+    const support = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));
+    const classifiers = [...new Set(support.map((x) => x.classifier))].sort();
+    const from = provenance(support.flatMap((x) => x.derivedFrom ?? []), f.fact.subject);
     (labels.get(f.fact.subject) ?? labels.set(f.fact.subject, []).get(f.fact.subject)!).push({
-      label: f.fact.label, term: labelDisplay(f.fact.label), layer: c.layer, status: f.status, confidence: round(f.confidence), classifiers,
+      label: f.fact.label, term: labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
       ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
     });
   }
@@ -125,7 +143,9 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
     const m = MAPPING.get(f.fact.type);
     const unified = unifiedRelationship(f.fact.type);
     const e: MaterialEdge = {
-      id: factKey(f.fact).slice(2), type: f.fact.type, source: f.fact.subject, target: f.fact.object, status: f.status, confidence: round(f.confidence),
+      id: factKey(f.fact).slice(2), type: f.fact.type, source: f.fact.subject, target: f.fact.object, basis: basisFor(claims),
+      ...(provenance(claims.flatMap((x) => x.derivedFrom ?? []), f.fact.subject) ? { from: provenance(claims.flatMap((x) => x.derivedFrom ?? []), f.fact.subject) } : {}),
+      status: f.status, confidence: round(f.confidence),
       classifiers: [...new Set(claims.map((x) => x.classifier))].sort(),
       ...(unified && unified !== f.fact.type ? { unified } : {}),
       ...(f.attrs || m?.attrs ? { attrs: { ...(m?.attrs ?? {}), ...(f.attrs ?? {}) } } : {}),

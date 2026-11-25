@@ -25,10 +25,20 @@ export interface ClassifierSpec {
   strategy: Strategy;
   alternatives: { strategy: Strategy; note: string }[];
   reliability: Reliability;
+  /** Whether what it emits is a fact (the compiler, the SDK's definitions, the manifest or IB say so), an inference, or
+   *  derived (a unified projection). Defaults by method: structure, naming, model and derived are inferences. */
+  basis?: Basis;
   /** Completeness: for which questions a silence from this classifier is a "no". */
   complete?: string;
   limitations: string[];
   status: "implemented" | "proposed";
+}
+
+export type Basis = "fact" | "inference" | "derived";
+export function basisOf(k: Pick<ClassifierSpec, "id" | "method" | "basis">): Basis {
+  if (k.basis) return k.basis;
+  if (k.id.startsWith("unify.")) return "derived";
+  return ["structure", "naming", "model", "derived"].includes(k.method) ? "inference" : "fact";
 }
 
 const NONE = { facts: [], labels: [], relationships: [] };
@@ -231,7 +241,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   {
     id: "ios.arch.dependencies", name: "Dependencies between roles", purpose: "Read the source graph's calls and references at type level (members roll up to their type) and keep those between two project types that both carry a platform role, as ios.arch.calls / ios.arch.uses, so the unified graph gets them through the platform layer.",
     layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "lang.instantiates", "lang.references", "lang.reads", "lang.writes"] },
-    strategy: "graph-structure", alternatives: [], reliability: "high",
+    basis: "fact", strategy: "graph-structure", alternatives: [], reliability: "high",
     limitations: ["Only as complete as the source graph's resolved references (index or syntax resolution)."], status: "implemented",
   },
   {
@@ -318,6 +328,6 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.runtime.trace", name: "Runtime traces", purpose: "Observed navigation and calls from UI tests or instrumentation, to confirm or deny static edges.",
-    layers: ["L4.application"], scope: "ios", target: "edge", method: "structure", group: "runtime", inputs: NONE, strategy: "hybrid", alternatives: [], reliability: "high", limitations: ["Coverage only of exercised paths."], status: "proposed",
+    layers: ["L4.application"], scope: "ios", target: "edge", method: "structure", group: "runtime", inputs: NONE, basis: "fact", strategy: "hybrid", alternatives: [], reliability: "high", limitations: ["Coverage only of exercised paths."], status: "proposed",
   },
 ];

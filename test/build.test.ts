@@ -60,6 +60,11 @@ describe("end to end on a fixture app (syntax only)", () => {
     const member = (owner: string, name: string) => r.graph.nodes().find((n) => (n.kind === "property" || n.kind === "function") && n.qname === `${owner}.${name}`);
     expect(member("FeedView", "body")!.labels.map((l) => l.term)).toEqual(expect.arrayContaining(["swift:ComputedProperty", "swiftui:Body"]));
     expect(member("ShadowHostController", "viewDidLoad")!.labels.map((l) => l.term)).toEqual(expect.arrayContaining(["uikit:LifecycleMethod"]));
+    const lab = (n: string, l: string) => r.graph.node(id(n))!.labels.find((x) => x.label === l)!;
+    expect(lab("FeedView", "ios.swiftui.view").basis).toBe("fact");
+    expect(lab("SettingsScreenController", "app.screen").basis).toBe("derived");
+    expect(lab("SettingsScreenController", "app.screen").from?.[0]).toMatch(/^ios:/); // a unified label names the platform label it came from
+    expect(r.graph.nodes().flatMap((n) => n.labels).filter((l) => l.layer === "L4.application").every((l) => l.basis === "derived")).toBe(true);
     const noTests = r.graph.view("application", { tests: false });
     expect(noTests.nodes().some((n) => n.labels.some((l) => l.label === "app.test"))).toBe(false);
     expect(noTests.node(id("SettingsScreenController"))).toBeDefined();

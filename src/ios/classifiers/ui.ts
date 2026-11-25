@@ -273,7 +273,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         }
         for (const { t, conf, how } of dedupe(targets.map((x) => ({ ...x, type: x.t })))) {
           if (t.id === src) continue;
-          ctx.edge(src, type, t.id, conf, [ev(file, s.l, `${s.callee} ${how}`, t.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
+          ctx.edge(src, type, t.id, conf, [ev(file, s.l, `${s.callee} ${how}`, t.name)], { basis: howBasis(how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
         }
       }
     }
@@ -330,6 +330,11 @@ export const swiftuiState: Classifier<IosFacts> = {
     }
   },
 };
+
+/** A target named at the site (constructed, cast, `X.self`, hosted) is a fact; one reached through a variable, a
+ *  factory, a maker, a builder, a parameter or value flow is an inference. */
+const DIRECT = /^(construction|cast|[A-Z]\w*\.self|hosted )/;
+export const howBasis = (how: string): "fact" | "inference" => (DIRECT.test(how.replace(/^.*\bwrapping /, "").replace(/^\(|\)$/g, "").replace(/^\w+: /, "").trim()) ? "fact" : "inference");
 
 /** Resolve the controller / view an argument denotes. */
 export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id: string) => boolean): { t: TypeSym; conf: number; how: string } | undefined {
@@ -455,11 +460,11 @@ export const uikitComposition: Classifier<IosFacts> = {
       if ([".addSubview", ".addArrangedSubview", ".insertSubview", ".insertArrangedSubview"].includes(s.callee) && s.args[0]) {
         if (!isUIView(ctx, src) && !isVC(ctx, src)) continue;
         const t = argTarget(ctx, file, s, s.args[0], (id) => isUIView(ctx, id));
-        if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-subview", t.t.id, t.conf, e(`${s.callee} (${t.how})`, t.t.name));
+        if (t && t.t.id !== src) ctx.edge(src, "ios.uikit.add-subview", t.t.id, t.conf, e(`${s.callee} (${t.how})`, t.t.name), { basis: howBasis(t.how) });
       } else if (s.callee === ".addChild" && s.args[0]) {
         const t = argTarget(ctx, file, s, s.args[0], (id) => isVC(ctx, id));
-        if (t && t.t.id !== src && isVC(ctx, src)) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name));
-        else if (!t) for (const [id, c] of flowTargets(facts, file, s.d, s.args[0], (x) => isVC(ctx, x), s.l)) if (id !== src) ctx.edge(src, "ios.uikit.add-child", id, c, e("addChild (value flow)", sym.typeById.get(id)!.name));
+        if (t && t.t.id !== src && isVC(ctx, src)) ctx.edge(src, "ios.uikit.add-child", t.t.id, t.conf, e(`addChild (${t.how})`, t.t.name), { basis: howBasis(t.how) });
+        else if (!t) for (const [id, c] of flowTargets(facts, file, s.d, s.args[0], (x) => isVC(ctx, x), s.l)) if (id !== src) ctx.edge(src, "ios.uikit.add-child", id, c, e("addChild (value flow)", sym.typeById.get(id)!.name), { basis: "inference" });
       } else if ((s.callee === ".register" || s.callee.startsWith(".dequeueReusable")) ) {
         for (const a of s.args) {
           const name = a.typeSelf ?? undefined;
@@ -470,7 +475,7 @@ export const uikitComposition: Classifier<IosFacts> = {
       } else if (s.callee === "UIHostingController") {
         const a = s.args.find((x) => x.label === "rootView");
         const t = a ? argTarget(ctx, file, s, a, (id) => isView(ctx, id)) : undefined;
-        if (t) ctx.edge(src, "ios.swiftui.hosts-root-view", t.t.id, t.conf, e(`UIHostingController(rootView:) (${t.how})`, t.t.name), { attrs: { bridge: "uikit→swiftui" } });
+        if (t) ctx.edge(src, "ios.swiftui.hosts-root-view", t.t.id, t.conf, e(`UIHostingController(rootView:) (${t.how})`, t.t.name), { basis: howBasis(t.how), attrs: { bridge: "uikit→swiftui" } });
       }
     }
     // dequeue with a cast: let cell = tableView.dequeueReusableCell(...) as! FooCell
@@ -542,17 +547,17 @@ export const uikitNavigation: Classifier<IosFacts> = {
         const t = argTarget(ctx, file, s, a, accept);
         if (!t) {
           const vs = [...flowTargets(facts, file, s.d, a, accept, s.l)].filter(([id]) => id !== src && !ctx.hasLabel(id, "ios.uikit.view-controller.alert"));
-          for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s.l, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow", ...(vs.length > 1 ? { conditional: "true" } : {}) } });
+          for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s.l, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow", ...(vs.length > 1 ? { conditional: "true" } : {}) } });
           if (vs.length) return;
         }
         if (!t && type !== "ios.uikit.root") {
           const sys = systemScreen(facts, file, s, a);
-          if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s.l, `${s.callee} system screen (${sys.how})`, sys.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
+          if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s.l, `${s.callee} system screen (${sys.how})`, sys.name)], { basis: howBasis(sys.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
           return;
         }
         if (!t || t.t.id === src) return;
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
-        ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s.l, `${s.callee} (${t.how})`, t.t.name)], { attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
+        ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s.l, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
       };
       const first = s.args.find((a) => !a.label || a.label === "_") ?? s.args[0];
       if (PUSH.has(s.callee)) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });

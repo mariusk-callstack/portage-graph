@@ -11,6 +11,8 @@ export interface EmitOptions {
   polarity?: Polarity;
   complete?: boolean;
   derivedFrom?: string[];
+  /** Basis of this claim when it differs from the classifier's. */
+  basis?: "fact" | "inference";
   attrs?: Record<string, string | number | boolean>;
 }
 
@@ -59,6 +61,7 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       const c: Omit<Claim, "id"> = { fact, classifier: k.id, group: spec.group, polarity: opts.polarity ?? "affirm", confidence, evidence };
       if (opts.complete) c.complete = true;
       if (opts.derivedFrom?.length) c.derivedFrom = opts.derivedFrom;
+      if (opts.basis) c.basis = opts.basis;
       if (opts.attrs) c.attrs = opts.attrs;
       store.add(c);
       count++;

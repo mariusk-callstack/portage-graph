@@ -153,12 +153,13 @@ export const manifestPlist: Classifier<IosFacts> = {
         const ty = sym.types.filter((x) => x.name === cls && (project.fileTargets.get(x.file) ?? []).includes(t.id))[0] ?? sym.types.find((x) => x.name === cls);
         if (!ty) continue;
         ctx.edge(t.id, "build.principal-class", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
+        ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
         if (construct === "NSExtensionPrincipalClass") ctx.label(ty.id, "ios.extension.principal", 1, [ev(t.infoPlist, undefined, construct, `named by ${t.name}`)]);
       }
       if (t.mainStoryboard) {
         const sb = ctx.facts.ib.find((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
         const init = sb?.scenes.find((s) => s.initial);
-        if (sb && init) ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]);
+        if (sb && init) { ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); ctx.edge(t.id, "ios.manifest.root", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); }
       }
       if (t.infoPlist && ctx.nodes.has(ids.file(t.infoPlist))) for (const s of t.urlSchemes) ctx.edge(t.id, "build.declares-url-scheme", ids.file(t.infoPlist), 1, e, { attrs: { scheme: s } });
     }

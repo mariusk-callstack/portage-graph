@@ -31,6 +31,8 @@ export class ClaimStore {
       if (same.evidence.length < 8) for (const e of c.evidence) if (same.evidence.length < 8 && !same.evidence.some((x) => x.file === e.file && x.line === e.line && x.construct === e.construct)) same.evidence.push(e);
       if (c.confidence > same.confidence) same.confidence = c.confidence;
       if (c.complete) same.complete = true;
+      // repeated sites: the claim is as factual as its most direct site (an unset basis is the classifier default)
+      if (same.basis && c.basis !== same.basis) { if (c.basis === "fact") same.basis = "fact"; else if (!c.basis) delete same.basis; }
       if (c.attrs) same.attrs = { ...c.attrs, ...same.attrs };
       if (c.derivedFrom) same.derivedFrom = [...new Set([...(same.derivedFrom ?? []), ...c.derivedFrom])].slice(0, 16);
       this.dirty.add(key);

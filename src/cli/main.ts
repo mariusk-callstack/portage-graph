@@ -100,7 +100,7 @@ async function main() {
       const edges = { out: graph.outEdges(n.id), in: graph.inEdges(n.id) };
       out({ node: n, edges }, () => [
         `${n.id} (${n.kind}${n.declKind ? ` ${n.declKind}` : ""}) ${n.file ?? ""}${n.line ? `:${n.line}` : ""}`,
-        ...n.labels.sort((a, b) => a.layer.localeCompare(b.layer)).map((l) => `  [${l.layer.split(".")[0]}] ${l.term ?? l.label}  ${l.status} ${l.confidence}  ${l.classifiers.join(",")}${l.reason ? `  (${l.reason})` : ""}`),
+        ...n.labels.sort((a, b) => a.layer.localeCompare(b.layer)).map((l) => `  [${l.layer.split(".")[0]}] ${l.term ?? l.label}  ${l.basis ?? ""}${l.from ? ` from ${l.from.join(", ")}` : ""}  ${l.status} ${l.confidence}  ${l.classifiers.join(",")}${l.reason ? `  (${l.reason})` : ""}`),
         `  out: ${edges.out.filter((e) => !e.type.startsWith("lang.has-member")).slice(0, 40).map((e) => `${e.type}→${e.target}${e.status === "disputed" ? "?" : ""}`).join("  ")}`,
         `  in:  ${edges.in.slice(0, 40).map((e) => `${e.source}→${e.type}`).join("  ")}`,
       ].join("\n"));

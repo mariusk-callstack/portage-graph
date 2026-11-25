@@ -38,6 +38,8 @@ export interface Claim {
   evidence: Evidence[];
   /** Ids of findings (fact keys) this claim was derived from. */
   derivedFrom?: string[];
+  /** This claim's basis when it differs from its classifier's (a navigation target reached through a variable is an inference). */
+  basis?: "fact" | "inference";
   /** Attributes the classifier attaches (presentation, conditional, via, sourceSemantics, ...). */
   attrs?: Record<string, string | number | boolean>;
 }
