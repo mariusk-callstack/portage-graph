@@ -335,7 +335,9 @@ export const swiftuiState: Classifier<IosFacts> = {
 
 /** A target named at the site (constructed, cast, `X.self`, hosted) is a fact; one reached through a variable, a
  *  factory, a maker, a builder, a parameter or value flow is an inference. */
-const DIRECT = /^(construction|cast|[A-Z]\w*\.self|hosted )/;
+/** Argument labels that name the presenting controller, not the presented one. */
+const PRESENTER_LABEL = /^(from|fromViewController|fromVC|presenter|presentingViewController|on|in|over|sourceViewController)$/;
+const DIRECT = /^(construction|cast|self$|[A-Z]\w*\.self|hosted )/;
 export const howBasis = (how: string): "fact" | "inference" => (DIRECT.test(how.replace(/^.*\bwrapping /, "").replace(/^\(|\)$/g, "").replace(/^\w+: /, "").trim()) ? "fact" : "inference");
 
 /** Resolve the controller / view an argument denotes. */
@@ -348,6 +350,8 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
   if (a.cast) { const t = ok(byName(a.cast)); if (t) return { t, conf: 0.9, how: "cast" }; }
   // `Storyboard.X.instantiate(VC.self)`, `instantiateViewController(...) as! VC`: the type is named in the expression
   for (const m of a.text.matchAll(/([A-Z]\w*)\.self\b/g)) { const t = ok(byName(m[1]!)); if (t) return { t, conf: 0.88, how: `${m[1]}.self` }; }
+  // `presenter.present(self, …)`: the enclosing type presents itself
+  if ((!a.label || a.label === "_") && (a.ident === "self" || a.text.trim() === "self")) { const o = ownerTypeOf(facts, file, s.d); const t = o ? ok(o.id) : undefined; if (t) return { t, conf: 0.95, how: "self" }; }
   const root = /rootView(?:Controller)?:\s*([a-z_]\w*)/.exec(a.text)?.[1];
   const ident = a.ident ?? root;
   if (ident) {
@@ -377,6 +381,22 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
       if (!m && !b.callBase) { const ctxv = sym.ctx(file, s.d); const fs = [...ctxv.visible].flatMap((mod) => sym.topLevelFunc(mod, b.call!)); if (fs.length === 1) m = fs[0]; }
       const t = m ? ok(memberReturn(ctx, m, accept)) : undefined;
       if (t) return { t, conf: 0.8, how: `maker ${b.call}` };
+      // a stored closure called like a function (`let makeController: () -> X`, then `makeController()`)
+      const v = !m && owner ? findMember(facts, owner, b.call, undefined, ["var"]) : undefined;
+      const ret = v?.decl.t ? closureReturn(v.decl.t) : undefined;
+      const tv = ret ? ok(byName(ret)) : undefined;
+      if (tv) return { t: tv, conf: 0.8, how: `stored closure ${b.call}` };
+    }
+    // the value a trailing closure returns (`store.read { tx in X.load(tx) }`), when the call itself is generic
+    for (const ib of b?.inner ?? []) {
+      const text = ib.cast ?? ib.t ?? (ib.ctor ? (ib.ctorQ ? `${ib.ctorQ}.${ib.ctor}` : ib.ctor) : undefined);
+      const tt = text ? ok(byName(text)) : undefined;
+      if (tt) return { t: tt, conf: 0.85, how: `returned by a closure (${text})` };
+      if (ib.callBase && ib.call && /^[A-Z]/.test(ib.callBase)) {
+        const base = byName(ib.callBase);
+        const tf = ok(base) ?? ok(factoryReturn(facts, base, ib.call, file, s.d));
+        if (tf) return { t: tf, conf: 0.8, how: `factory ${ib.callBase}.${ib.call} returned by a closure` };
+      }
     }
     const t = typeOfIdent(facts, file, s.d, ident, s.l);
     if (t && accept(t.id)) return { t, conf: 0.88, how: `identifier ${ident}` };
@@ -393,6 +413,14 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
     if (t) return { t, conf: 0.8, how: `maker ${a.call}` };
   }
   return undefined;
+}
+
+/** The result type of a closure type: `() -> X`, `@escaping (A) -> X?` → `X`. */
+function closureReturn(text: string): string | undefined {
+  const i = text.lastIndexOf("->");
+  if (i < 0) return undefined;
+  const r = text.slice(i + 2).trim().replace(/^\(|\)$/g, "").replace(/[?!]$/, "").trim();
+  return /^[A-Z][\w.]*(<.*>)?$/.test(r) ? r : undefined;
 }
 
 function factoryReturn(facts: IosFacts, typeId: string | undefined, call: string, file: string, d: number): string | undefined {
@@ -545,6 +573,10 @@ export const uikitNavigation: Classifier<IosFacts> = {
       const src = siteSource(facts, file, s.d);
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
         if (!a) return;
+        // presenting on a controller the function was handed (`func present(from vc:) { vc.present(…) }`): the
+        // function navigates on its caller's behalf, whatever type it belongs to
+        const recv = s.base?.replace(/[?!]$/, "");
+        if (recv && f.decls[s.d]?.params?.some((p) => p.n === recv)) attrs = { ...attrs, presenter: "parameter" };
         if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
         const t = argTarget(ctx, file, s, a, accept);
         if (!t) {
@@ -557,12 +589,28 @@ export const uikitNavigation: Classifier<IosFacts> = {
           if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s, `${s.callee} system screen (${sys.how})`, sys.name)], { basis: howBasis(sys.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
           return;
         }
-        if (!t || t.t.id === src) return;
+        if (!t) return;
+        // a controller that presents itself (`func present(from presenter:) { presenter.present(self, …) }`): the
+        // presenter is whoever calls that function, so the edge leaves the function and navigation through calls
+        // reaches its callers; from the type it would be a self-loop and say nothing
+        const fnNode = sourceOf(facts, file, s.d);
+        const from = t.t.id === src ? (fnNode !== src && ctx.nodes.get(fnNode)?.kind === "function" ? fnNode : undefined) : src;
+        if (!from) return;
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
-        ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
+        ctx.edge(from, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
       };
-      const first = s.args.find((a) => !a.label || a.label === "_") ?? s.args[0];
-      if (PUSH.has(s.callee)) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
+      const unlabeled = s.args.find((a) => !a.label || a.label === "_");
+      // `presenter.presentFormSheet(self, …)`: self handed to another object's presenting method is what is shown;
+      // `showAlert(self)` / `Router.show(self)` (no receiver, self, or a type): self is the presenter
+      const selfShown = !!s.base && s.base !== "self" && !/^[A-Z]/.test(s.base);
+      const first = unlabeled ?? s.args[0];
+      // UIKit's push / present / showDetail take the controller unlabeled; a call of that name whose arguments are all
+      // labeled (`X.present(fromViewController: self)`) is a project function: handled as a wrapper below
+      const uikitShape = !!unlabeled || !(PUSH.has(s.callee) || PRESENT.has(s.callee) || s.callee === ".showDetailViewController");
+      if (!uikitShape) {
+        const a = s.args.find((x) => (x.ctors?.length || x.ident || x.call) && !PRESENTER_LABEL.test(x.label ?? "") && (selfShown || (x.ident !== "self" && x.text.trim() !== "self")));
+        emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
+      } else if (PUSH.has(s.callee)) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
       else if (PRESENT.has(s.callee)) emit("ios.uikit.present", first, 0.95, { presentation: "modal" });
       else if (s.callee === ".showDetailViewController") emit("ios.uikit.show-detail", first, 0.95, { presentation: "detail" });
       else if (s.callee === "UINavigationController" || s.callee === "UISplitViewController" || (s.args.some((a) => a.label === "rootViewController") && /^[A-Z]/.test(s.callee))) emit("ios.uikit.root", s.args.find((a) => a.label === "rootViewController") ?? s.args[0], 0.92, { slot: "root" });
@@ -574,7 +622,8 @@ export const uikitNavigation: Classifier<IosFacts> = {
       } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root" });
       else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
         // project wrappers (router.present(vc), coordinator.push(...)): weaker, named by verb
-        const a = s.args.find((x) => x.ctors?.length || x.ident || x.call);
+        // an argument naming the presenter (`from: self`, `fromViewController: vc`) is not what is shown
+        const a = s.args.find((x) => (x.ctors?.length || x.ident || x.call) && !PRESENTER_LABEL.test(x.label ?? "") && (selfShown || (x.ident !== "self" && x.text.trim() !== "self")));
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
       }
     }

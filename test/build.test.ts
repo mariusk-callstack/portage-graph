@@ -175,6 +175,21 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(conf?.occurs).toBeUndefined();
     expect(conf?.evidence?.[0]).toMatchObject({ classifier: "swift.syntax.supertypes", basis: "fact", confidence: 0.95 });
   });
+  it("navigation through code: helpers presenting for their caller, closure results, stored closures, bindings", () => {
+    const g = r.graph;
+    const to = (from: string, target: string, type?: string) => g.edges().filter((e) => (type ? e.type === type : true) && e.source.startsWith(id(from)) && e.target === id(target));
+    // a helper that presents itself on the caller's behalf: the caller navigates to it, evidenced at the call
+    const viaHelper = to("HelperHostViewController", "HelperTargetViewController", "ios.arch.navigates-via-call")[0];
+    expect(viaHelper?.evidence?.[0]).toMatchObject({ file: "Sources/MiniApp/NavHelpers.swift", line: 24 });
+    // a public helper calling private ones of its own type is still one hop
+    expect(to("HelperHostViewController", "ActivityModal", "ios.arch.navigates-via-call").length).toBe(1);
+    expect(to("HelperHostViewController", "LoadedViewController", "ios.uikit.push")[0]?.evidence?.[0]?.construct).toMatch(/returned by a closure/);
+    expect(to("HelperHostViewController", "HelperDetailViewController", "ios.uikit.push")[0]?.evidence?.[0]?.construct).toMatch(/stored closure/);
+    expect(to("HelperHostViewController", "CachedViewController", "ios.uikit.present").length).toBe(1);
+    expect(to("HelperHostViewController", "NestedViewController", "ios.uikit.push").length).toBe(1);
+    // the presenter passed as `from:` is never taken for what is shown
+    expect(g.edges().filter((e) => e.source.startsWith(id("HelperHostViewController")) && e.target === id("HelperHostViewController") && /push|present/.test(e.type))).toEqual([]);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

@@ -231,7 +231,7 @@ export const coordinators: Classifier<IosFacts> = {
 
 export const flow: Classifier<IosFacts> = {
   id: "ios.arch.flow",
-  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "swift.index.references", "swift.syntax.references"],
+  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "swift.index.references", "swift.syntax.references", "ios.arch.coordinators"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -241,28 +241,50 @@ export const flow: Classifier<IosFacts> = {
       const fn = f.attrs?.fn;
       if (typeof fn !== "string" || !sym.memberById.has(fn)) continue;
       const owner = sym.memberById.get(fn)!.owner;
-      if (owner && isUI(ctx, owner) && !ctx.hasLabel(owner, "ios.uikit.view-controller")) continue;
+      if (owner && isUI(ctx, owner) && !ctx.hasLabel(owner, "ios.uikit.view-controller") && f.attrs?.presenter !== "parameter") continue;
       (performs.get(fn) ?? performs.set(fn, []).get(fn)!).push(f);
     }
-    const callers = new Map<string, string[]>();
-    for (const f of ctx.edges("lang.calls")) (callers.get(obj(f)) ?? callers.set(obj(f), []).get(obj(f))!).push(subj(f));
+    // callee → its callers, each with the call finding (whose evidence are the call sites)
+    const callers = new Map<string, { id: string; call: Finding }[]>();
+    for (const f of ctx.edges("lang.calls")) (callers.get(obj(f)) ?? callers.set(obj(f), []).get(obj(f))!).push({ id: subj(f), call: f });
     const ownerOf = (id: string) => sym.memberById.get(id)?.owner ?? (sym.isProjectType(id) ? id : undefined);
+    // the evidence of a navigation through calls is where the UI code makes the call (so its position, and whether
+    // it always runs there, are the call's), not where the calling function is declared
+    const sitesOf = (call: Finding, callee: string) => {
+      const out = ctx.claimsOf(call.key).filter((c) => call.support.includes(c.id)).flatMap((c) => c.evidence).filter((e) => e.file && e.line);
+      const seen = new Set<string>();
+      return out.filter((e) => { const k = `${e.file}:${e.line}:${e.col ?? ""}`; if (seen.has(k)) return false; seen.add(k); return true; })
+        .map((e) => ({ file: e.file, line: e.line, ...(e.col ? { col: e.col } : {}), construct: `calls ${ctx.nodes.get(callee)?.name}` }));
+    };
     for (const [fn, navs] of performs) {
       const performer = ownerOf(fn);
-      const frontier: { id: string; hops: number }[] = (callers.get(fn) ?? []).map((id) => ({ id, hops: 1 }));
+      // helper behaviour: a non-UI type, or a function presenting on a controller it was handed (a controller that
+      // presents itself onto its caller); a screen presenting on its own is the screen's behaviour
+      const performerIsHelper = !performer || !isUI(ctx, performer) || navs.some((n) => n.attrs?.presenter === "parameter");
+      const frontier: { id: string; hops: number; call: Finding; callee: string }[] = (callers.get(fn) ?? []).map((c) => ({ id: c.id, hops: 1, call: c.call, callee: fn }));
       const seen = new Set<string>([fn]);
       while (frontier.length) {
-        const { id, hops } = frontier.shift()!;
+        const { id, hops, call, callee } = frontier.shift()!;
         if (seen.has(id)) continue;
         seen.add(id);
         const owner = ownerOf(id);
-        if (owner && owner !== performer && isUI(ctx, owner)) {
+        // navigation logic lives in UI types and in coordinators / routers (a coordinator starting another's flow)
+        if (owner && owner !== performer && (isUI(ctx, owner) || ctx.hasLabel(owner, "ios.arch.coordinator") || ctx.hasLabel(owner, "ios.arch.router"))) {
+          const sites = sitesOf(call, callee);
           for (const nav of navs) {
             const target = obj(nav);
             if (target === owner) continue;
-            ctx.edge(owner, "ios.arch.navigates-via-call", target, hops === 1 ? 0.75 : 0.65, [ev(ctx.nodes.get(id)?.file, ctx.nodes.get(id)?.line, `calls ${ctx.nodes.get(fn)?.name} which ${typ(nav).split(".").pop()}es`, `${hops} hop(s)`)], { derivedFrom: [nav.key], attrs: { via: "flow", presentation: String(nav.attrs?.presentation ?? "push"), hops } });
+            const what = `${typ(nav).split(".").pop()}es ${ctx.nodes.get(target)?.name}`;
+            const evidence = sites.length ? sites.map((s) => ({ ...s, construct: `${s.construct}, which ${hops === 1 ? "" : "in turn "}${what}`, note: `${hops} hop(s)` })) : [ev(ctx.nodes.get(id)?.file, ctx.nodes.get(id)?.line, `calls ${ctx.nodes.get(callee)?.name}, which ${what}`, `${hops} hop(s)`)];
+            ctx.edge(owner, "ios.arch.navigates-via-call", target, hops === 1 ? 0.75 : 0.65, evidence, { derivedFrom: [nav.key], attrs: { via: "flow", presentation: String(nav.attrs?.presentation ?? "push"), hops } });
           }
-        } else if (hops < 2) for (const c of callers.get(id) ?? []) frontier.push({ id: c, hops: hops + 1 });
+        } else {
+          // a call that stays inside a helper's own type (a public overload calling a private one) is the helper's
+          // internals, not another hop; inside a screen it is that screen's own behaviour (a view model asking it to
+          // show login later), so it counts
+          const next = owner === performer && performerIsHelper ? hops : hops + 1;
+          if (next <= 2) for (const c of callers.get(id) ?? []) frontier.push({ id: c.id, hops: next, call: c.call, callee: id });
+        }
       }
     }
   },

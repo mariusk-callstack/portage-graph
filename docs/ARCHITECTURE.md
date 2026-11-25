@@ -264,7 +264,28 @@ A closure handed to a function of unknown behaviour, a completion handler or a l
 
 **Derived edges.** A derived edge occurs only when its own site and its input occur (a call AND the push it reaches). Several inputs combine with OR, as in a roll-up.
 
-**Known limit.** A platform edge found through a helper call is judged at the call site only, not inside the helper.
+**Navigation through calls.** A UI type or coordinator that calls a function which pushes or presents gets `ios.arch.navigates-via-call` to what is shown.
+- Its evidence is the call site in the caller, so its position and `occurs` are the call's. It is AND-ed with the navigation it reaches.
+- Up to two hops are followed. Calls inside a helper's own type (a public overload calling a private one) are not hops. Calls inside a screen's own code are hops, because they are that screen's behaviour.
+- **Presenter and presented.**
+  - A controller that presents itself (`func present(from presenter:) { presenter.present(self, …) }`) has the edge leave that function, so its callers are the presenters.
+  - A function that presents on a controller it was handed (`presenter: parameter`) is followed whatever type it belongs to.
+  - In a call whose arguments are all labelled (`X.present(fromViewController: self)`), a `from:` / `fromViewController:` / `presenter:` argument is the presenter, never what is shown. So is `self` when it is not handed to another object.
+- **Values traced to what is shown:**
+  - constructions, casts, factories and makers;
+  - the result of a single-expression trailing closure (`store.read { tx in X.load(tx) }`);
+  - a stored closure called like a function (`makeController()`);
+  - optional bindings of properties (`if let vc = self.cached`);
+  - parameters of nested functions.
+
+**Compiler index across targets.**
+- A file compiled into several targets (an app and its App Clip or watch app) gives each declaration one USR per module, and the index returns one unit's occurrences per file. A USR that differs only in its module (the `s:` and `@objc` `c:@M@` forms) resolves to the same declaration when that is unique.
+- A file the index returns empty is not indexed.
+- The complete-index rule never denies a syntax site inside `#if`, because the configuration the index was built with may have compiled it out.
+
+**Known limits.**
+- A presenter that is neither a UI type nor a coordinator (an object managing views) is not a navigation source.
+- Navigation dispatched through closures that callers supply (a preview harness, an enum of closures) is not resolved.
 
 ---
 

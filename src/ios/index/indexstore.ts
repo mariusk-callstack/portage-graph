@@ -19,7 +19,23 @@ export const has = (roles: number, r: number) => (roles & r) !== 0;
 export const TYPE_SYMBOL_KINDS = new Set(["class", "struct", "enum", "protocol", "typealias", "extension"]);
 
 /** Module of a Swift USR (`s:7SwiftUI4ViewP` → SwiftUI); undefined for Clang USRs. */
+/**
+ * A Swift USR without its module (`s:8podcasts13OptionsPickerC` → `s:13OptionsPickerC`). A file compiled into two
+ * targets (an app and its App Clip) gives each declaration one USR per module, and the index returns one unit's
+ * occurrences per file: the same declaration can be referenced under either spelling.
+ */
+export function usrWithoutModule(usr: string): string | undefined {
+  const c = /^c:@M@[^@]+@/.exec(usr); // an @objc declaration: c:@M@<module>@objc(cs)Name
+  if (c) return "c:@" + usr.slice(c[0].length);
+  const m = /^(s:(?:e:s:)?)(\d+)/.exec(usr);
+  if (!m) return undefined;
+  const len = Number(m[2]);
+  return m[1] + usr.slice(m[0].length + len);
+}
+
 export function usrModule(usr: string): string | undefined {
+  const c = /^c:@M@([^@]+)@/.exec(usr);
+  if (c) return c[1];
   const m = /^s:(?:e:s:)?(\d+)/.exec(usr);
   if (!m) return undefined;
   const len = Number(m[1]);

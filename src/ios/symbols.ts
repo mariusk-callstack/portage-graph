@@ -11,7 +11,7 @@
 // same line:col first; syntax resolution answers only where the index has nothing (it never denies).
 import { ids } from "../model/nodes.js";
 import { externalType, guessModule } from "./frameworks.js";
-import { has, ROLE, TYPE_SYMBOL_KINDS, usrModule, type IOcc } from "./index/indexstore.js";
+import { has, ROLE, TYPE_SYMBOL_KINDS, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
 import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
 import type { ProjectFacts } from "./project/project.js";
@@ -352,7 +352,8 @@ export class SymbolTable {
     const accessorOf = new Map<string, string>();
     const extOf = new Map<string, string>(); // extension USR → extended type USR
     for (const [file, occs] of byFile) {
-      this.indexedFiles.add(file);
+      // a file no indexed unit covers comes back empty: it is not indexed (its silence denies nothing)
+      if (occs.length) this.indexedFiles.add(file);
       const f = this.files.get(file);
       for (const o of occs) {
         const k = `${file}:${o.line}:${o.col}`;
@@ -376,6 +377,24 @@ export class SymbolTable {
     this.extendedTypeUsr = extOf;
   }
   extendedTypeUsr = new Map<string, string>();
+
+  private byUsrWithoutModule?: Map<string, Set<string>>;
+  private byUsrWithoutModuleSize = -1;
+  /** The workspace node of a USR, also under another target's module spelling. */
+  nodeOfUsr(usr: string): string | undefined { return this.usrNode.get(usr) ?? this.usrInOtherModule(usr); }
+  /** The node of a project declaration referenced under another target's module spelling of its USR, when unique. */
+  usrInOtherModule(usr: string): string | undefined {
+    const mod = usrModule(usr);
+    if (!mod || !this.projectModules.has(mod)) return undefined;
+    if (!this.byUsrWithoutModule || this.byUsrWithoutModuleSize !== this.usrNode.size) {
+      this.byUsrWithoutModule = new Map();
+      this.byUsrWithoutModuleSize = this.usrNode.size;
+      for (const [u, node] of this.usrNode) { const m = usrModule(u), k = usrWithoutModule(u); if (m && k && this.projectModules.has(m)) (this.byUsrWithoutModule.get(k) ?? this.byUsrWithoutModule.set(k, new Set()).get(k)!).add(node); }
+    }
+    const k = usrWithoutModule(usr);
+    const nodes = k ? this.byUsrWithoutModule.get(k) : undefined;
+    return nodes?.size === 1 ? [...nodes][0] : undefined;
+  }
 
   /**
    * Index-first macro discovery, for any macro (the table is not consulted): implicit definitions no source declaration
@@ -480,7 +499,7 @@ export class SymbolTable {
 
   /** Node for an index symbol (project node, or an external with its module from the USR). */
   nodeForUsr(usr: string, name: string, kind: string): Resolution | undefined {
-    const n = this.usrNode.get(usr);
+    const n = this.nodeOfUsr(usr);
     if (n) return { id: n, external: false, confidence: 1, via: "index" };
     if (!TYPE_SYMBOL_KINDS.has(kind)) return undefined;
     const mod = usrModule(usr);
@@ -494,9 +513,9 @@ export class SymbolTable {
   indexVerdict(file: string, line: number, col: number): "node" | "external" | "outside-workspace" | "none" {
     for (const o of this.occAt(file, line, col)) {
       if (has(o.roles, ROLE.implicit)) continue;
-      if (this.usrNode.has(o.usr) || !TYPE_SYMBOL_KINDS.has(o.kind)) return this.usrNode.has(o.usr) ? "node" : "external"; // a function or macro the compiler resolved
+      if (this.nodeOfUsr(o.usr) || !TYPE_SYMBOL_KINDS.has(o.kind)) return this.nodeOfUsr(o.usr) ? "node" : "external"; // a function or macro the compiler resolved
       if (o.kind === "extension") continue;
-      if (o.kind === "typealias" && !this.usrNode.has(o.usr)) return "external"; // generic parameters and associated types are recorded as typealiases
+      if (o.kind === "typealias" && !this.nodeOfUsr(o.usr)) return "external"; // generic parameters and associated types are recorded as typealiases
       const mod = usrModule(o.usr);
       return mod && this.projectModules.has(mod) ? "outside-workspace" : "external";
     }

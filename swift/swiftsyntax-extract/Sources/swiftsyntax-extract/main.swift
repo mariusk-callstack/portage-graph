@@ -75,7 +75,12 @@ struct Site: Encodable {
   var args: [Arg]
   var r: String? = nil
 }
-struct Binding: Encodable { var d: Int; var n: String; var l: Int; var e: Int; var ctor: String? = nil; var ctorQ: String? = nil; var call: String? = nil; var callBase: String? = nil; var t: String? = nil; var cast: String? = nil }
+struct Binding: Encodable {
+  var d: Int; var n: String; var l: Int; var e: Int; var ctor: String? = nil; var ctorQ: String? = nil; var call: String? = nil; var callBase: String? = nil; var t: String? = nil; var cast: String? = nil
+  /// `let x = store.read { tx in Y.load(tx) }`: what the trailing closure returns (its single expression), as a
+  /// binding of its own, for when the call itself says nothing about the type (a generic `read<T>`).
+  var inner: [Binding]? = nil
+}
 /// Where a value goes: returned by a declaration (`ret`), assigned to a name (`set`), or put in an array with a name (`add`).
 struct Flow: Encodable { var d: Int; var k: String; var n: String? = nil; var l: Int; var v: Arg }
 struct Import: Encodable { var m: String; var l: Int; var testable: Bool? = nil }
@@ -261,7 +266,18 @@ final class Extractor: SyntaxVisitor {
 
   var funcDepth: [Bool] = []
   override func visit(_ n: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
-    guard atMemberLevel(n) else { funcDepth.append(false); return .visitChildren }
+    guard atMemberLevel(n) else {
+      // a function nested in a member: its parameters are typed locals of its body
+      if let body = n.body {
+        let (bl, _) = pos(body), el = conv.location(for: body.endPositionBeforeTrailingTrivia).line
+        for p in n.signature.parameterClause.parameters {
+          var bd = Binding(d: curDecl, n: (p.secondName ?? p.firstName).text, l: bl, e: el)
+          bd.t = p.type.trimmedDescription
+          out.bindings.append(bd)
+        }
+      }
+      funcDepth.append(false); return .visitChildren
+    }
     let ps = params(n.signature.parameterClause)
     let i = addDecl("func", n.name.text, n) { d in
       d.params = ps.isEmpty ? nil : ps; d.sig = self.sig(n.name.text, ps); d.ret = n.signature.returnClause?.type.trimmedDescription
@@ -398,6 +414,19 @@ final class Extractor: SyntaxVisitor {
       else if i.k == "static" || i.k == "call" || i.k == "mcall" || i.k == "implicit" { b.call = i.n; b.callBase = i.q }
     }
     if let d = e.as(DeclReferenceExprSyntax.self), !isUpper(d.baseName.text) { b.call = nil; b.callBase = "=" + d.baseName.text }
+    // `self.prop`: an alias of the property
+    if let m = e.as(MemberAccessExprSyntax.self), let base = m.base?.as(DeclReferenceExprSyntax.self), base.baseName.text == "self" { b.call = nil; b.callBase = "=" + m.declName.baseName.text }
+    // a call whose trailing closure is one expression: that expression is a candidate for the value
+    if let f = e.as(FunctionCallExprSyntax.self), let tc = f.trailingClosure, tc.statements.count == 1, let item = tc.statements.first?.item {
+      var inner: ExprSyntax? = nil
+      if case .expr(let x) = item { inner = x }
+      else if case .stmt(let st) = item, let r = st.as(ReturnStmtSyntax.self) { inner = r.expression }
+      if let x = inner {
+        var ib = Binding(d: b.d, n: b.n, l: b.l, e: b.e)
+        describeValue(x, into: &ib)
+        if ib.ctor != nil || ib.call != nil || ib.cast != nil { b.inner = [ib] }
+      }
+    }
   }
 
   /// The call a SwiftUI body starts with, looking through modifier chains.

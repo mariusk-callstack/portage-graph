@@ -86,7 +86,7 @@ export const indexSymbols: Classifier<IosFacts> = {
       if (!has(o.roles, ROLE.definition)) continue;
       // accessors (getter:/setter:/_modify) are mapped to their property: they never label it
       if (o.rels.some((r) => has(r.roles, ROLE.accessorOf)) || /^(getter|setter|_modify|_read|willSet|didSet|init):/.test(o.name)) continue;
-      const node = sym.usrNode.get(o.usr);
+      const node = sym.nodeOfUsr(o.usr);
       // macro expansions are indexed as implicit definitions: expected for generated nodes, skipped otherwise
       if (has(o.roles, ROLE.implicit) && !(node && ctx.nodes.get(node)?.attrs?.generated)) continue;
       const lab = INDEX_DECL_KIND[o.kind];
@@ -175,7 +175,7 @@ export const indexRelations: Classifier<IosFacts> = {
     for (const [file, occs] of index.byFile) for (const o of occs) {
       for (const r of o.rels) {
         if (has(r.roles, ROLE.baseOf)) {
-          const derived = sym.usrNode.get(r.usr);
+          const derived = sym.nodeOfUsr(r.usr);
           if (!derived || !sym.typeById.has(derived)) continue;
           if (o.kind !== "protocol" && o.kind !== "class") continue;
           const base = sym.nodeForUsr(o.usr, o.name, o.kind);
@@ -185,7 +185,7 @@ export const indexRelations: Classifier<IosFacts> = {
           ctx.edge(derived, type, target, 1, [ev(file, o.line, "index baseOf relation", o.name)], { complete: true });
           seen.add(`${derived}|${target}`);
         } else if (has(r.roles, ROLE.overrideOf) && has(o.roles, ROLE.definition)) {
-          const a = sym.usrNode.get(o.usr), b = sym.usrNode.get(r.usr);
+          const a = sym.nodeOfUsr(o.usr), b = sym.nodeOfUsr(r.usr);
           if (a && b && a !== b) ctx.edge(a, "lang.overrides", b, 1, [ev(file, o.line, "index overrideOf relation")], { complete: true });
         }
       }
@@ -264,7 +264,7 @@ export function localBinding(f: SFile, d: number, name: string, line: number): S
 }
 
 /** The type of an identifier used at a line inside a declaration: a property of the enclosing type, a local binding, or a parameter. */
-export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: string, line: number): TypeSym | undefined {
+export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: string, line: number, depth = 0): TypeSym | undefined {
   const { sym } = facts;
   const f = facts.files.get(file)!;
   const name = ident.replace(/^[$_]/, "");
@@ -273,6 +273,9 @@ export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: str
   if (b) {
     const text = b.cast ?? b.t ?? (b.ctor ? (b.ctorQ ? `${b.ctorQ}.${b.ctor}` : b.ctor) : undefined);
     if (text) { const r = sym.resolveTypeText(text, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
+    // `let x = y` / `if let x = self.y`: the type of what it aliases (looked up where the binding is made)
+    if (!text && b.callBase?.startsWith("=") && b.callBase.slice(1) !== name && depth < 4) { const t = typeOfIdent(facts, file, d, b.callBase.slice(1), b.l - 1 >= 0 ? b.l - 1 : b.l, depth + 1); if (t) return t; }
+    if (!text && b.callBase === `=${name}` && depth < 4) { const owner = ownerTypeOf(facts, file, d); const m = owner ? findMember(facts, owner, name, undefined, ["var"]) : undefined; if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); } }
   }
   // parameter of the member
   const decl = d >= 0 ? f.decls[d] : undefined;
@@ -396,7 +399,7 @@ export const indexReferences: Classifier<IosFacts> = {
           target = res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id;
           type = ctorAt.has(`${o.line}:${o.col}`) ? "lang.instantiates" : "lang.references";
         } else if (FUNC_KINDS.has(o.kind) && has(o.roles, ROLE.call)) {
-          const node = sym.usrNode.get(o.usr);
+          const node = sym.nodeOfUsr(o.usr);
           if (!node) continue;
           if (o.kind === "constructor") { const m = sym.memberById.get(node); if (!m?.owner) continue; target = m.owner; type = "lang.instantiates"; }
           else { target = node; type = "lang.calls"; }
@@ -406,7 +409,10 @@ export const indexReferences: Classifier<IosFacts> = {
         affirmed.add(factKey({ kind: "edge", subject: src, type, object: target }));
       }
     }
-    // deny project→project syntax edges whose every site lies in indexed files and that the compiler never saw
+    // deny project→project syntax edges whose every site lies in indexed files and that the compiler never saw; a site
+    // inside an #if clause proves nothing (the configuration the index was built with may have compiled it out)
+    const inIfConfig = new Set<string>();
+    for (const [file, f] of facts.files) for (const r of f.refs) if (r.pp) inIfConfig.add(`${file}:${r.l}`);
     for (const type of ["lang.references", "lang.instantiates", "lang.calls"]) {
       for (const fnd of ctx.edges(type, { includeUntrusted: true })) {
         const fact = fnd.fact as { subject: string; object: string; type: string };
@@ -414,7 +420,7 @@ export const indexReferences: Classifier<IosFacts> = {
         if (!(sym.isProjectType(fact.object) || sym.memberById.has(fact.object))) continue;
         const claims = ctx.claimsOf(fnd.key).filter((c) => c.classifier === "swift.syntax.references");
         if (!claims.length) continue;
-        if (!claims.every((c) => c.evidence.length && c.evidence.every((e) => e.file && sym.indexedFiles.has(e.file)))) continue;
+        if (!claims.every((c) => c.evidence.length && c.evidence.every((e) => e.file && sym.indexedFiles.has(e.file) && !inIfConfig.has(`${e.file}:${e.line}`)))) continue;
         ctx.edge(fact.subject, type, fact.object, 0.9, [ev(claims[0]!.evidence[0]!.file, claims[0]!.evidence[0]!.line, "compiler index: no such reference here")], { polarity: "deny", complete: true });
       }
     }
