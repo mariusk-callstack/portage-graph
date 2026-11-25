@@ -23,8 +23,10 @@ function conditionHolds(ctx: Ctx, rule: UnificationRule, node: string): boolean 
     case "u.screen.swiftui": case "u.screen.hosted": case "u.screen.wrapped": case "u.screen.uikit":
       return !inTests && !isNavigator() && !has("ios.uikit.view-controller.alert");
     case "u.component": {
-      if (inTests || has("ios.swiftui.preview-provider") || has("ios.arch.screen") || isNavigator() || has("ios.uikit.view-controller.alert")) return false;
+      if (inTests || has("ios.swiftui.preview-provider") || isNavigator() || has("ios.uikit.view-controller.alert")) return false;
+      // a controller embedded somewhere is a component there, even when it is also shown as a screen elsewhere
       if (has("ios.uikit.view-controller")) return has("ios.arch.embedded-controller");
+      if (has("ios.arch.screen")) return false;
       if (has("ios.swiftui.app")) return false;
       return true;
     }

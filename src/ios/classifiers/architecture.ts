@@ -407,6 +407,7 @@ export const dataRoles: Classifier<IosFacts> = {
     for (const t of sym.types) {
       if (t.declKind === "protocol" || t.declKind === "enum" || inTests(ctx, t) || isUI(ctx, t.id) || hasRole(t.id) || sources.has(t.id)) continue;
       if (!t.members.some((m) => m.kind === "func") || /(Interactor|UseCase|Handler|ViewModel|Coordinator)$/.test(t.name)) continue;
+      if (ctx.hasLabel(t.id, "swift.codable")) continue; // a Codable value is data, not behaviour (as for services)
       const held = t.members.filter((m) => m.kind === "var" && !m.decl.computed).map((m) => sym.propertyType(m)?.id).filter((x): x is string => !!x && (sources.has(x) || sourceProtocols.has(x)));
       const injected = ctx.edges("ios.init-injection", { from: t.id }).map(obj).filter((x) => sources.has(x) || sourceProtocols.has(x));
       const wrapped = [...new Set([...held, ...injected])];

@@ -141,6 +141,8 @@ export function validateOntology(): OntologyIssue[] {
     for (const k of c.appliesTo) if (!kinds.has(k)) err(c.id, `unknown artifact kind ${k}`);
     for (const p of c.parents) if (!conceptById.has(p)) err(c.id, `unknown parent ${p}`);
     for (const e of c.excludes ?? []) if (!conceptById.has(e)) err(c.id, `unknown excluded concept ${e}`);
+    // exclusive labels are alternatives of one kind (siblings under a shared parent); unrelated roles may co-occur
+    for (const e of c.excludes ?? []) { const o = conceptById.get(e); if (o && !c.parents.some((p) => o.parents.includes(p)) && !(c.parents.length === 0 && o.parents.length === 0 && c.layer === o.layer && namespaceOf(c.id) === namespaceOf(o.id))) err(c.id, `excludes ${e}, which is not an alternative of the same kind (no shared parent): roles that can co-occur must not exclude each other`); }
     if (!c.detection.length) err(c.id, "no detection route");
     if (!c.classifiers.length) err(c.id, "no classifier");
     for (const k of c.classifiers) if (!classifierById.has(k)) err(c.id, `unknown classifier ${k}`);

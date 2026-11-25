@@ -157,7 +157,8 @@ def score_roles(items, gtypes):
     """items: [{file, q, role}] (role in this ontology's ids or 'none')."""
     m, how = match([{"file": x["file"], "q": x["q"]} for x in items], gtypes)
     per = {r: collections.Counter() for r in ROLES}; ex = collections.defaultdict(list)
-    right_labelled = labelled = right_all = n = none_silent = none_n = 0
+    right_labelled = labelled = right_all = n = none_silent = none_n = found = 0
+    co = []
     for x in items:
         g = m.get((x["file"], x["q"]))
         if g is None or g["decl"] in ("protocol", "typealias"): continue
@@ -177,12 +178,18 @@ def score_roles(items, gtypes):
             if groles: labelled += 1
             ok = bool(groles) and any(x["role"] in closure(r) or r in tclos for r in groles) and not any(r not in tclos and x["role"] not in closure(r) and r not in {"app.test", "app.test.mock"} for r in groles)
             if ok: right_labelled += 1; right_all += 1
+            # multi-label reading: the truth role is among the predicted roles (co-roles off its branch are listed, not
+            # counted wrong: single-role truth cannot judge a second role the artifact really has)
+            if bool(groles) and any(x["role"] in closure(r) or r in tclos for r in groles):
+                found += 1
+                extras = [r for r in groles if r not in tclos and x["role"] not in closure(r) and r not in {"app.test", "app.test.mock"}]
+                if extras: co.append(f"{x['q']} truth={x['role']} also={sorted(extras)}")
     out = {}
     for r, c in per.items():
         if c["tp"] + c["fp"] + c["fn"]:
             p, rr, f = prf(c["tp"], c["fp"], c["fn"]); out[r] = {"truth": c["tp"] + c["fn"], **c, "precision": p, "recall": rr, "f1": f, "examples": ex[r][:8]}
     with_role = sum(1 for x in items if x["role"] != "none" and m.get((x["file"], x["q"])) and m[(x["file"], x["q"])]["decl"] not in ("protocol", "typealias"))
-    return {"matched": n, "withRole": with_role, "rightOfLabelled": f"{right_labelled}/{labelled}", "rightOfAll": f"{right_all}/{with_role}", "noneSilent": f"{none_silent}/{none_n}", "perRole": out, "matchHow": dict(how)}
+    return {"matched": n, "withRole": with_role, "rightOfLabelled": f"{right_labelled}/{labelled}", "rightOfAll": f"{right_all}/{with_role}", "noneSilent": f"{none_silent}/{none_n}", "truthFound": f"{found}/{with_role}", "coRoles": co[:20], "perRole": out, "matchHow": dict(how)}
 
 def role_items(app):
     sets = {}
@@ -241,6 +248,6 @@ if __name__ == "__main__":
         for g in r["truthGaps"]: print(f"  {g['concept']:34} {g['was']}  {g['q']}  ({g['by']}{': ' + g['reason'] if g.get('reason') else ''})")
     if "index" in r: table("constructs vs compiler-index truth", r["index"])
     for k, v in r["roles"].items():
-        print(f"\nroles vs {k}: matched {v['matched']}, with a role {v['withRole']}, right/labelled {v['rightOfLabelled']}, right/all {v['rightOfAll']}, none left silent {v['noneSilent']}")
+        print(f"\nroles vs {k}: matched {v['matched']}, with a role {v['withRole']}, right/labelled {v['rightOfLabelled']}, right/all {v['rightOfAll']}, truth role found {v['truthFound']} (co-roles {len(v['coRoles'])}), none left silent {v['noneSilent']}")
         for role, x in sorted(v["perRole"].items()): print(f"  {role:32} truth {x['truth']:3}  P {fmt(x['precision'])}  R {fmt(x['recall'])}")
     if "--json" in sys.argv: json.dump(r, open(sys.argv[sys.argv.index("--json") + 1], "w"), indent=1, default=list)

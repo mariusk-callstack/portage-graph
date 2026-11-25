@@ -1,3 +1,8 @@
+// The hierarchy is a DAG, not a tree: a label may have several parents when IS-A holds for each (a screen is a UI
+// element and a navigation destination). Roles that can co-occur are never exclusive: a type can be a state holder and
+// a service, an entity and its own data source, a screen in one place and an embedded component in another. Only
+// alternatives of one kind exclude each other, and the validator requires them to be siblings.
+//
 // L3: iOS architecture. Platform-specific architectural interpretations, defined only where the iOS construct carries
 // semantics worth preserving below the unified label (HOW something is a screen: pushed controller vs SwiftUI
 // destination vs hosted view; WHICH kind of view model). Roles whose iOS meaning is the unified meaning (service,
@@ -53,7 +58,7 @@ export const L3_CONCEPTS: Concept[] = [
   arch({
     id: "ios.arch.embedded-controller", name: "Embedded child controller",
     definition: "A view controller embedded in another controller's view (addChild, a container's child list) or held in a stored property of another UI type and never navigated to.",
-    parents: [], excludes: ["ios.arch.screen"], detection: [S("target of ios.uikit.add-child, or held by a UI type and never a navigation target")], classifiers: ["ios.arch.screens"],
+    parents: [], detection: [S("target of ios.uikit.add-child, or held by a UI type and never a navigation target")], classifiers: ["ios.arch.screens"],
     examples: ["addChild(pageViewController); view.addSubview(pageViewController.view)"],
   }),
   arch({
@@ -138,7 +143,7 @@ export const L4_CONCEPTS: Concept[] = [
   app({
     id: "app.screen", name: "Screen",
     definition: "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root. Being a view or a view controller is not enough.",
-    parents: ["app.ui"], excludes: ["app.component", "app.navigator", "app.dialog"],
+    parents: ["app.ui", "app.navigation-destination"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("from ios.arch.screen.* (any route)")], classifiers: ["unify.labels"],
     examples: ["CountryDetails (pushed by NavigationLink)", "ProjectPageViewController (pushed)"],
     notes: "If an artifact is used both as a screen and inside another screen, it is a screen (screen takes precedence over component).",
@@ -146,7 +151,7 @@ export const L4_CONCEPTS: Concept[] = [
   app({
     id: "app.component", name: "Component",
     definition: "A reusable UI piece composed into screens and never itself shown as a screen.",
-    parents: ["app.ui"], excludes: ["app.screen", "app.navigator", "app.dialog"],
+    parents: ["app.ui"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence")], classifiers: ["unify.labels"],
     examples: ["StatusRowView", "ProjectCardView"],
   }),
@@ -170,7 +175,7 @@ export const L4_CONCEPTS: Concept[] = [
   // ---- navigation logic -------------------------------------------------------------------------------------
   app({
     id: "app.navigation.coordinator", name: "Navigation coordinator", definition: "A non-UI object that decides navigation: coordinators, routers, flow controllers.",
-    parents: [], excludes: ["app.ui", "app.data.model"], detection: [D("from ios.arch.coordinator / ios.arch.router")], classifiers: ["unify.labels"], examples: [],
+    parents: [], detection: [D("from ios.arch.coordinator / ios.arch.router")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
     id: "app.route", name: "Route", definition: "A value that names a destination (route enum, path value, deep-link target).",
@@ -180,7 +185,7 @@ export const L4_CONCEPTS: Concept[] = [
   // ---- state ------------------------------------------------------------------------------------------------
   app({
     id: "app.state.holder", name: "State holder", definition: "An object that holds UI-relevant state and logic that UI observes.",
-    parents: [], excludes: ["app.ui", "app.data.model", "app.service"], detection: [D("from ios.arch.view-model.* / environment-state / tca.feature")], classifiers: ["unify.labels"], examples: [],
+    parents: [], detection: [D("from ios.arch.view-model.* / environment-state / tca.feature")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
     id: "app.state.holder.view-model", name: "View model", definition: "A state holder dedicated to one screen or component.",
@@ -196,8 +201,7 @@ export const L4_CONCEPTS: Concept[] = [
   // ---- logic and data -----------------------------------------------------------------------------------------
   app({
     id: "app.service", name: "Service", definition: "A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.",
-    parents: [], excludes: ["app.ui", "app.data.model"],
-    detection: [S("behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence", "medium"), N("name ends Service / Manager / Client / Provider")],
+    parents: [], detection: [S("behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence", "medium"), N("name ends Service / Manager / Client / Provider")],
     classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["CountriesWebRepository", "StreamWatcher"],
   }),
   app({ id: "app.service.use-case", name: "Use case / interactor", definition: "A service that implements one business operation (Clean Architecture interactor / use case).", parents: ["app.service"], detection: [N("name ends Interactor / UseCase"), S("called by a state holder, calls a repository")], classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["RealCountriesInteractor"] }),
@@ -209,8 +213,7 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.data.source.file", name: "File store", definition: "A data source over files (FileManager, Data(contentsOf:), write(to:)).", parents: ["app.data.source"], detection: [S("reads / writes files through FileManager")], classifiers: ["ios.arch.data"], examples: [] }),
   app({
     id: "app.data.model", name: "Data model", definition: "A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models.",
-    parents: [], excludes: ["app.ui", "app.service", "app.state.holder", "app.navigation.coordinator"],
-    detection: [R("Codable / SwiftData / Core Data / GRDB / Realm types used by a service or across modules"), S("value type used by two or more other types across features")],
+    parents: [], detection: [R("Codable / SwiftData / Core Data / GRDB / Realm types used by a service or across modules"), S("value type used by two or more other types across features")],
     classifiers: ["ios.arch.data"], examples: ["struct Country: Codable"],
   }),
   app({ id: "app.data.model.dto", name: "DTO", definition: "A data model that mirrors a transport payload (decoded from / encoded to a network or file format).", parents: ["app.data.model"], detection: [R("Codable and used by an API client or decoded with JSONDecoder")], classifiers: ["ios.arch.data"], examples: [] }),
@@ -218,7 +221,7 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.data.model.error", name: "Error model", definition: "A type that represents a failure.", parents: ["app.data.model"], detection: [D("from swift.error")], classifiers: ["ios.arch.data", "unify.labels"], examples: ["enum APIError: Error"] }),
   app({
     id: "app.di.container", name: "Dependency container", definition: "An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator).",
-    parents: [], excludes: ["app.ui", "app.data.model"], detection: [S("holds three or more service-typed stored properties and is injected / passed to many types"), N("name ends Container / Dependencies / Environment / Resolver / Assembly")],
+    parents: [], detection: [S("holds three or more service-typed stored properties and is injected / passed to many types"), N("name ends Container / Dependencies / Environment / Resolver / Assembly")],
     classifiers: ["ios.arch.di", "ios.naming.roles"], examples: ["DIContainer (Countries)"],
   }),
   app({ id: "app.test", name: "Test code", definition: "Code that exists to test the app.", parents: [], appliesTo: ["type", "file", "function"], detection: [D("from ios.xctest.case / ios.swift-testing.suite / fs.test-source")], classifiers: ["ios.arch.tests", "unify.labels"], examples: [] }),
@@ -231,7 +234,7 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.entry.extension", name: "Extension entry", definition: "The principal class or @main type of an app extension (widget bundle, share extension, notification service).", parents: ["app.entry"], detection: [D("from ios.extension.principal / ios.widgetkit.widget-bundle")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.entry.intent", name: "Intent entry", definition: "An App Intent the system can invoke.", parents: ["app.entry"], detection: [D("from ios.appintents.intent")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.root-view", name: "Root view", definition: "The first UI a scene shows.", parents: [], detection: [S("target of a scene-root edge")], classifiers: ["unify.reach"], examples: [] }),
-  app({ id: "app.navigation-destination", name: "Navigation destination", definition: "The target of at least one navigation edge.", parents: [], detection: [S("in-degree of app.navigates-to > 0")], classifiers: ["unify.reach"], examples: [] }),
+  app({ id: "app.navigation-destination", name: "Navigation destination", definition: "Something the user can be taken to: every screen (by IS-A), and any other target of a navigation edge.", parents: [], detection: [S("in-degree of app.navigates-to > 0")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.deeplink-handler", name: "Deep-link handler", definition: "Code that receives an opened URL or user activity.", parents: [], appliesTo: ["type", "function"], detection: [S("source of app.handles-deeplink")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.test-only", name: "Test-only", definition: "Reachable only from test code.", parents: [], appliesTo: ["type", "file"], detection: [S("all incoming references come from test code")], classifiers: ["unify.reach"], examples: [] }),
   app({

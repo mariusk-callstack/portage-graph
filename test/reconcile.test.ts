@@ -56,14 +56,14 @@ describe("ClaimStore constraints", () => {
   it("exclusive labels: a clear winner denies the other", () => {
     const s = new ClaimStore();
     s.add({ fact: { kind: "label", subject: "x", label: "app.screen" }, classifier: "a", group: "g1", polarity: "affirm", confidence: 0.9, evidence: [] });
-    s.add({ fact: { kind: "label", subject: "x", label: "app.component" }, classifier: "b", group: "g2", polarity: "affirm", confidence: 0.5, evidence: [] });
+    s.add({ fact: { kind: "label", subject: "x", label: "app.navigator" }, classifier: "b", group: "g2", polarity: "affirm", confidence: 0.5, evidence: [] });
     expect(s.hasLabel("x", "app.screen")).toBe(true);
-    expect(s.hasLabel("x", "app.component")).toBe(false);
+    expect(s.hasLabel("x", "app.navigator")).toBe(false);
   });
   it("exclusive labels within margin: both disputed", () => {
     const s = new ClaimStore();
     s.add({ fact: { kind: "label", subject: "x", label: "app.screen" }, classifier: "a", group: "g1", polarity: "affirm", confidence: 0.7, evidence: [] });
-    s.add({ fact: { kind: "label", subject: "x", label: "app.component" }, classifier: "b", group: "g2", polarity: "affirm", confidence: 0.68, evidence: [] });
+    s.add({ fact: { kind: "label", subject: "x", label: "app.navigator" }, classifier: "b", group: "g2", polarity: "affirm", confidence: 0.68, evidence: [] });
     expect(s.labelFindings("x", true).map((f) => f.status)).toEqual(["disputed", "disputed"]);
   });
   it("inherits vs conforms: the complete index wins", () => {
