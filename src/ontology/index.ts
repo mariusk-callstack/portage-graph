@@ -7,7 +7,7 @@ import { L2_CONCEPTS } from "./concepts/l2-framework.js";
 import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
 import { RELATIONSHIPS } from "./relationships.js";
 import { displayOfConcept, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
-import { ARTIFACT_KINDS, LAYERS, type ArtifactKind, type Concept, type Layer, type RelationshipType } from "./types.js";
+import { ARTIFACT_KINDS, LAYERS, type ArtifactKind, type Concept, type Dimension, type Layer, type RelationshipType } from "./types.js";
 import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
 export * from "./types.js";
@@ -97,6 +97,19 @@ export function labelDisplay(id: string): string { const c = conceptById.get(id)
 /** A label id from its id or its written form (`swift:Method`, `ViewModel`); undefined when unknown. */
 export function labelId(idOrDisplay: string): string | undefined { return conceptById.has(idOrDisplay) ? idOrDisplay : conceptByDisplay.get(idOrDisplay); }
 
+/** The six classification dimensions; `deferred` ones have no analyzer yet and read as unknown. */
+export const DIMENSIONS: readonly { id: Dimension; name: string; description: string; deferred?: boolean; note?: string }[] = [
+  { id: "physical", name: "Physical", description: "Files, folders, build structure, resource elements (fs, build): what exists where." },
+  { id: "language", name: "Language", description: "Declarations and language facts (swift, objc): what the code declares." },
+  { id: "framework", name: "Framework", description: "SDK and framework constructs (swiftui, uikit, combine, …): what the SDK says it is." },
+  { id: "architectural", name: "Architectural", description: "Roles in the app's architecture: the iOS reading (ios) and its unified projection (Screen, Service, ViewModel)." },
+  { id: "domain", name: "Domain", description: "The business domain or feature an artifact belongs to (domain:Profile). Classified by a model or an engineer, recorded with its confidence." },
+  { id: "behavioral", name: "Behavioral", description: "What the artifact does at runtime: side effects, I/O, threading, lifecycle.", deferred: true, note: "No behavioral analyzer yet: behaviour is unknown, not assumed." },
+];
+const DIM_OF_LAYER: Record<Layer, Dimension> = { "L0.filesystem": "physical", "L1.language": "language", "L2.framework": "framework", "L3.architecture": "architectural", "L4.application": "architectural" };
+/** The dimension a label classifies in. */
+export function dimensionOf(id: string): Dimension { const c = conceptById.get(id); return c ? c.dimension ?? DIM_OF_LAYER[c.layer] : "architectural"; }
+
 /** The layer a relationship type is declared on. */
 export function layerOfRelationship(id: string): Layer | undefined { return relById.get(id)?.layer; }
 
@@ -118,10 +131,11 @@ export function validateOntology(): OntologyIssue[] {
     seen.add(c.id);
     if (relById.has(c.id)) err(c.id, "id used for both a concept and a relationship");
     if (!LAYERS.includes(c.layer)) err(c.id, `unknown layer ${c.layer}`);
-    if (c.scope === "unified" && !c.id.startsWith("app.")) err(c.id, "unified concepts live in the app.* namespace");
+    if (c.scope === "unified" && !c.id.startsWith("app.") && !c.id.startsWith("domain.")) err(c.id, "unified concepts live in the app.* (or domain.*) namespace");
+    if (c.dimension && DIMENSIONS.find((d) => d.id === c.dimension)?.deferred) err(c.id, `dimension ${c.dimension} is deferred: no concepts until it has an analyzer`);
     if (c.scope === "ios" && c.id.startsWith("app.")) err(c.id, "app.* is reserved for unified concepts");
     if (c.scope === "unified" && c.layer !== "L4.application") err(c.id, "unified concepts are L4");
-    if (c.layer === "L4.application" && c.classifiers.some((k) => !k.startsWith("unify."))) err(c.id, "unified concepts are only derived (unify.* classifiers)");
+    if (c.layer === "L4.application" && dimensionOf(c.id) === "architectural" && c.classifiers.some((k) => !k.startsWith("unify."))) err(c.id, "unified architectural concepts are only derived (unify.* classifiers)");
     if (!c.definition || c.definition.length < 10) err(c.id, "missing definition");
     if (!c.appliesTo.length) err(c.id, "appliesTo is empty");
     for (const k of c.appliesTo) if (!kinds.has(k)) err(c.id, `unknown artifact kind ${k}`);

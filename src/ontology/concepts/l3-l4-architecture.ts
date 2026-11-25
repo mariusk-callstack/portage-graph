@@ -258,3 +258,11 @@ for (const id of TWINS) {
   u.detection = [D(`from ${twinOf(id)}`), ...u.detection.filter((d) => d.method === "derived")];
 }
 for (const c of L4_CONCEPTS) c.classifiers = c.classifiers.filter((k) => k.startsWith("unify."));
+
+/** Domain dimension: the business feature an artifact belongs to. The written form of an instance is domain:<name>. */
+L4_CONCEPTS.push({
+  id: "domain.feature", layer: "L4.application", scope: "unified", dimension: "domain", name: "Domain feature", appliesTo: ["type", "file", "function", "directory", "target", "module"], parents: [],
+  definition: "The business domain or feature the artifact belongs to (Profile, Checkout, Onboarding), in attribute `name`. Not derivable from syntax: classified by a language model (an agent, through the MCP tool classify_domain) or an engineer, each classification with its own confidence.",
+  detection: [{ method: "model", reliability: "medium", how: "an agent reads the code and names the feature; recorded in .portage/domains.json" }],
+  classifiers: ["model.domain"], examples: ["ProfileScreen → domain:Profile (0.7, by llm)"],
+});

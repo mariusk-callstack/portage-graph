@@ -323,6 +323,11 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "LLM", alternatives: [], reliability: "medium", limitations: ["Votes are one correlation group, however many samples.", "Measured: unanimous right 91–95%, majority 39–51% (round 2)."], status: "proposed",
   },
   {
+    id: "model.domain", name: "Domain classifications", purpose: "Apply domain classifications an agent (a language model) or an engineer recorded in .portage/domains.json: node, feature name, confidence, who.",
+    layers: ["L4.application"], scope: "unified", target: "node", method: "model", group: "llm", inputs: { ...NONE, facts: [".portage/domains.json"] },
+    strategy: "LLM", alternatives: [{ strategy: "human", note: "an engineer can record the same file" }], reliability: "medium", limitations: ["Only what has been classified; the build never calls a model."], status: "implemented",
+  },
+  {
     id: "human.assert", name: "Engineer assertions", purpose: "An engineer asserts or denies a label or relationship; settles disputes.",
     layers: ["L0.filesystem", "L1.language", "L2.framework", "L3.architecture", "L4.application"], scope: "unified", target: "both", method: "human", group: "human", inputs: NONE,
     strategy: "human", alternatives: [], reliability: "exact", limitations: ["Goes stale when the code changes; stale assertions are flagged, not applied."], status: "implemented",

@@ -1,6 +1,8 @@
 #!/usr/bin/env node
 // portage-graph CLI. Results to stdout (text on a terminal, JSON with --json or a pipe), progress to stderr.
 // Exit codes: 0 ok, 2 invalid input, 3 no graph yet, 1 anything else.
+import { dimensionOf } from "../ontology/index.js";
+import { serveStdio } from "../mcp/server.js";
 import { VIEW_LAYERS, type GraphView } from "../graph/workspace-graph.js";
 import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -36,6 +38,7 @@ const USAGE = `portage-graph — iOS workspace knowledge graph
   stats
   ontology [--check]                                   vocabulary sizes; --check validates
   docs --out <dir>                                     regenerate the catalogs from the ontology data
+  mcp [--root <dir>] [--index <store>]                  MCP server on stdio: builds once, answers from memory, rebuilds incrementally after changes
   build ... [--no-cache]                                incremental by default: unchanged files and an unchanged index store are reused (<root>/.portage/cache)
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
         --view source|platform|application   query one logical graph (L0+L1 | L2+L3 | L4) over the same store
@@ -88,6 +91,11 @@ async function main() {
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       return;
     }
+    case "mcp": {
+      const root = resolve(flag("root") ?? ".");
+      await serveStdio(root, { ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}) });
+      return;
+    }
     case "nodes": {
       const { graph, header } = await loadGraph();
       const label = flag("label") ?? fail(2, "nodes needs --label");
@@ -101,7 +109,7 @@ async function main() {
       const edges = { out: graph.outEdges(n.id), in: graph.inEdges(n.id) };
       out({ node: n, edges }, () => [
         `${n.id} (${n.kind}${n.declKind ? ` ${n.declKind}` : ""}) ${n.file ?? ""}${n.line ? `:${n.line}` : ""}`,
-        ...n.labels.sort((a, b) => a.layer.localeCompare(b.layer)).map((l) => `  [${l.layer.split(".")[0]}] ${l.term ?? l.label}  ${l.basis ?? ""}${l.from ? ` from ${l.from.join(", ")}` : ""}  ${l.status} ${l.confidence}  ${l.classifiers.join(",")}${l.reason ? `  (${l.reason})` : ""}`),
+        ...n.labels.sort((a, b) => a.layer.localeCompare(b.layer)).map((l) => `  [${dimensionOf(l.label)}] ${l.term ?? l.label}  ${l.basis ?? ""}${l.from ? ` from ${l.from.join(", ")}` : ""}  ${l.status} ${l.confidence}  ${l.classifiers.join(",")}${l.reason ? `  (${l.reason})` : ""}`),
         `  out: ${edges.out.filter((e) => !e.type.startsWith("lang.has-member")).slice(0, 40).map((e) => `${e.type}→${e.target}${e.status === "disputed" ? "?" : ""}`).join("  ")}`,
         `  in:  ${edges.in.slice(0, 40).map((e) => `${e.source}→${e.type}`).join("  ")}`,
       ].join("\n"));

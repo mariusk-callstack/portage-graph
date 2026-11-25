@@ -2,6 +2,7 @@
 
 A knowledge graph of an **iOS** workspace, built for migration work. It produces a typed property multigraph of files, targets, modules, types and members, in which:
 - every node carries several labels at once, on five semantic layers (filesystem, language, framework, iOS architecture, unified application semantics);
+- every artifact is classified in six dimensions, each classification with its own confidence, basis and source (confidence belongs to the classification, not the node): **physical** (`fs:SwiftSource`, `fs:ImageSet`), **language** (`swift:Struct`), **framework** (`swiftui:View`, `uikit:LifecycleMethod`), **architectural** (`ios:ShownViewController`, unified `Screen`), **domain** (`domain:Profile`, recorded by an agent or an engineer with its confidence) and **behavioral** (deferred: reads as unknown until it has an analyzer);
 - relationships are typed at the same layers;
 - every file, directory, declaration and resource element is a node: asset catalog entries (`fs:ImageSet`, `fs:ColorSet`, …), localized keys (`fs:LocalizedStringKey`, one per table and key), Core Data entities, storyboard scenes and XIB top-level objects; code that loads a resource by a literal name links to it (`lang.loads-resource`);
 - what static analysis cannot settle stays visible instead of being guessed: code reaching classes, selectors, keys, nibs or resources by computed names carries `swift:DynamicReference` (kind, name, resolved: false), types the compiler resolved to a workspace module but no workspace file declares carry `swift:Unresolved` (generated at build time, e.g. Xcode's asset symbols), and Objective-C visible types are reach-unknown rather than unreachable when the workspace looks classes up by computed names;
@@ -76,3 +77,11 @@ test/             ontology validation, reconciliation policy, framework table, e
 ```
 
 `npm test` runs the ontology validator, the reconciliation cases, the framework-table consistency check, and an end-to-end build of `test/fixtures/MiniApp`.
+
+## MCP server
+
+`portage-graph mcp --root <app> [--index <DerivedData or DataStore>]` serves the graph over stdio (MCP). It builds once (starting from the incremental cache a CLI build left), answers every query from memory (milliseconds on Wikipedia iOS), and watches the workspace: after a change the next query first rebuilds incrementally (changed files re-parsed, the unchanged index reused; about 9 s on Wikipedia iOS, most of it re-reasoning over the whole workspace). Every answer names its revision and lists what not to trust.
+
+Tools: `status`, `rebuild`, `find_nodes` (label id or written form, kind, name, view), `get_node` (classifications by dimension and edges), `neighbors`, `path`, `unknowns` (disputes, dynamic references, unresolved symbols, deferred dimensions), `ontology`, `classify_domain` (record a node's domain with a confidence; applied from the next revision).
+
+Claude Code: `claude mcp add portage-graph -- npx tsx /path/to/portage-graph/src/cli/main.ts mcp --root /path/to/app`.

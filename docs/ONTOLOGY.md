@@ -24,7 +24,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 36 | 18 |
 | `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 37 |
 | `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
-| `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 40 | 13 |
+| `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 41 | 13 |
 
 **Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.
 
@@ -41,9 +41,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 262 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 263 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
 - 85 relationship types: 52 emitted directly, 11 through refinements.
-- 40 unification rules, 33 relationship mappings, 52 classifiers (see CLASSIFIERS.md).
+- 40 unification rules, 33 relationship mappings, 53 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
 
@@ -333,6 +333,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `app.deeplink-handler` | Deep-link handler | Code that receives an opened URL or user activity. | type, function | — | structure/high: source of app.handles-deeplink | `unify.reach` | emitted (countries 1, icecubes 1, kickstarter 2) |
 | `app.test-only` | Test-only | Reachable only from test code. | type, file | — | derived/high: from ios.arch.test-only | `unify.labels` | emitted (kickstarter 19) |
 | `app.unreachable` | Unreachable | Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).<br>*Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.* | type | — | derived/high: from ios.arch.unreachable | `unify.labels` | emitted (icecubes 2, kickstarter 77) |
+| `domain.feature` | Domain feature | The business domain or feature the artifact belongs to (Profile, Checkout, Onboarding), in attribute `name`. Not derivable from syntax: classified by a language model (an agent, through the MCP tool classify_domain) or an engineer, each classification with its own confidence.<br>e.g. `ProfileScreen → domain:Profile (0.7, by llm)` | type, file, function, directory, target, module | — | model/medium: an agent reads the code and names the feature; recorded in .portage/domains.json | `model.domain` | defined (not present in the evaluation apps) |
 
 ## Relationship types
 
@@ -726,6 +727,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
     - `app.navigator.tabs`
   - `app.screen`
 - `app.unreachable`
+- `domain.feature`
 
 Cross-layer IS-A edges (a child on a higher layer than its parent):
 

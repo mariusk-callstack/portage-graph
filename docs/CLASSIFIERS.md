@@ -54,6 +54,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 8 labels, 0 relationships |
 | [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 13 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
+| [`model.domain`](#modeldomain) | L4 | node | model | llm | implemented | 1 labels, 0 relationships |
 | [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
 | [`swift.buildfree.index`](#swiftbuildfreeindex) | L1 | edge | index | compiler | proposed | 0 labels, 0 relationships |
 | [`objc.index`](#objcindex) | L1 | both | index | compiler | proposed | 0 labels, 0 relationships |
@@ -599,6 +600,17 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: source excerpt; labels: `(open or disputed role findings)`; relationships: —
 - Strategy: LLM. Alternatives: —
 - Limitations: Votes are one correlation group, however many samples. Measured: unanimous right 91–95%, majority 39–51% (round 2).
+
+## model.domain
+
+**Domain classifications** — Apply domain classifications an agent (a language model) or an engineer recorded in .portage/domains.json: node, feature name, confidence, who.
+
+- Layers: L4.application; scope unified; target node; status **implemented**
+- Method: model; correlation group: `llm`; expected reliability: medium
+- Inputs — facts: .portage/domains.json; labels: —; relationships: —
+- Strategy: LLM. Alternatives: human (an engineer can record the same file)
+- Limitations: Only what has been classified; the build never calls a model.
+- Emits labels: `domain.feature`°
 
 ## human.assert
 

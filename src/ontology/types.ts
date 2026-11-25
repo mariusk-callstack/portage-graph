@@ -73,9 +73,17 @@ export interface Detection {
   how: string;
 }
 
+/**
+ * Classification dimensions. One artifact is classified in each that applies, every classification with its own
+ * confidence and source: the declaration is certain, the role is not, the behaviour may be unknown.
+ */
+export type Dimension = "physical" | "language" | "framework" | "architectural" | "domain" | "behavioral";
+
 export interface Concept {
   id: string;
   layer: Layer;
+  /** Defaults by layer: L0 physical, L1 language, L2 framework, L3 / L4 architectural. */
+  dimension?: Dimension;
   scope: Scope;
   /** Short human name. */
   name: string;

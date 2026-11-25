@@ -55,10 +55,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const t0 = performance.now();
   const cacheFile = join(root, ".portage", "cache", "extract.v8.gz");
   let cache: ExtractCache | undefined = typeof opts.cache === "object" ? opts.cache : undefined;
-  if (opts.cache === true) {
-    try { const c = v8.deserialize(gunzipSync(readFileSync(cacheFile))) as ExtractCache; if (c.version === CACHE_VERSION) cache = c; } catch { /* none yet, or unreadable: start over */ }
-    cache ??= emptyCache();
-  }
+  if (opts.cache === true) cache = loadCache(root);
   const { cache: _drop, ...rest } = opts;
   void _drop;
   const { facts, nodes } = await extractIos(root, { ...rest, ...(cache ? { cache } : {}) });
@@ -79,8 +76,19 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
       }
     },
   };
+  const domains = loadDomains(root);
+  const domainClassifier: Classifier<IosFacts> = {
+    id: "model.domain",
+    after: ["unify.labels"],
+    run(ctx) {
+      for (const d of domains) {
+        if (!nodes.has(d.node)) { log(`domain skipped (unknown node ${d.node})`); continue; }
+        ctx.label(d.node, "domain.feature", Math.min(1, Math.max(0, d.confidence)), [{ construct: `domain ${d.name}`, note: `by ${d.by ?? "llm"}${d.note ? `: ${d.note}` : ""}` }], { attrs: { name: d.name, by: d.by ?? "llm" } });
+      }
+    },
+  };
   const disabled = new Set(opts.disable ?? []);
-  const classifiers = [...IOS_CLASSIFIERS.filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : [])];
+  const classifiers = [...IOS_CLASSIFIERS.filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : [])];
   const t1 = performance.now();
   const run = await runClassifiers(classifiers, facts, nodes, store, log);
   const tClassify = performance.now() - t1;
@@ -112,6 +120,25 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 function ensureGitignore(root: string) {
   const gi = join(root, ".portage", ".gitignore");
   if (!existsSync(gi)) { mkdirSync(join(root, ".portage"), { recursive: true }); writeFileSync(gi, "# portage-graph working files (index build, graph snapshots): never committed\n*\n"); }
+}
+
+/** The incremental cache persisted by CLI builds (empty when there is none or it is from another version). */
+export function loadCache(root: string): ExtractCache {
+  try { const c = v8.deserialize(gunzipSync(readFileSync(join(root, ".portage", "cache", "extract.v8.gz")))) as ExtractCache; if (c.version === CACHE_VERSION) return c; } catch { /* none yet, or unreadable */ }
+  return emptyCache();
+}
+
+/** A domain classification recorded by an agent or an engineer (.portage/domains.json). */
+export interface DomainClassification { node: string; name: string; confidence: number; by?: string; note?: string }
+export function loadDomains(root: string): DomainClassification[] {
+  const p = join(root, ".portage", "domains.json");
+  if (!existsSync(p)) return [];
+  try { return JSON.parse(readFileSync(p, "utf8")) as DomainClassification[]; } catch { return []; }
+}
+export function saveDomains(root: string, ds: DomainClassification[]) {
+  mkdirSync(join(root, ".portage"), { recursive: true });
+  ensureGitignore(root);
+  writeFileSync(join(root, ".portage", "domains.json"), JSON.stringify(ds, null, 1));
 }
 
 function loadDecisions(root: string): Decision[] {
@@ -147,7 +174,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
     const classifiers = [...new Set(support.map((x) => x.classifier))].sort();
     const from = provenance(support.flatMap((x) => x.derivedFrom ?? []), f.fact.subject);
     (labels.get(f.fact.subject) ?? labels.set(f.fact.subject, []).get(f.fact.subject)!).push({
-      label: f.fact.label, term: labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
+      label: f.fact.label, term: f.fact.label === "domain.feature" && typeof f.attrs?.name === "string" ? `domain:${f.attrs.name}` : labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
       ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
     });
   }
