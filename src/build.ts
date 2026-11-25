@@ -2,17 +2,18 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { runClassifiers, type Classifier } from "./classifiers/contract.js";
-import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
+import { OccurrenceIndex } from "./ios/occurrence.js";
+import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 import { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
 import { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
-import { factKey, type EdgeFact, type Finding, type LabelFact } from "./model/claims.js";
+import { factKey, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
 import type { NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
 import { CACHE_VERSION, emptyCache, type ExtractCache } from "./ios/extract.js";
-import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import { ClaimStore } from "./reconcile/store.js";
 
 /** An engineer's decision (.portage/decisions.json). */
@@ -90,7 +91,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const disabled = new Set(opts.disable ?? []);
   const classifiers = [...IOS_CLASSIFIERS.filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : [])];
   const t1 = performance.now();
-  const run = await runClassifiers(classifiers, facts, nodes, store, log);
+  const occurrences = new OccurrenceIndex(facts.files.values());
+  const run = await runClassifiers(classifiers, facts, nodes, store, log, (file, line, col) => occurrences.at(file, line, col));
   const tClassify = performance.now() - t1;
 
   const t2 = performance.now();
@@ -159,7 +161,7 @@ function provenance(keys: string[], subject: string): string[] | undefined {
   const out = [...new Set(keys.map((k) => {
     const p = k.split("|");
     if (p[0] === "L") return p[1] === subject ? labelDisplay(p[2]!) : `${labelDisplay(p[2]!)} @${p[1]}`;
-    return `${p[2]} ${p[1]} -> ${p[3]}`;
+    return `${p[2]} ${p[1]} -> ${p[3]}${p[4] ? ` [${p[4]}]` : ""}`;
   }))].slice(0, 6);
   return out.length ? out : undefined;
 }
@@ -179,19 +181,22 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
     });
   }
   for (const n of nodes.all()) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
+  const occurs = occursOf(store);
   for (const f of findings) {
     if (f.fact.kind !== "edge" || f.status === "denied") continue;
     const claims = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));
+    const oc = isRuntimeRelationship(f.fact.type) ? occurs(f.key) : undefined;
     const m = MAPPING.get(f.fact.type);
     const unified = unifiedRelationship(f.fact.type);
     const e: MaterialEdge = {
-      id: factKey(f.fact).slice(2), type: f.fact.type, source: f.fact.subject, target: f.fact.object, basis: basisFor(claims),
+      id: factKey(f.fact).slice(2), type: f.fact.type, source: f.fact.subject, target: f.fact.object, ...(f.fact.variant ? { variant: f.fact.variant } : {}), basis: basisFor(claims),
       ...(provenance(claims.flatMap((x) => x.derivedFrom ?? []), f.fact.subject) ? { from: provenance(claims.flatMap((x) => x.derivedFrom ?? []), f.fact.subject) } : {}),
       status: f.status, confidence: round(f.confidence),
       classifiers: [...new Set(claims.map((x) => x.classifier))].sort(),
       ...(unified && unified !== f.fact.type ? { unified } : {}),
+      ...(oc ? { occurs: oc } : {}),
       ...(f.attrs || m?.attrs ? { attrs: { ...(m?.attrs ?? {}), ...(f.attrs ?? {}) } } : {}),
-      evidence: claims.flatMap((c) => c.evidence).slice(0, 3).map((x) => ({ ...(x.file ? { file: x.file } : {}), ...(x.line ? { line: x.line } : {}), construct: x.construct })),
+      evidence: records(claims),
     };
     g.addEdge(e);
   }
@@ -199,6 +204,53 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
 }
 
 const round = (x: number) => Math.round(x * 1000) / 1000;
+
+/** The sites behind an edge, one record each (at most 8 per claim are kept; unconditional ones are preferred when full). */
+function records(claims: readonly Claim[]): EdgeRecord[] {
+  const out: EdgeRecord[] = [];
+  const seen = new Set<string>();
+  for (const c of claims) for (const x of c.evidence) {
+    const k = `${x.file}|${x.line}|${x.col}|${x.construct}|${c.classifier}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    out.push({
+      ...(x.file ? { file: x.file } : {}), ...(x.line ? { line: x.line } : {}), ...(x.col ? { col: x.col } : {}), construct: x.construct, classifier: c.classifier,
+      confidence: round(x.confidence ?? c.confidence), basis: x.basis ?? basisFor([c]), ...(x.cond !== undefined ? { cond: x.cond } : {}), ...(x.under ? { under: x.under } : {}),
+    });
+  }
+  return out;
+}
+
+/**
+ * How a runtime edge can occur. Per supporting claim: its own sites (any unconditional → always; all conditional →
+ * may; otherwise unknown; sites with no position are neutral), AND what it was derived from (a navigation through a
+ * call happens only when both the call and the navigation it reaches happen), where several inputs combine with OR
+ * (a roll-up holds whenever any member's edge does). Across claims: OR. Order: always > unknown > may.
+ */
+function occursOf(store: ClaimStore): (key: string) => Occurs | undefined {
+  const memo = new Map<string, Occurs | undefined>();
+  const rank = { may: 0, unknown: 1, always: 2 } as const;
+  const or = (xs: (Occurs | undefined)[]) => xs.reduce<Occurs | undefined>((a, b) => (b === undefined ? a : a === undefined || rank[b] > rank[a] ? b : a), undefined);
+  const and = (a: Occurs | undefined, b: Occurs | undefined): Occurs | undefined => (a === undefined ? b : b === undefined ? a : rank[a] < rank[b] ? a : b);
+  const own = (o: Claim["occ"]): Occurs | undefined => (!o ? undefined : o.always ? "always" : o.unknown ? "unknown" : o.may ? "may" : undefined);
+  const visit = (key: string): Occurs | undefined => {
+    if (memo.has(key)) return memo.get(key);
+    memo.set(key, undefined); // cycle guard
+    const f = store.findingByKey(key);
+    if (!f || f.fact.kind !== "edge" || !isRuntimeRelationship(f.fact.type)) return undefined;
+    const claims = store.claimsFor(key).filter((c) => f.support.includes(c.id));
+    const per = claims.map((c) => {
+      const inputs = (c.derivedFrom ?? []).filter((k) => k.startsWith("E|")).map(visit);
+      const from = or(inputs);
+      const mine = own(c.occ);
+      return mine === undefined && from === undefined ? "unknown" : and(mine, from);
+    });
+    const r = or(per) ?? "unknown";
+    memo.set(key, r);
+    return r;
+  };
+  return visit;
+}
 
 export function graphStats(g: WorkspaceGraph, findings: Finding[], store: ClaimStore): Record<string, unknown> {
   const status: Record<string, number> = {};

@@ -324,6 +324,8 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
   if (code !== 0 && !opts.trustMacros && /must be enabled before it can be used|Macro "[^"]+" from package/i.test(text)) notes.push("the project uses macros / package plugins Xcode wants trusted: run prepare with --trust-macros if you accept running them");
   if (code !== 0 && /missing Metal Toolchain/i.test(text)) notes.push("run `xcodebuild -downloadComponent MetalToolchain` once, then prepare again");
   const errors = code === 0 ? [] : code === STALLED ? [`the build stalled (no output, nothing downloaded for ${stallMs / 60_000} min) at "${lastLine.slice(0, 120)}": often a macOS prompt waiting for an answer`] : [...new Set(text.split("\n").filter((l) => /\berror:/.test(l)).map((l) => l.replace(root + "/", "").trim()))].slice(0, 6);
+  // a failing build script prints no `error:` line: report what it printed and which phase failed
+  if (code !== 0 && code !== STALLED && !errors.length) errors.push(...scriptFailures(text, root));
   // a failed build can still leave a partial index for the files it compiled: record it, build uses it
   const store = findDataStore(derived);
   if (code === 0 && opts.prune) { rmSync(join(derived, "Build"), { recursive: true, force: true }); notes.push("build products removed (--prune): the index is kept, the next prepare is not incremental"); }
@@ -343,4 +345,25 @@ export function recordedIndex(root: string, currentFiles: string[]): { store: st
   const now = hashSources(root, currentFiles);
   const stale = new Set(currentFiles.filter((f) => rec.fileHashes[f] !== undefined && now[f] !== rec.fileHashes[f]));
   return { store: rec.store, record: rec, stale };
+}
+
+/** For build-script phases that failed: the phase and the last lines the script printed before failing. */
+export function scriptFailures(text: string, root: string): string[] {
+  const lines = text.split("\n");
+  const out: string[] = [];
+  for (let i = 0; i < lines.length && out.length < 6; i++) {
+    if (!/^Command PhaseScriptExecution failed/.test(lines[i]!)) continue;
+    let j = i - 1;
+    const said: string[] = [];
+    while (j >= 0 && i - j < 5000 && !/^PhaseScriptExecution /.test(lines[j]!)) {
+      const l = lines[j]!.trim();
+      if (said.length < 3 && l && !/^(export |cd |\/bin\/sh -c )/.test(l)) said.unshift(l.split(root + "/").join(""));
+      j--;
+    }
+    const phase = j >= 0 ? (lines[j]!.match(/^PhaseScriptExecution (.+?) \//)?.[1] ?? "script") : "script";
+    const target = j >= 0 ? (lines[j]!.match(/\(in target '([^']+)'/)?.[1]) : undefined;
+    const msg = `build script "${phase}"${target ? ` (target ${target})` : ""} failed: ${said.join(" | ")}`;
+    if (!out.includes(msg)) out.push(msg);
+  }
+  return out;
 }

@@ -2,7 +2,7 @@
 // indexes (label + ancestors, kind, file). Nothing outside this file touches Graphology. Labels and edges carry their
 // finding status; queries return trusted results by default and list what they left out.
 import Graphology from "graphology";
-import type { FindingStatus } from "../model/claims.js";
+import type { FindingStatus, Occurs } from "../model/claims.js";
 import { TRUSTED } from "../model/claims.js";
 import type { GraphNode } from "../model/nodes.js";
 import { conceptAncestors, labelId, layerOfRelationship, relationshipAncestors } from "../ontology/index.js";
@@ -14,7 +14,16 @@ const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: ne
 export type Basis = "fact" | "inference" | "derived";
 export interface NodeLabel { label: string; /** written form: `swiftui:View`, `StateHolder` */ term?: string; layer: Layer; basis?: Basis; /** the findings it was derived from (written forms; `@node` when on another node) */ from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
 export interface MaterialNode extends GraphNode { labels: NodeLabel[] }
-export interface MaterialEdge { id: string; type: string; source: string; target: string; basis?: Basis; from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; attrs?: Record<string, unknown>; evidence?: { file?: string; line?: number; construct: string }[] }
+/** One site behind an edge: where, what was seen, by whom, how sure, and (runtime relationships) whether it always runs there. */
+export interface EdgeRecord { file?: string; line?: number; col?: number; construct: string; classifier: string; confidence: number; basis: Basis; cond?: boolean; under?: string }
+/**
+ * An edge is one relationship: its type, endpoints and identity attributes (`variant`, e.g. presentation=sheet). Every
+ * site that shows it is a record. `confidence`, `basis` and `occurs` are computed from the records: confidence combined
+ * across independent sources, basis the strongest record's, occurs "always" when any site runs whenever its code runs,
+ * "may" when every site is conditional, "unknown" when that cannot be told. Static analysis never proves a run-time
+ * event: "always" means "whenever the enclosing code runs".
+ */
+export interface MaterialEdge { id: string; type: string; source: string; target: string; variant?: string; basis?: Basis; from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; occurs?: Occurs; attrs?: Record<string, unknown>; evidence?: EdgeRecord[] }
 
 /**
  * The three logical graphs over the one store (no copies; a view shares node and edge objects with its graph):
@@ -164,7 +173,7 @@ export class WorkspaceGraph {
       const s = lift(e.source), t = lift(e.target);
       if (!unified || !s || !t || s === t) continue;
       const moved = s !== e.source || t !== e.target;
-      const x: MaterialEdge = moved ? { ...e, id: `${e.type}|${s}|${t}`, source: s, target: t, unified, attrs: { ...(e.attrs ?? {}), liftedFrom: `${e.source} -> ${e.target}` } } : unified === e.type ? e : { ...e, unified };
+      const x: MaterialEdge = moved ? { ...e, id: `${e.type}|${s}|${t}${e.variant ? `|${e.variant}` : ""}`, source: s, target: t, unified, attrs: { ...(e.attrs ?? {}), liftedFrom: `${e.source} -> ${e.target}` } } : unified === e.type ? e : { ...e, unified };
       const prev = kept.get(x.id);
       if (!prev || (TRUSTED.has(x.status) && !TRUSTED.has(prev.status)) || (TRUSTED.has(x.status) === TRUSTED.has(prev.status) && x.confidence > prev.confidence)) kept.set(x.id, x);
     }

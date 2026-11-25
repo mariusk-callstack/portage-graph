@@ -18,10 +18,21 @@ export interface Evidence {
   /** What was seen: "inheritance clause", "NavigationLink destination", "index baseOf relation", ... */
   construct: string;
   note?: string;
+  /** Stamped at emission: the emitting claim's confidence and basis for this one site. */
+  confidence?: number;
+  basis?: "fact" | "inference" | "derived";
+  /**
+   * Runtime relationships only: does this site run every time its enclosing code runs? true = only sometimes (inside an
+   * if / case / loop / event handler / after a guard ...: `under` names it), false = whenever the enclosing code runs,
+   * absent = cannot tell (a closure of unknown behaviour, a partially covered line, a file without control-flow facts).
+   */
+  cond?: boolean;
+  under?: string;
 }
 
 export interface LabelFact { kind: "label"; subject: string; label: string }
-export interface EdgeFact { kind: "edge"; subject: string; type: string; object: string }
+/** `variant` distinguishes instances whose identity attributes differ (a push and a sheet from A to B are two edges). */
+export interface EdgeFact { kind: "edge"; subject: string; type: string; object: string; variant?: string }
 export type Fact = LabelFact | EdgeFact;
 
 export interface Claim {
@@ -42,7 +53,12 @@ export interface Claim {
   basis?: "fact" | "inference";
   /** Attributes the classifier attaches (presentation, conditional, via, sourceSemantics, ...). */
   attrs?: Record<string, string | number | boolean>;
+  /** Runtime relationships: which kinds of site were seen (also beyond the evidence kept): unconditional, conditional, undecidable. */
+  occ?: Occ;
 }
+export interface Occ { always?: true; may?: true; unknown?: true }
+/** How a static relationship can occur at run time: at least one site runs whenever its code runs, every site is conditional, or cannot tell. */
+export type Occurs = "always" | "may" | "unknown";
 
 export type FindingStatus =
   | "agreed" //    two or more independent correlation groups affirm; nobody credible denies
@@ -74,5 +90,5 @@ export interface Finding {
   reason: string;
 }
 
-export const factKey = (f: Fact): string => (f.kind === "label" ? `L|${f.subject}|${f.label}` : `E|${f.subject}|${f.type}|${f.object}`);
+export const factKey = (f: Fact): string => (f.kind === "label" ? `L|${f.subject}|${f.label}` : `E|${f.subject}|${f.type}|${f.object}${f.variant ? `|${f.variant}` : ""}`);
 export const isTrusted = (f: Finding | undefined): boolean => !!f && TRUSTED.has(f.status);

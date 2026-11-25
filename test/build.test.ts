@@ -153,6 +153,23 @@ describe("end to end on a fixture app (syntax only)", () => {
     // generated declarations never get roles
     expect(r.store.labelFindings(key).some((f) => (f.fact as { label: string }).label.startsWith("app."))).toBe(false);
   });
+  it("an edge per distinct relationship, a record per site; runtime edges say whether they always or only may occur", () => {
+    const g = r.graph;
+    const e = (type: string, from: string, to: string) => g.edges().filter((x) => x.type === type && x.source === id(from) && x.target === id(to));
+    // rendered unconditionally vs inside an if (on its own line and on a shared line, placed by column)
+    expect(e("ios.swiftui.body-child", "OccursView", "AlwaysChild")[0]?.occurs).toBe("always");
+    expect(e("ios.swiftui.body-child", "OccursView", "MaybeChild")[0]?.occurs).toBe("may");
+    expect(e("ios.swiftui.body-child", "OccursView", "MaybeChildTwo")[0]?.evidence?.[0]).toMatchObject({ cond: true, under: "if", classifier: "ios.swiftui.composition", basis: "fact" });
+    // a push and a modal presentation of the same screen through the same helper are two edges, not one
+    const via = e("ios.arch.navigates-via-call", "OccursHostViewController", "OccursTargetViewController");
+    expect(via.map((x) => x.variant).sort()).toEqual(["presentation=modal", "presentation=push"]);
+    // derived: the call always happens, the push it reaches only when the optional chain is not nil → may
+    expect(via.every((x) => x.occurs === "may" && x.basis === "inference")).toBe(true);
+    // structural relationships carry records but no occurrence
+    const conf = g.edges().find((x) => x.type === "lang.conforms" && x.source === id("OccursView"));
+    expect(conf?.occurs).toBeUndefined();
+    expect(conf?.evidence?.[0]).toMatchObject({ classifier: "swift.syntax.supertypes", basis: "fact", confidence: 0.95 });
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

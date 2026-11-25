@@ -62,7 +62,7 @@ export const dynamicReferences: Classifier<IosFacts> = {
       const src = sourceOf(facts, file, s.d);
       if (!ctx.nodes.has(src)) continue;
       const resolved = targets.length > 0;
-      const e = [ev(file, s.l, `${s.callee}(${a0?.text ?? ""})`.slice(0, 120))];
+      const e = [ev(file, s, `${s.callee}(${a0?.text ?? ""})`.slice(0, 120))];
       for (const t of targets) ctx.edge(src, rel, t, targets.length > 1 ? 0.8 : 0.95, e, { ...(targets.length > 1 ? { attrs: { ambiguous: "true" } } : {}) });
       // what stays unknown: a computed name, or a literal that names nothing in the workspace
       if (!resolved) ctx.label(src, "swift.dynamic-reference", 1, e, { attrs: { kind, ...(name !== undefined ? { name } : {}), resolved: false } });

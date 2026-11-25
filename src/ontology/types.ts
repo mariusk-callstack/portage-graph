@@ -141,8 +141,21 @@ export interface RelationshipType {
    * omission.
    */
   noUnifiedEquivalent?: string;
-  /** Edges of this type can be multiple between the same nodes (one per distinct site or attribute set). */
-  multi?: boolean;
+  /**
+   * Identity attributes: instances that differ in one of these are distinct edges between the same two nodes (a push
+   * and a sheet from A to B). Other attributes and repeated sites are evidence of the one edge. Inherited by refinements.
+   */
+  identity?: string[];
+  /**
+   * The relationship happens when code runs (a call, a render, a navigation), as opposed to a structural one
+   * (declares, inherits, has-type). Its edges say whether it can occur every time or only may (`occurs`). Inherited.
+   */
+  runtime?: boolean;
+  /**
+   * Declarative relationships that only ever MAY happen, and when: a sheet is shown when its binding is set, a link
+   * navigates when tapped. The code that declares them runs every time; the relationship does not.
+   */
+  onlyWhen?: string;
   proposed?: boolean;
 }
 

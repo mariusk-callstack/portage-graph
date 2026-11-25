@@ -46,7 +46,7 @@ export interface ExtractCache {
   /** What the last build reused (for logs and tests). */
   last?: { parsed: number; reusedSyntax: number; index: "read" | "reused" | "none"; stale: number };
 }
-export const CACHE_VERSION = 1;
+export const CACHE_VERSION = 2; // 2: syntax facts carry conditional-code spans
 export const emptyCache = (): ExtractCache => ({ version: CACHE_VERSION, syntax: new Map() });
 
 function storeFingerprint(store: string): string {

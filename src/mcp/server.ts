@@ -64,7 +64,7 @@ export class LiveGraph {
 
 // ------------------------------------------------------------------------------------------------- answers
 const brief = (n: MaterialNode, labels = n.labels) => ({ id: n.id, kind: n.kind, name: n.name, ...(n.file ? { file: n.file } : {}), ...(n.line ? { line: n.line } : {}), labels: labels.filter((l) => TRUSTED.has(l.status)).map((l) => l.term ?? l.label) });
-const edgeOut = (e: MaterialEdge) => ({ type: e.type, ...(e.unified && e.unified !== e.type ? { unified: e.unified } : {}), source: e.source, target: e.target, status: e.status, confidence: e.confidence, basis: e.basis, ...(e.from ? { from: e.from } : {}), ...(e.attrs ? { attrs: e.attrs } : {}), ...(e.evidence?.length ? { evidence: e.evidence } : {}) });
+const edgeOut = (e: MaterialEdge) => ({ type: e.type, ...(e.unified && e.unified !== e.type ? { unified: e.unified } : {}), source: e.source, target: e.target, ...(e.variant ? { variant: e.variant } : {}), status: e.status, confidence: e.confidence, basis: e.basis, ...(e.occurs ? { occurs: e.occurs } : {}), ...(e.from ? { from: e.from } : {}), ...(e.attrs ? { attrs: e.attrs } : {}), ...(e.evidence?.length ? { evidence: e.evidence } : {}) });
 
 /** A node's classifications by dimension: each with its own confidence, basis, status and source (confidence belongs to the classification, not the node). */
 export function classifications(n: MaterialNode) {

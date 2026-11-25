@@ -336,17 +336,17 @@ export const syntaxReferences: Classifier<IosFacts> = {
           if (res.external && !keepExternal(r.n)) continue;
           const target = res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id;
           const type = r.k === "construct" ? "lang.instantiates" : "lang.references";
-          ctx.edge(src, type, target, 0.9 * res.confidence, [ev(file, r.l, r.k === "construct" ? "construction" : "type name", r.n)]);
+          ctx.edge(src, type, target, 0.9 * res.confidence, [ev(file, r, r.k === "construct" ? "construction" : "type name", r.n)]);
           continue;
         }
         if (r.k === "member" && r.q) continue; // the qualifier was recorded as an expr ref
         if (r.k === "static" && r.q) {
           const res = sym.resolveName(r.q, undefined, file, r.d);
-          if (res && res.id !== src && (!res.external || keepExternal(r.q))) ctx.edge(src, "lang.references", res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id, 0.9 * res.confidence, [ev(file, r.l, "static member access", `${r.q}.${r.n}`)]);
+          if (res && res.id !== src && (!res.external || keepExternal(r.q))) ctx.edge(src, "lang.references", res.external ? ensureExternal(ctx.nodes, sym, res.id) : res.id, 0.9 * res.confidence, [ev(file, r, "static member access", `${r.q}.${r.n}`)]);
         }
         if (r.k === "call" || r.k === "mcall" || r.k === "static") {
           const m = resolveCall(facts, file, r);
-          if (m && m.id !== src) ctx.edge(src, "lang.calls", m.id, 0.85, [ev(file, r.l, "call", r.n)]);
+          if (m && m.id !== src) ctx.edge(src, "lang.calls", m.id, 0.85, [ev(file, r, "call", r.n)]);
         }
       }
       // property declared types
@@ -402,7 +402,7 @@ export const indexReferences: Classifier<IosFacts> = {
           else { target = node; type = "lang.calls"; }
         } else continue;
         if (!target || target === src) continue;
-        ctx.edge(src, type, target, 1, [ev(file, o.line, "index occurrence", o.name)], { complete: true });
+        ctx.edge(src, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index occurrence", o.name)], { complete: true });
         affirmed.add(factKey({ kind: "edge", subject: src, type, object: target }));
       }
     }

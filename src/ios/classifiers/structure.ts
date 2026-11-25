@@ -9,7 +9,11 @@ import { ensureExternal } from "../extract.js";
 import { APPLE_MODULES } from "../frameworks.js";
 
 type Ctx = ClassifierContext<IosFacts>;
-export const ev = (file: string | undefined, line: number | undefined, construct: string, note?: string): Evidence => ({ ...(file ? { file } : {}), ...(line ? { line } : {}), construct, ...(note ? { note } : {}) });
+/** Evidence at a line, or at a syntax position (a reference or call site: line and column, so a site inside a partly conditional line is placed exactly). */
+export const ev = (file: string | undefined, at: number | { l: number; c?: number } | undefined, construct: string, note?: string): Evidence => {
+  const line = typeof at === "number" ? at : at?.l, col = typeof at === "object" ? at.c : undefined;
+  return { ...(file ? { file } : {}), ...(line ? { line } : {}), ...(col ? { col } : {}), construct, ...(note ? { note } : {}) };
+};
 
 const FILE_KIND: [RegExp, string][] = [
   // manifests first: Package.swift is a manifest, not a source
@@ -154,13 +158,13 @@ export const manifestPlist: Classifier<IosFacts> = {
         const ty = sym.types.filter((x) => x.name === cls && (project.fileTargets.get(x.file) ?? []).includes(t.id))[0] ?? sym.types.find((x) => x.name === cls);
         if (!ty) continue;
         ctx.edge(t.id, "build.principal-class", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
-        ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
+        ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)], { conditional: false });
         if (construct === "NSExtensionPrincipalClass") ctx.label(ty.id, "ios.extension.principal", 1, [ev(t.infoPlist, undefined, construct, `named by ${t.name}`)]);
       }
       if (t.mainStoryboard) {
         const sb = ctx.facts.ib.find((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
         const init = sb?.scenes.find((s) => s.initial);
-        if (sb && init) { ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); ctx.edge(t.id, "ios.manifest.root", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); }
+        if (sb && init) { ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); ctx.edge(t.id, "ios.manifest.root", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)], { conditional: false }); }
       }
       if (t.infoPlist && ctx.nodes.has(ids.file(t.infoPlist))) for (const s of t.urlSchemes) ctx.edge(t.id, "build.declares-url-scheme", ids.file(t.infoPlist), 1, e, { attrs: { scheme: s } });
     }

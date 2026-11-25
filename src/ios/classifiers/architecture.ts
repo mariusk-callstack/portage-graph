@@ -108,7 +108,7 @@ export const screens: Classifier<IosFacts> = {
       for (const r of fl.refs) {
         if (r.k !== "construct" || r.d !== s.d || r.l < line || r.l > line + 3) continue;
         const res = sym.resolveAt(file, r.l, r.c, r.n, r.q, r.d);
-        if (res && !res.external && isView(ctx, res.id)) mark(res.id, "ios.arch.screen.hosted-view", 0.88, [ev(file, r.l, `rootView of a hosting controller passed to ${s.callee}`, r.n)]);
+        if (res && !res.external && isView(ctx, res.id)) mark(res.id, "ios.arch.screen.hosted-view", 0.88, [ev(file, r, `rootView of a hosting controller passed to ${s.callee}`, r.n)]);
       }
     }
     for (const f of ctx.edges("ios.swiftui.hosts-root-view")) {

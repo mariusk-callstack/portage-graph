@@ -2,9 +2,10 @@
 // and emits claims through the context. It never mutates the graph or another classifier's claims. Classifiers are
 // independently replaceable: two implementations of the same question coexist as two claim sources and are
 // reconciled; the catalog says which correlation group each belongs to.
-import type { Claim, Evidence, Fact, Finding, Polarity } from "../model/claims.js";
+import type { Claim, Evidence, Fact, Finding, Occ, Polarity } from "../model/claims.js";
 import type { GraphNode, NodeRegistry } from "../model/nodes.js";
-import { classifierSpec, emissionsOf, isConcept, isRelationship } from "../ontology/index.js";
+import { classifierSpec, emissionsOf, identityOf, isConcept, isRelationship, isRuntimeRelationship, relationship } from "../ontology/index.js";
+import { basisOf } from "./catalog.js";
 import type { ClaimStore } from "../reconcile/store.js";
 
 export interface EmitOptions {
@@ -14,7 +15,16 @@ export interface EmitOptions {
   /** Basis of this claim when it differs from the classifier's. */
   basis?: "fact" | "inference";
   attrs?: Record<string, string | number | boolean>;
+  /**
+   * Runtime relationships: overrides what the code positions say about every site of this claim. A string means "only
+   * sometimes" and names why (a cell renders only when there are rows, one of several possible targets); false means
+   * "whenever the enclosing code runs" (a storyboard's root relationship, an Info.plist entry point).
+   */
+  conditional?: false | string;
 }
+
+/** Control-flow facts for one site; undefined = none for that file. */
+export type OccurrenceLookup = (file: string, line: number, col?: number) => { cond?: boolean; under?: string } | undefined;
 
 export interface ClassifierContext<F> {
   readonly facts: F;
@@ -44,7 +54,7 @@ export interface Classifier<F> {
 export class ContractViolation extends Error {}
 
 /** Runs classifiers in dependency order against one claim store, enforcing that each emits only what the ontology says it may. */
-export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number> }> {
+export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number> }> {
   const order = topoSort(classifiers);
   const timings: Record<string, number> = {};
   const emitted: Record<string, number> = {};
@@ -58,7 +68,28 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       if (!nodes.has(fact.subject)) throw new ContractViolation(`${k.id}: unknown subject node ${fact.subject}`);
       if (fact.kind === "edge" && !nodes.has(fact.object)) throw new ContractViolation(`${k.id}: unknown object node ${fact.object}`);
       if (!(confidence >= 0 && confidence <= 1)) throw new ContractViolation(`${k.id}: confidence ${confidence} out of range`);
+      if (fact.kind === "edge") {
+        // one record per site: its own confidence and basis, and for runtime relationships whether it always runs
+        const basis = opts.basis ?? basisOf(spec);
+        const runtime = isRuntimeRelationship(fact.type) && (opts.polarity ?? "affirm") === "affirm";
+        const occ: Occ = {};
+        const onlyWhen = relationship(fact.type)?.onlyWhen;
+        if (runtime && onlyWhen && opts.conditional === undefined) opts = { ...opts, conditional: onlyWhen };
+        evidence = evidence.map((e) => {
+          const r: Evidence = { ...e, confidence, basis };
+          if (runtime) {
+            if (opts.conditional !== undefined) { if (opts.conditional === false) r.cond = false; else { r.cond = true; r.under = opts.conditional; } }
+            else if (e.file && e.line) { const o = occurrence?.(e.file, e.line, e.col); if (o?.cond !== undefined) r.cond = o.cond; if (o?.under) r.under = o.under; }
+            if (r.cond === false) occ.always = true; else if (r.cond === true) occ.may = true; else if (e.file || opts.conditional !== undefined) occ.unknown = true;
+          }
+          return r;
+        });
+        if (runtime && opts.conditional !== undefined && !evidence.length) { if (opts.conditional === false) occ.always = true; else occ.may = true; }
+        if (runtime) opts = { ...opts, occ } as EmitOptions & { occ: Occ };
+      }
       const c: Omit<Claim, "id"> = { fact, classifier: k.id, group: spec.group, polarity: opts.polarity ?? "affirm", confidence, evidence };
+      const occ = (opts as { occ?: Occ }).occ;
+      if (occ && Object.keys(occ).length) c.occ = occ;
       if (opts.complete) c.complete = true;
       if (opts.derivedFrom?.length) c.derivedFrom = opts.derivedFrom;
       if (opts.basis) c.basis = opts.basis;
@@ -77,7 +108,9 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
         if (!isRelationship(type)) throw new ContractViolation(`${k.id}: relationship ${type} is not in the ontology`);
         if (!allowedRels.has(type) && k.id !== "human.assert") throw new ContractViolation(`${k.id}: may not emit ${type}`);
         if (subject === object && type !== "lang.calls") return; // self-loops carry no information except recursion
-        emit({ kind: "edge", subject, type, object }, confidence, evidence, opts);
+        const ids = identityOf(type).filter((a) => opts?.attrs?.[a] !== undefined);
+        const variant = ids.map((a) => `${a}=${opts!.attrs![a]}`).join(",");
+        emit({ kind: "edge", subject, type, object, ...(variant ? { variant } : {}) }, confidence, evidence, opts);
       },
       hasLabel: (n, l) => store.hasLabel(n, l),
       labels: (n, u) => store.labelFindings(n, u),

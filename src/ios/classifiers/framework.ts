@@ -181,7 +181,7 @@ export const interfaceBuilder: Classifier<IosFacts> = {
         if (target) b = { file: doc.file, id: target };
       }
       const e = [ev(doc.file, undefined, `segue kind=${sg.kind}${sg.relationship ? ` relationship=${sg.relationship}` : ""}`, sg.identifier)];
-      if (sg.kind === "relationship" || sg.kind === "embed") ctx.edge(a.id, "ios.ib.embed", b.id, 1, e);
+      if (sg.kind === "relationship" || sg.kind === "embed") ctx.edge(a.id, "ios.ib.embed", b.id, 1, e, { conditional: false });
       else if (sg.kind !== "unwind") ctx.edge(a.id, "ios.ib.segue", b.id, 1, e, { attrs: { kind: sg.kind } });
     }
     // outlets: type → outlet's declared type

@@ -58,6 +58,8 @@ export interface SFile {
   flows?: SFlow[];
   bindings: SBinding[];
   macros: { n: string; l: number; d: number }[];
+  /** Conditionally executed code by kind: [startLine, startCol, endLine, endCol, flags] (see OccurrenceIndex). */
+  cs?: Record<string, number[][]>;
 }
 
 export const TYPE_KINDS = new Set(["class", "struct", "enum", "actor", "protocol", "typealias"]);

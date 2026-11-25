@@ -92,6 +92,9 @@ struct FileOut: Encodable {
   var bindings: [Binding] = []
   var flows: [Flow] = []
   var macros: [Macro] = []
+  /// Conditionally executed code: [startLine, startCol, endLine, endCol, flags] per kind; flags bit 0 = the span starts
+  /// at the first token of its start line, bit 1 = it ends at the last token of its end line (so whole lines are covered).
+  var cs: [String: [[Int]]] = [:]
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -767,6 +770,158 @@ final class Extractor: SyntaxVisitor {
 }
 
 // ---------------------------------------------------------------------------------------------------------------
+// Conditionally executed code. Code inside these spans does not run every time its enclosing code runs, so a
+// relationship seen only there MAY happen. Kinds: if / case / ternary / guard-else / after-exit (the rest of a block
+// after a guard or an early-exit if) / loop / short-circuit (right of && || ??) / optional-chain / pp (#if clause) /
+// event (a closure run on a user or system event: Button action, .onAppear, .sheet content, .sink, UIAction) /
+// iteration (a closure run per element: ForEach, .map, List(data)). Two kinds mean "cannot tell": closure (a closure
+// handed to a function whose behaviour is unknown, a stored closure, a local function) and callback (completion).
+let eventClosureCallees: Set<String> = [".onAppear", ".onDisappear", ".task", ".onTapGesture", ".onLongPressGesture", ".onChange", ".onReceive",
+  ".onSubmit", ".refreshable", ".onDelete", ".onMove", ".onOpenURL", ".onContinueUserActivity", ".sink", ".handleEvents", ".then", ".done", ".catch",
+  ".observeValues", ".observe", ".subscribe", ".bind", ".drive", ".addAction", "UIAction", ".onEnded", ".onKeyPress", ".dropDestination", ".onDrop",
+  ".onHover", ".swipeActions", ".contextMenu", ".alert", ".confirmationDialog", ".sheet", ".fullScreenCover", ".popover", ".inspector",
+  ".navigationDestination", ".onDismiss", ".addObserver", ".publisher", ".onReceiveValue", "Timer", ".scheduledTimer"]
+let iterationClosureCallees: Set<String> = ["ForEach", ".map", ".compactMap", ".flatMap", ".filter", ".forEach", ".reduce", ".sorted", ".first", ".last",
+  ".contains", ".allSatisfy", ".removeAll", ".min", ".max", ".firstIndex", ".lastIndex", ".drop", ".prefix", ".partition", ".split", "OutlineGroup", "Table"]
+let runClosureCallees: Set<String> = ["withAnimation", "Task", ".async", ".asyncAfter", ".sync", "autoreleasepool", ".perform", ".performAndWait", ".run",
+  ".transaction", ".animation", ".animate", "UIView.animate", ".performBatchUpdates", ".withLock", ".synchronized", ".performWithoutAnimation",
+  "withTaskGroup", "withThrowingTaskGroup", "withCheckedContinuation", "withCheckedThrowingContinuation", ".addTask", "MainActor.run", ".write", ".read"]
+
+final class CondSpans: SyntaxVisitor {
+  let conv: SourceLocationConverter
+  var spans: [String: [[Int]]] = [:]
+  var lineFirst: [Int: Int] = [:]
+  var lineLast: [Int: Int] = [:]
+  init(_ conv: SourceLocationConverter, _ tree: SourceFileSyntax) {
+    self.conv = conv
+    super.init(viewMode: .sourceAccurate)
+    for t in tree.tokens(viewMode: .sourceAccurate) where t.tokenKind != .endOfFile {
+      let a = conv.location(for: t.positionAfterSkippingLeadingTrivia), b = conv.location(for: t.endPositionBeforeTrailingTrivia)
+      if lineFirst[a.line] == nil || a.column < lineFirst[a.line]! { lineFirst[a.line] = a.column }
+      if lineLast[b.line] == nil || b.column > lineLast[b.line]! { lineLast[b.line] = b.column }
+    }
+  }
+  func add(_ kind: String, _ start: AbsolutePosition, _ end: AbsolutePosition) {
+    let a = conv.location(for: start), b = conv.location(for: end)
+    guard (a.line, a.column) < (b.line, b.column) else { return }
+    let f = (a.column <= (lineFirst[a.line] ?? Int.max) ? 1 : 0) | (b.column >= (lineLast[b.line] ?? 0) ? 2 : 0)
+    spans[kind, default: []].append([a.line, a.column, b.line, b.column, f])
+  }
+  func add(_ kind: String, _ n: some SyntaxProtocol) { add(kind, n.positionAfterSkippingLeadingTrivia, n.endPositionBeforeTrailingTrivia) }
+
+  static func callee(_ f: FunctionCallExprSyntax) -> String? {
+    let c = f.calledExpression.as(GenericSpecializationExprSyntax.self)?.expression ?? f.calledExpression
+    if let d = c.as(DeclReferenceExprSyntax.self) { return isUpper(d.baseName.text) || ["withAnimation", "autoreleasepool", "withTaskGroup", "withThrowingTaskGroup", "withCheckedContinuation", "withCheckedThrowingContinuation"].contains(d.baseName.text) ? d.baseName.text : "." + d.baseName.text } // a bare lowercase call is an implicit-self method: `sheet(item:)` in a View extension
+    if let m = c.as(MemberAccessExprSyntax.self) {
+      if let b = m.base?.as(DeclReferenceExprSyntax.self), b.baseName.text == "UIView", m.declName.baseName.text == "animate" { return "UIView.animate" }
+      if let b = m.base?.as(DeclReferenceExprSyntax.self), b.baseName.text == "MainActor", m.declName.baseName.text == "run" { return "MainActor.run" }
+      if let b = m.base?.as(DeclReferenceExprSyntax.self), isUpper(b.baseName.text), isUpper(m.declName.baseName.text) { return m.declName.baseName.text }
+      return "." + m.declName.baseName.text
+    }
+    return nil
+  }
+
+  /// A block that always leaves its enclosing scope: its last statement returns, throws, breaks or continues.
+  func exits(_ b: CodeBlockSyntax) -> Bool {
+    guard let last = b.statements.last?.item else { return false }
+    if last.is(ReturnStmtSyntax.self) || last.is(ThrowStmtSyntax.self) || last.is(BreakStmtSyntax.self) || last.is(ContinueStmtSyntax.self) { return true }
+    if let e = last.as(ExpressionStmtSyntax.self)?.expression ?? last.as(ExprSyntax.self), let call = e.as(FunctionCallExprSyntax.self),
+       let n = CondSpans.callee(call), [".fatalError", ".preconditionFailure"].contains(n) { return true }
+    return false
+  }
+  /// The statements after `stmt` in its block run only when `stmt` did not leave it.
+  func afterExit(_ stmt: some SyntaxProtocol) {
+    guard let item = stmt.parent?.as(CodeBlockItemSyntax.self) ?? stmt.parent?.parent?.as(CodeBlockItemSyntax.self),
+          let list = item.parent?.as(CodeBlockItemListSyntax.self) else { return }
+    var seen = false
+    var first: CodeBlockItemSyntax? = nil
+    for x in list { if seen { first = x; break }; if x.id == item.id { seen = true } }
+    if let first, let last = list.last { add("after-exit", first.positionAfterSkippingLeadingTrivia, last.endPositionBeforeTrailingTrivia) }
+  }
+
+  override func visit(_ n: IfExprSyntax) -> SyntaxVisitorContinueKind {
+    add("if", n.body)
+    if let e = n.elseBody { add("if", e) }
+    if n.elseBody == nil, exits(n.body) { afterExit(n) }
+    return .visitChildren
+  }
+  override func visit(_ n: GuardStmtSyntax) -> SyntaxVisitorContinueKind { add("guard-else", n.body); afterExit(n); return .visitChildren }
+  override func visit(_ n: SwitchCaseSyntax) -> SyntaxVisitorContinueKind { add("case", n.statements); return .visitChildren }
+  override func visit(_ n: TernaryExprSyntax) -> SyntaxVisitorContinueKind { add("ternary", n.thenExpression); add("ternary", n.elseExpression); return .visitChildren }
+  override func visit(_ n: ForStmtSyntax) -> SyntaxVisitorContinueKind { add("loop", n.body); return .visitChildren }
+  override func visit(_ n: WhileStmtSyntax) -> SyntaxVisitorContinueKind { add("loop", n.body); return .visitChildren }
+  override func visit(_ n: IfConfigClauseSyntax) -> SyntaxVisitorContinueKind { if let e = n.elements { add("pp", e) }; return .visitChildren }
+  override func visit(_ n: InfixOperatorExprSyntax) -> SyntaxVisitorContinueKind {
+    if let op = n.operator.as(BinaryOperatorExprSyntax.self), ["&&", "||", "??"].contains(op.operator.text) { add("short-circuit", n.rightOperand) }
+    return .visitChildren
+  }
+  override func visit(_ n: SequenceExprSyntax) -> SyntaxVisitorContinueKind {
+    // unfolded operator sequences: everything right of the first && || ?? is evaluated only sometimes
+    let els = Array(n.elements)
+    if let i = els.firstIndex(where: { $0.as(BinaryOperatorExprSyntax.self).map { ["&&", "||", "??"].contains($0.operator.text) } ?? false }), i + 1 < els.count {
+      add("short-circuit", els[i + 1].positionAfterSkippingLeadingTrivia, els.last!.endPositionBeforeTrailingTrivia)
+    }
+    return .visitChildren
+  }
+  override func visit(_ n: OptionalChainingExprSyntax) -> SyntaxVisitorContinueKind {
+    // `a?.b(c)`: everything after the `?` in the postfix chain runs only when `a` is not nil
+    var top = Syntax(n)
+    while let p = top.parent {
+      if let m = p.as(MemberAccessExprSyntax.self), m.base?.id == top.id { top = p; continue }
+      if let f = p.as(FunctionCallExprSyntax.self), f.calledExpression.id == top.id { top = p; continue }
+      if let s = p.as(SubscriptCallExprSyntax.self), s.calledExpression.id == top.id { top = p; continue }
+      if p.is(OptionalChainingExprSyntax.self) || p.is(ForceUnwrapExprSyntax.self) || p.is(PostfixOperatorExprSyntax.self) { top = p; continue }
+      break
+    }
+    if top.id != n.id { add("optional-chain", n.questionMark.endPositionBeforeTrailingTrivia, top.endPositionBeforeTrailingTrivia) }
+    return .visitChildren
+  }
+  override func visit(_ n: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
+    // a local function runs only when called
+    if let b = n.body, n.parent?.parent?.is(CodeBlockItemListSyntax.self) == true { add("closure", b) }
+    return .visitChildren
+  }
+  override func visit(_ n: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+    if let k = closureKind(n) { add(k, n) }
+    return .visitChildren
+  }
+
+  /// How a closure runs relative to the code that writes it; nil = every time (immediately invoked, a view builder).
+  func closureKind(_ n: ClosureExprSyntax) -> String? {
+    guard let p = n.parent else { return "closure" }
+    if let f = p.as(FunctionCallExprSyntax.self), f.calledExpression.id == n.id { return nil } // { ... }()
+    var call: FunctionCallExprSyntax? = nil
+    var label: String? = nil
+    var trailing = false
+    if let f = p.as(FunctionCallExprSyntax.self), f.trailingClosure?.id == n.id { call = f; trailing = true }
+    else if let a = p.as(LabeledExprSyntax.self), let f = a.parent?.parent?.as(FunctionCallExprSyntax.self) { call = f; label = a.label?.text }
+    else if let a = p.as(MultipleTrailingClosureElementSyntax.self), let f = a.parent?.parent?.as(FunctionCallExprSyntax.self) { call = f; label = a.label.text }
+    guard let f = call, let name = CondSpans.callee(f) else { return "closure" }
+    let argLabels = Set(f.arguments.compactMap { $0.label?.text })
+    let extraLabels = Set(f.additionalTrailingClosures.map { $0.label.text })
+    if let l = label {
+      if l == "label" || l == "content" && !eventClosureCallees.contains(name) { return iterationClosureCallees.contains(name) ? "iteration" : nil }
+      if ["action", "handler", "onDismiss", "onTap", "perform", "primaryAction"].contains(l) { return "event" }
+      if l == "destination" { return "event" }
+      if l.hasPrefix("completion") || l == "onCompletion" || l == "onFailure" || l == "onSuccess" { return "callback" }
+    }
+    if name == "Button" || name == "NavigationLink" {
+      if trailing {
+        let isLabel = name == "Button" ? (argLabels.contains("action") && !extraLabels.contains("label")) : (argLabels.contains("value") || argLabels.contains("destination"))
+        return isLabel ? nil : "event"
+      }
+      return nil
+    }
+    if eventClosureCallees.contains(name) { return "event" }
+    if iterationClosureCallees.contains(name) { return "iteration" }
+    if name == "List" && f.arguments.first.map({ $0.label == nil }) == true { return "iteration" }
+    if runClosureCallees.contains(name) { return nil }
+    if isUpper(name) { return nil } // a type's initializer: SwiftUI view builders, containers
+    return "closure"
+  }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
 final class Slots: @unchecked Sendable {
   private var lines: [Data]
   private let lock = NSLock()
@@ -799,6 +954,9 @@ while start < files.count {
         let v = Extractor(fo, conv)
         v.walk(tree)
         v.out.errors = tree.hasError
+        let cs = CondSpans(conv, tree)
+        cs.walk(tree)
+        v.out.cs = cs.spans
         let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
         line = (try? enc.encode(v.out)) ?? Data("{\"file\":\"\(rel)\",\"failed\":true}".utf8)
       } else {

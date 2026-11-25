@@ -28,7 +28,13 @@ export class ClaimStore {
     // one claim per (classifier, polarity) per fact: repeated sites merge their evidence
     const same = list.find((x) => x.classifier === c.classifier && x.polarity === c.polarity);
     if (same) {
-      if (same.evidence.length < 8) for (const e of c.evidence) if (same.evidence.length < 8 && !same.evidence.some((x) => x.file === e.file && x.line === e.line && x.construct === e.construct)) same.evidence.push(e);
+      for (const e of c.evidence) {
+        if (same.evidence.some((x) => x.file === e.file && x.line === e.line && x.col === e.col && x.construct === e.construct)) continue;
+        if (same.evidence.length < 8) same.evidence.push(e);
+        // full: still keep one site that runs unconditionally, if this is the first such site
+        else if (e.cond === false && !same.evidence.some((x) => x.cond === false)) same.evidence[same.evidence.length - 1] = e;
+      }
+      if (c.occ) same.occ = { ...(same.occ ?? {}), ...c.occ };
       if (c.confidence > same.confidence) same.confidence = c.confidence;
       if (c.complete) same.complete = true;
       // repeated sites: the claim is as factual as its most direct site (an unset basis is the classifier default)

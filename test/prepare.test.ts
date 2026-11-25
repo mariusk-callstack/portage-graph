@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildContainer, hashSources, indexRecordPath, pickScheme, recordedIndex } from "../src/ios/prepare.js";
+import { buildContainer, hashSources, indexRecordPath, pickScheme, recordedIndex, scriptFailures } from "../src/ios/prepare.js";
 
 const made: string[] = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "pg-prep-")); made.push(d); return d; };
@@ -45,5 +45,13 @@ describe("prepare: recorded index", () => {
     mkdirSync(join(root, ".portage"));
     writeFileSync(indexRecordPath(root), JSON.stringify({ status: "ok", store: join(root, "missing"), fileHashes: {} }));
     expect(recordedIndex(root, [])).toBeUndefined();
+  });
+});
+
+describe("prepare: why a build failed", () => {
+  it("a failing build script is reported with its phase, target and last output (no `error:` line to find)", () => {
+    const log = ["PhaseScriptExecution Colors /d/Script-1.sh (in target 'PreBuildActions' from project 'podcasts')", "    cd /r", "    export A=1", "    /bin/sh -c /d/Script-1.sh",
+      "ruby scripts/themes/generate_themes.rb", "rbenv: version `3.4.9' is not installed (set by /r/.ruby-version)", "make: *** [generate_colors] Error 1", "Command PhaseScriptExecution failed with a nonzero exit code"].join("\n");
+    expect(scriptFailures(log, "/r")).toEqual(["build script \"Colors\" (target PreBuildActions) failed: ruby scripts/themes/generate_themes.rb | rbenv: version `3.4.9' is not installed (set by .ruby-version) | make: *** [generate_colors] Error 1"]);
   });
 });

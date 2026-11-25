@@ -11,6 +11,9 @@ import { attrNames, findMember, localBinding, ownerTypeOf, resolveCall, sourceOf
 import { ev } from "./structure.js";
 import { flowTargets } from "./valueflow.js";
 
+/** A registered or dequeued cell renders only when its table or collection has rows for it. */
+const CELL_ROWS = "cells render only for data rows";
+
 type Ctx = ClassifierContext<IosFacts>;
 
 const isView = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.swiftui.view");
@@ -195,9 +198,8 @@ export const swiftuiComposition: Classifier<IosFacts> = {
         const slot = slotOf(facts, r.path);
         if (slot?.startsWith(".") || slot === "NavigationLink") continue; // presented through a wrapper: the navigation classifier owns it
         const cont = slot === "stack-root" ? "NavigationStack" : slot === "tab" ? "TabView" : container(r.path);
-        const e = [ev(file, r.l, cont ? `${cont} content${slot ? " (through a slot wrapper)" : ""}` : "view builder construction", target.name)];
+        const e = [ev(file, r, cont ? `${cont} content${slot ? " (through a slot wrapper)" : ""}` : "view builder construction", target.name)];
         const attrs: Record<string, string | boolean> = { via: decl?.n === "body" ? "body" : "builder" };
-        if (r.cond) attrs.conditional = true;
         if (cont === "TabView" && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
         else if ((cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView") && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.stack-root", target.id, 0.9 * k, e, { attrs: { slot: cont === "NavigationSplitView" ? "column" : "root" } });
         else if (cont && SCENE_CONTAINERS.has(cont) && (ctx.hasLabel(src, "ios.swiftui.app") || ctx.hasLabel(src, "ios.swiftui.scene"))) ctx.edge(src, "ios.swiftui.scene-root", target.id, 0.97 * k, e, { attrs: { slot: "scene-root" } });
@@ -228,7 +230,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
       else { const m = r.k === "prop" ? resolveProp(facts, file, r) : resolveCall(facts, file, r); if (m) targets = builderOutputs(ctx, m).map((o) => o.type); }
       const src = uiSource(ctx, file, r.d);
       const presentation = slot === "NavigationLink" || slot === ".navigationDestination" ? "push" : slot === ".sheet" ? "sheet" : slot === ".fullScreenCover" ? "full-screen" : "popover";
-      for (const t of targets) if (t.id !== src) ctx.edge(src, NAV_TYPE[slot]!, t.id, 0.8, [ev(file, r.l, `${slot} through a presenting wrapper`, t.name)], { attrs: { presentation, via: "slot wrapper", fn: sourceOf(facts, file, r.d) } });
+      for (const t of targets) if (t.id !== src) ctx.edge(src, NAV_TYPE[slot]!, t.id, 0.8, [ev(file, r, `${slot} through a presenting wrapper`, t.name)], { attrs: { presentation, via: "slot wrapper", fn: sourceOf(facts, file, r.d) } });
     }
     for (const [file, f] of facts.files) {
       const byRegion = new Map<string, SRef[]>();
@@ -273,7 +275,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         }
         for (const { t, conf, how } of dedupe(targets.map((x) => ({ ...x, type: x.t })))) {
           if (t.id === src) continue;
-          ctx.edge(src, type, t.id, conf, [ev(file, s.l, `${s.callee} ${how}`, t.name)], { basis: howBasis(how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
+          ctx.edge(src, type, t.id, conf, [ev(file, s, `${s.callee} ${how}`, t.name)], { basis: howBasis(how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
         }
       }
     }
@@ -326,7 +328,7 @@ export const swiftuiState: Classifier<IosFacts> = {
       if (a.ctors?.length) { const r = sym.resolveName(a.ctors[0]!, undefined, file, s.d); if (r && !r.external) t = sym.typeById.get(r.id); }
       else if (a.ident) t = typeOfIdent(facts, file, s.d, a.ident, s.l);
       if (!t) continue;
-      ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.provides-environment", t.id, 0.9, [ev(file, s.l, s.callee, a.text)]);
+      ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.provides-environment", t.id, 0.9, [ev(file, s, s.callee, a.text)]);
     }
   },
 };
@@ -456,7 +458,7 @@ export const uikitComposition: Classifier<IosFacts> = {
     const { sym } = facts;
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = siteSource(facts, file, s.d);
-      const e = (what: string, name: string) => [ev(file, s.l, what, name)];
+      const e = (what: string, name: string) => [ev(file, s, what, name)];
       if ([".addSubview", ".addArrangedSubview", ".insertSubview", ".insertArrangedSubview"].includes(s.callee) && s.args[0]) {
         if (!isUIView(ctx, src) && !isVC(ctx, src)) continue;
         const t = argTarget(ctx, file, s, s.args[0], (id) => isUIView(ctx, id));
@@ -470,7 +472,7 @@ export const uikitComposition: Classifier<IosFacts> = {
           const name = a.typeSelf ?? undefined;
           if (!name) continue;
           const r = sym.resolveTypeText(name, file, s.d);
-          if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(src, "ios.uikit.registers-cell", r.id, 0.95, e(s.callee, name));
+          if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(src, "ios.uikit.registers-cell", r.id, 0.95, e(s.callee, name), { conditional: CELL_ROWS });
         }
       } else if (s.callee === "UIHostingController") {
         const a = s.args.find((x) => x.label === "rootView");
@@ -482,7 +484,7 @@ export const uikitComposition: Classifier<IosFacts> = {
     for (const [file, f] of facts.files) for (const b of f.bindings) {
       if (!b.cast || !b.call?.startsWith("dequeueReusable")) continue;
       const r = sym.resolveTypeText(b.cast, file, b.d);
-      if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(siteSource(facts, file, b.d), "ios.uikit.registers-cell", r.id, 0.9, [ev(file, b.l, "dequeue cast", b.cast)]);
+      if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(siteSource(facts, file, b.d), "ios.uikit.registers-cell", r.id, 0.9, [ev(file, b.l, "dequeue cast", b.cast)], { conditional: CELL_ROWS });
     }
     for (const t of sym.types) {
       // hosting controller subclass generic over its root view, also through a project base (`ThemedHostingController<V>`)
@@ -543,21 +545,21 @@ export const uikitNavigation: Classifier<IosFacts> = {
       const src = siteSource(facts, file, s.d);
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
         if (!a) return;
-        if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s.l, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
+        if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
         const t = argTarget(ctx, file, s, a, accept);
         if (!t) {
           const vs = [...flowTargets(facts, file, s.d, a, accept, s.l)].filter(([id]) => id !== src && !ctx.hasLabel(id, "ios.uikit.view-controller.alert"));
-          for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s.l, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow", ...(vs.length > 1 ? { conditional: "true" } : {}) } });
+          for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow" }, ...(vs.length > 1 ? { conditional: "one of several possible targets" } : {}) });
           if (vs.length) return;
         }
         if (!t && type !== "ios.uikit.root") {
           const sys = systemScreen(facts, file, s, a);
-          if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s.l, `${s.callee} system screen (${sys.how})`, sys.name)], { basis: howBasis(sys.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
+          if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s, `${s.callee} system screen (${sys.how})`, sys.name)], { basis: howBasis(sys.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
           return;
         }
         if (!t || t.t.id === src) return;
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
-        ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s.l, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
+        ctx.edge(src, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
       };
       const first = s.args.find((a) => !a.label || a.label === "_") ?? s.args[0];
       if (PUSH.has(s.callee)) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
@@ -627,7 +629,7 @@ export const tcaRules: Classifier<IosFacts> = {
       const owner = ownerTypeOf(facts, file, r.d);
       if (!owner || !ctx.hasLabel(owner.id, "ios.tca.reducer")) continue;
       const t = resolveConstruct(facts, file, r);
-      if (t && t.id !== owner.id && ctx.hasLabel(t.id, "ios.tca.reducer")) ctx.edge(owner.id, "ios.tca.scope", t.id, 0.9, [ev(file, r.l, "child reducer construction", t.name)]);
+      if (t && t.id !== owner.id && ctx.hasLabel(t.id, "ios.tca.reducer")) ctx.edge(owner.id, "ios.tca.scope", t.id, 0.9, [ev(file, r, "child reducer construction", t.name)]);
     }
     for (const m of sym.members) {
       if (m.kind !== "var" || !m.owner || !isView(ctx, m.owner) || !m.decl.t) continue;
@@ -649,7 +651,7 @@ export const deeplinks: Classifier<IosFacts> = {
     for (const [file, f] of facts.files) for (const s of f.sites) {
       if (s.callee !== ".onOpenURL" && s.callee !== ".onContinueUserActivity") continue;
       const tg = targetOf(file);
-      if (tg) ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.on-open-url", tg, 0.95, [ev(file, s.l, s.callee)]);
+      if (tg) ctx.edge(siteSource(facts, file, s.d), "ios.swiftui.on-open-url", tg, 0.95, [ev(file, s, s.callee)]);
     }
     for (const m of facts.sym.members) {
       if (m.kind !== "func" || !m.owner) continue;

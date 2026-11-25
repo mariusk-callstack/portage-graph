@@ -61,6 +61,11 @@ export function relationshipAncestors(id: string): string[] {
   return out;
 }
 
+/** Does the relationship happen when code runs (it or an ancestor is declared `runtime`)? */
+export function isRuntimeRelationship(id: string): boolean { return relationshipAncestors(id).some((r) => relById.get(r)?.runtime); }
+/** Identity attributes of a relationship (its own and its ancestors'). */
+export function identityOf(id: string): string[] { return [...new Set(relationshipAncestors(id).flatMap((r) => relById.get(r)?.identity ?? []))]; }
+
 /** The nearest unified (L4) ancestor of a relationship type, if any. */
 export function unifiedRelationship(id: string): string | undefined {
   return relationshipAncestors(id).find((r) => relById.get(r)?.scope === "unified" && r !== "app.depends-on") ?? (relationshipAncestors(id).includes("app.depends-on") ? "app.depends-on" : undefined);
@@ -208,6 +213,7 @@ export function validateOntology(): OntologyIssue[] {
   for (const r of RELATIONSHIPS) {
     const chain = relationshipAncestors(r.id);
     if (new Set(chain).size !== chain.length) err(r.id, "cycle in refinements");
+    for (const a of r.identity ?? []) if (!chain.some((x) => relById.get(x)?.attrs?.[a] !== undefined)) err(r.id, `identity attribute ${a} is not a declared attribute`);
   }
 
   for (const u of UNIFICATION_RULES) for (const f of u.from) if (conceptById.has(f) && GRAPH_OF_LAYER[conceptById.get(f)!.layer] !== "platform") err(u.id, `reads ${f} from the ${GRAPH_OF_LAYER[conceptById.get(f)!.layer]} graph: the unified graph is fed by the platform graph only`);

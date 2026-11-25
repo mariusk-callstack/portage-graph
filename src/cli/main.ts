@@ -120,7 +120,7 @@ async function main() {
       const n = graph.resolve(argv[1] ?? fail(2, "neighbors needs a node"))[0] ?? fail(1, `not found: ${argv[1]}`);
       const types = flag("types")?.split(",");
       const r = graph.neighbors(n.id, { ...(types ? { types } : {}), direction: (flag("direction") as "out" | "in" | "both") ?? "out", depth: Number(flag("depth") ?? 1) });
-      out(r.map((x) => ({ hop: x.hop, type: x.edge.type, direction: x.direction, node: x.node.id, status: x.edge.status, confidence: x.edge.confidence })), () => r.map((x) => `${x.hop} ${x.direction === "out" ? "→" : "←"} ${x.edge.type.padEnd(34)} ${x.node.id}${x.edge.status === "agreed" ? "" : ` (${x.edge.status} ${x.edge.confidence})`}`).join("\n"));
+      out(r.map((x) => ({ hop: x.hop, type: x.edge.type, direction: x.direction, node: x.node.id, status: x.edge.status, confidence: x.edge.confidence, ...(x.edge.variant ? { variant: x.edge.variant } : {}), ...(x.edge.occurs ? { occurs: x.edge.occurs } : {}) })), () => r.map((x) => `${x.hop} ${x.direction === "out" ? "→" : "←"} ${x.edge.type.padEnd(34)} ${x.node.id}${x.edge.variant ? ` [${x.edge.variant}]` : ""}${x.edge.occurs === "may" ? " (may)" : x.edge.occurs === "unknown" ? " (may?)" : ""}${x.edge.status === "agreed" ? "" : ` (${x.edge.status} ${x.edge.confidence})`}`).join("\n"));
       return;
     }
     case "path": {

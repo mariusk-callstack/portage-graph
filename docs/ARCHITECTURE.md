@@ -224,6 +224,48 @@ Composition covers:
 
 State covers ownership vs observation (`@StateObject`, `@State` of an `@Observable` object, `@ObservedObject` / `@Bindable`, a singleton held in `@State` counted as observed), environment provision and consumption, initializer injection and TCA dependencies.
 
+### Edges: one per relationship, a record per site, and whether it can occur
+
+**Edges.** An edge is one relationship. It is identified by:
+- its type and endpoints;
+- its **identity attributes** (`identity` on the relationship type), so a push and a sheet from A to B are two edges (`variant: presentation=sheet`).
+
+Other attributes and repeated sites are evidence of that one edge.
+
+**Records.** Each site behind an edge is a record. A record holds:
+- the file, line and column;
+- the construct seen;
+- the classifier, and that site's confidence and basis;
+- for runtime relationships, whether that site always runs (`cond`, with `under`).
+
+At most 8 records are kept per claim. When the list is full, a site that runs unconditionally is preferred.
+
+**Edge totals** are computed from the records:
+- **Confidence:** combined across independent sources (§8). Repeated sites from one source are one opinion.
+- **Basis:** the strongest record's (fact > inference > derived).
+- **Occurs:** set on runtime relationships only (`runtime` on the type: calls, renders, navigation, hosting, constructing, reading, writing). It takes one of three values:
+  - `always`: some site runs every time its enclosing code runs;
+  - `may`: every site is conditional;
+  - `unknown`: it cannot be told.
+
+  Static analysis never proves a run-time event, so `always` means "whenever the enclosing code runs".
+
+**Where conditional code comes from.** The Swift extractor reports conditionally executed spans, and a site inside one is a `may` site. The spans are:
+- if/else bodies, switch cases and ternary branches;
+- the else-block of a guard, and the rest of a block after a guard or an early-exit `if`;
+- loop bodies, the right-hand side of `&&`, `||` and `??`, and the rest of an optional chain;
+- `#if` clauses;
+- event closures (a Button action, `.onAppear`, `.sheet` content, `.sink`, `UIAction`);
+- per-element closures (`ForEach`, `.map`, `List(data)`).
+
+A closure handed to a function of unknown behaviour, a completion handler or a local function gives `unknown`. So does a line that is only partly covered, when the site has no column.
+
+**Inherently conditional relationships.** Declarative presentations are always `may` (`onlyWhen` on the type). A sheet is shown when its binding is set, and a NavigationLink navigates when tapped. A classifier can also state a site's occurrence: a cell renders only for data rows, and an Info.plist entry point always starts.
+
+**Derived edges.** A derived edge occurs only when its own site and its input occur (a call AND the push it reaches). Several inputs combine with OR, as in a roll-up.
+
+**Known limit.** A platform edge found through a helper call is judged at the call site only, not inside the helper.
+
 ---
 
 ## 7. Confidence and calibration
