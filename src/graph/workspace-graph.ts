@@ -5,12 +5,12 @@ import Graphology from "graphology";
 import type { FindingStatus } from "../model/claims.js";
 import { TRUSTED } from "../model/claims.js";
 import type { GraphNode } from "../model/nodes.js";
-import { conceptAncestors, layerOfRelationship, relationshipAncestors } from "../ontology/index.js";
+import { conceptAncestors, labelId, layerOfRelationship, relationshipAncestors } from "../ontology/index.js";
 import type { Layer } from "../ontology/types.js";
 
 const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: new (opts?: object) => import("graphology-types").default };
 
-export interface NodeLabel { label: string; layer: Layer; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
+export interface NodeLabel { label: string; /** written form: `swiftui:View`, `StateHolder` */ term?: string; layer: Layer; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
 export interface MaterialNode extends GraphNode { labels: NodeLabel[] }
 export interface MaterialEdge { id: string; type: string; source: string; target: string; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; attrs?: Record<string, unknown>; evidence?: { file?: string; line?: number; construct: string }[] }
 
@@ -54,7 +54,8 @@ export class WorkspaceGraph {
   get size(): number { return this.g.size; }
 
   /** Nodes carrying `label` (or a descendant). Trusted by default; disputed ones are returned separately. */
-  withLabel(label: string, opts: { includeUntrusted?: boolean } = {}): { items: MaterialNode[]; uncertain: MaterialNode[] } {
+  withLabel(labelOrTerm: string, opts: { includeUntrusted?: boolean } = {}): { items: MaterialNode[]; uncertain: MaterialNode[] } {
+    const label = labelId(labelOrTerm) ?? labelOrTerm;
     const items: MaterialNode[] = [], uncertain: MaterialNode[] = [];
     for (const id of this.byLabel.get(label) ?? []) {
       const n = this.node(id)!;
@@ -130,10 +131,14 @@ export class WorkspaceGraph {
    * that type; a member endpoint reads as its type (`liftedFrom` keeps the original). Source edges never enter the
    * application view directly: source feeds platform, platform feeds unified.
    */
-  view(name: GraphView): WorkspaceGraph {
+  view(name: GraphView, opts: { tests?: boolean } = {}): WorkspaceGraph {
     const layers = new Set(VIEW_LAYERS[name]);
     const v = new WorkspaceGraph();
+    // test code (declared in a test source, or labelled test code on any layer) can be left out: `tests: false`
+    const TEST = ["fs.test-source", "ios.arch.test", "app.test", "ios.xctest.case", "ios.swift-testing.suite"];
+    const isTest = (n: MaterialNode) => [n, n.file ? this.node(`file:${n.file}`) : undefined].some((x) => x?.labels.some((l) => TEST.includes(l.label) && TRUSTED.has(l.status)));
     for (const n of this.nodes()) {
+      if (opts.tests === false && isTest(n)) continue;
       const labels = n.labels.filter((l) => layers.has(l.layer));
       if (name !== "source" && !labels.length) continue;
       v.addNode({ ...n, labels });

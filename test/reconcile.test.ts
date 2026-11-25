@@ -70,7 +70,7 @@ describe("ClaimStore constraints", () => {
     const s = new ClaimStore();
     s.add({ fact: { kind: "edge", subject: "a", type: "lang.inherits", object: "b" }, classifier: "syn", group: "syntax", polarity: "affirm", confidence: 0.93, evidence: [] });
     s.add({ fact: { kind: "edge", subject: "a", type: "lang.conforms", object: "b" }, classifier: "idx", group: "compiler", polarity: "affirm", confidence: 1, complete: true, evidence: [] });
-    expect(s.edges("app.extends", { from: "a" }).map((f) => (f.fact as { type: string }).type)).toEqual(["lang.conforms"]);
+    expect(s.edges("lang.specializes", { from: "a" }).map((f) => (f.fact as { type: string }).type)).toEqual(["lang.conforms"]);
   });
   it("queries match refinements", () => {
     const s = new ClaimStore();

@@ -13,7 +13,9 @@ describe("ontology", () => {
   it("refinements reach unified roots", () => {
     expect(relationshipAncestors("ios.uikit.push")).toEqual(["ios.uikit.push", "app.navigates-to", "app.depends-on"]);
     expect(unifiedRelationship("ios.swiftui.body-child")).toBe("app.renders");
-    expect(unifiedRelationship("lang.inherits")).toBe("app.extends");
+    expect(unifiedRelationship("lang.inherits")).toBeUndefined(); // source edges never refine unified ones
+    expect(relationshipAncestors("lang.inherits")).toEqual(["lang.inherits", "lang.specializes", "lang.depends-on"]);
+    expect(unifiedRelationship("ios.arch.specializes")).toBe("app.extends");
     expect(unifiedRelationship("swift.extends-type")).toBeUndefined();
   });
   it("ancestors and exclusions", () => {

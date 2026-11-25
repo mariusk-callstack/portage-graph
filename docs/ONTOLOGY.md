@@ -21,9 +21,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | Layer | Meaning | Concepts | Relationship types |
 |---|---|---|---|
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
-| `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 34 | 14 |
-| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 77 | 36 |
-| `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 31 | 4 |
+| `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 34 | 16 |
+| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 36 |
+| `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 40 | 13 |
 
 **Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.
@@ -41,9 +41,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 245 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
-- 77 relationship types: 52 emitted directly, 11 through refinements.
-- 38 unification rules, 38 relationship mappings, 47 classifiers (see CLASSIFIERS.md).
+- 252 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 80 relationship types: 52 emitted directly, 11 through refinements.
+- 40 unification rules, 33 relationship mappings, 50 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
 
@@ -175,7 +175,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.swiftui.hosting-controller` | Hosting controller | A UIHostingController subclass: a UIKit view controller that hosts SwiftUI.<br>e.g. `final class SettingsHostingController: UIHostingController<SettingsView>` | type | `ios.uikit.view-controller` | index/exact: the compiler's supertype relations reach UIHostingController, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach UIHostingController through resolved project types | `ios.rule.framework-supertypes` | defined (not present in the evaluation apps) |
 | `ios.swiftui.preview-provider` | Preview provider | A PreviewProvider (Xcode previews only, never shipped behaviour).<br>e.g. `struct ContentView_Previews: PreviewProvider` | type | — | index/exact: the compiler's supertype relations reach PreviewProvider, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach PreviewProvider through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 7, kickstarter 1) |
 | `ios.swiftui.preview` | #Preview | A #Preview macro block (a preview, not part of the app's runtime).<br>e.g. `#Preview { AppView() }` | file | — | syntax/exact: freestanding macro #Preview in the file | `ios.rule.framework-attributes` | emitted (countries 3, icecubes 10, kickstarter 17) |
-| `ios.swiftui.dynamic-property` | SwiftUI dynamic property | A property managed by SwiftUI's dynamic-property machinery: one of the SwiftUI / SwiftData wrappers below. | property | `swift.property.wrapped` | syntax/exact: property attribute in the SwiftUI wrapper table | `ios.rule.framework-attributes` | emitted via refinements |
+| `ios.swiftui.dynamic-property` | SwiftUI dynamic property | A property managed by SwiftUI's dynamic-property machinery: one of the SwiftUI / SwiftData wrappers below. | property | — | syntax/exact: property attribute in the SwiftUI wrapper table | `ios.rule.framework-attributes` | emitted via refinements |
 | `ios.swiftui.state` | @State | View-owned state (value, or an @Observable object since iOS 17). | property | `ios.swiftui.dynamic-property` | syntax/exact: property attribute @State | `ios.rule.framework-attributes` | emitted (countries 10, icecubes 253, kickstarter 27) |
 | `ios.swiftui.state-object` | @StateObject | View-owned ObservableObject (created once per view identity). | property | `ios.swiftui.dynamic-property` | syntax/exact: property attribute @StateObject | `ios.rule.framework-attributes` | emitted (icecubes 1, kickstarter 8) |
 | `ios.swiftui.observed-object` | @ObservedObject | An ObservableObject passed in and observed, not owned. | property | `ios.swiftui.dynamic-property` | syntax/exact: property attribute @ObservedObject | `ios.rule.framework-attributes` | emitted (kickstarter 6) |
@@ -210,11 +210,15 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.uikit.data-source` | Framework data source | A type that conforms to an Apple framework *DataSource protocol. | type | — | index/exact: the compiler's supertype relations reach an Apple *DataSource protocol (UITableViewDataSource, ...), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach an Apple *DataSource protocol (UITableViewDataSource, ...) through resolved project types | `ios.rule.framework-supertypes` | emitted (kickstarter 36) |
 | `ios.uikit.ib-outlet` | IBOutlet | A property annotated @IBOutlet (connected from a storyboard or xib).<br>e.g. `@IBOutlet private var titleLabel: UILabel!` | property | — | syntax/exact: attribute IBOutlet / IBOutletCollection | `ios.rule.framework-attributes` | emitted (kickstarter 371) |
 | `ios.uikit.ib-action` | IBAction | A method annotated @IBAction. | function | — | syntax/exact: attribute IBAction / IBSegueAction | `ios.rule.framework-attributes` | emitted (kickstarter 40) |
+| `ios.swiftui.view-builder` | View builder | A function or property that produces SwiftUI views: annotated @ViewBuilder or returning `some View`.<br>e.g. `var header: some View` | function, property | — | syntax/exact: @ViewBuilder attribute, or declared type / return type `some View` | `ios.rule.framework-members` | defined (not present in the evaluation apps) |
+| `ios.swiftui.body` | Body | The `body` requirement of a SwiftUI View, App, Scene (property) or ViewModifier (`body(content:)`): what the framework renders.<br>e.g. `FeedView.body` | function, property | `ios.swiftui.view-builder` | rule/exact: member named body on a type labelled SwiftUI view / app / scene / view modifier | `ios.rule.framework-members` | defined (not present in the evaluation apps) |
+| `ios.uikit.lifecycle-method` | Lifecycle method | An override of a UIViewController or UIView lifecycle method (viewDidLoad, viewWillAppear, layoutSubviews, prepare(for:sender:), …): code UIKit calls at a defined moment.<br>e.g. `override func viewDidLoad()` | function | — | rule/exact: `override func` with a lifecycle name on a type labelled view controller / UIKit view | `ios.rule.framework-members` | defined (not present in the evaluation apps) |
+| `ios.uikit.app-lifecycle-method` | App lifecycle method | A UIApplicationDelegate or UIWindowSceneDelegate method (application(_:didFinishLaunchingWithOptions:), scene(_:willConnectTo:options:), sceneDidBecomeActive, …) implemented by an app or scene delegate.<br>e.g. `func sceneDidBecomeActive(_:)` | function | — | rule/exact: method with a UIApplicationDelegate / UIWindowSceneDelegate name on a type labelled app / scene delegate | `ios.rule.framework-members` | defined (not present in the evaluation apps) |
 | `ios.ib.scene` | Storyboard scene | A view controller scene in a storyboard, with its customClass, storyboard identifier and whether it is the initial scene. | resource | — | ib-xml/exact: <scene><objects><viewController customClass=... storyboardIdentifier=...> | `ios.ib.storyboard` | emitted (kickstarter 34) |
 | `ios.ib.initial-scene` | Initial storyboard scene | The scene named by the storyboard's initialViewController. | resource | `ios.ib.scene` | ib-xml/exact: <document initialViewController=id> | `ios.ib.storyboard` | emitted (kickstarter 7) |
 | `ios.ib.nib-view` | XIB root object | A top-level view or view controller in a xib, with its customClass. | resource | — | ib-xml/exact: top-level <objects> children of a .xib with customClass | `ios.ib.storyboard` | defined (not present in the evaluation apps) |
 | `ios.combine.observable-object` | ObservableObject | A class that conforms to ObservableObject.<br>e.g. `final class ProfileViewModel: ObservableObject` | type | — | index/exact: the compiler's supertype relations reach Combine.ObservableObject, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach Combine.ObservableObject through resolved project types | `ios.rule.framework-supertypes` | emitted (countries 1, kickstarter 14) |
-| `ios.combine.published` | @Published | A property annotated @Published (emits on change). | property | `swift.property.wrapped` | syntax/exact: attribute Published | `ios.rule.framework-attributes` | emitted (kickstarter 36) |
+| `ios.combine.published` | @Published | A property annotated @Published (emits on change). | property | — | syntax/exact: attribute Published | `ios.rule.framework-attributes` | emitted (kickstarter 36) |
 | `ios.observation.observable` | @Observable | A class annotated @Observable (Observation framework, iOS 17), or a TCA @ObservableState / Perception @Perceptible type.<br>e.g. `@MainActor @Observable final class RouterPath` | type | — | syntax/exact: attribute Observable (also ObservableState, Perceptible)<br>index/exact: the compiler index records the Observation.Observable conformance the macro synthesises | `ios.rule.framework-attributes`, `ios.rule.framework-supertypes` | emitted (icecubes 43, kickstarter 6) |
 | `ios.observation.tracked` | Tracked stored property | A stored instance var of an @Observable class not marked @ObservationIgnored (reads of it are tracked). | property | — | syntax/exact: stored instance var in an @Observable class, no @ObservationIgnored | `ios.rule.framework-attributes` | emitted (icecubes 291, kickstarter 32) |
 | `ios.swiftdata.model` | SwiftData model | A class annotated @Model.<br>e.g. `@Model class Draft` | type | — | syntax/exact: attribute Model | `ios.rule.framework-attributes` | emitted (countries 3, icecubes 5) |
@@ -271,6 +275,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.arch.di.container` | Dependency container (iOS evidence) | An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator).<br>e.g. `DIContainer (Countries)` | type | — | structure/high: holds three or more service-typed stored properties and is injected / passed to many types<br>naming/low: name ends Container / Dependencies / Environment / Resolver / Assembly | `ios.arch.di`, `ios.naming.roles` | defined (not present in the evaluation apps) |
 | `ios.arch.test` | Test code (iOS evidence) | Code that exists to test the app. | type, file, function | — | structure/high: declared in test code (test target or test folder) | `ios.arch.tests` | defined (not present in the evaluation apps) |
 | `ios.arch.test.mock` | Test double (iOS evidence) | A mock, stub, fake or spy standing in for a real dependency.<br>e.g. `MockedCountriesWebRepository` | type | `ios.arch.test` | structure/high: declared in test code or a mocks folder and conforms to / subclasses a project protocol or class<br>naming/low: name starts or ends Mock / Stub / Fake / Spy | `ios.arch.tests` | defined (not present in the evaluation apps) |
+| `ios.arch.data.model.error` | Error model (iOS evidence) | A type that represents a failure.<br>e.g. `enum APIError: Error` | type | `ios.arch.data.model` | rule/high: conforms to Error; not UI, not a service, not test code | `ios.arch.errors` | defined (not present in the evaluation apps) |
+| `ios.arch.test-only` | Test-only (iOS evidence) | Reachable only from test code. | type, file | — | structure/high: all incoming references come from test code | `ios.arch.reach` | defined (not present in the evaluation apps) |
+| `ios.arch.unreachable` | Unreachable (iOS evidence) | Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).<br>*Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.* | type | — | structure/medium: no incoming dependency edges and no framework entry evidence | `ios.arch.reach` | defined (not present in the evaluation apps) |
 
 ### L4 — Unified application semantics
 
@@ -302,7 +309,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `app.data.model` | Data model | A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models.<br>e.g. `struct Country: Codable`<br>excludes `app.ui`, `app.service`, `app.state.holder`, `app.navigation.coordinator` | type | — | derived/high: from ios.arch.data.model | `unify.labels` | emitted (countries 1, icecubes 82, kickstarter 225) |
 | `app.data.model.dto` | DTO | A data model that mirrors a transport payload (decoded from / encoded to a network or file format). | type | `app.data.model` | derived/high: from ios.arch.data.model.dto | `unify.labels` | emitted (countries 2, icecubes 10, kickstarter 988) |
 | `app.data.model.entity` | Persistent entity | A data model stored in a database.<br>e.g. `@Model class Draft` | type | `app.data.model` | derived/high: from ios.swiftdata.model / ios.coredata.managed-object / ios.grdb.record / ios.realm.object | `unify.labels` | emitted (countries 3, icecubes 5) |
-| `app.data.model.error` | Error model | A type that represents a failure.<br>e.g. `enum APIError: Error` | type | `app.data.model` | derived/high: from swift.error | `unify.labels` | emitted (countries 2, icecubes 11, kickstarter 7) |
+| `app.data.model.error` | Error model | A type that represents a failure.<br>e.g. `enum APIError: Error` | type | `app.data.model` | derived/high: from ios.arch.data.model.error<br>derived/high: from swift.error | `unify.labels` | emitted (countries 2, icecubes 11, kickstarter 7) |
 | `app.di.container` | Dependency container | An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator).<br>e.g. `DIContainer (Countries)`<br>excludes `app.ui`, `app.data.model` | type | — | derived/high: from ios.arch.di.container | `unify.labels` | emitted (countries 2, kickstarter 1) |
 | `app.test` | Test code | Code that exists to test the app. | type, file, function | — | derived/high: from ios.arch.test<br>derived/high: from ios.xctest.case / ios.swift-testing.suite / fs.test-source | `unify.labels` | emitted (countries 54, icecubes 39, kickstarter 1166) |
 | `app.test.mock` | Test double | A mock, stub, fake or spy standing in for a real dependency.<br>e.g. `MockedCountriesWebRepository` | type | `app.test` | derived/high: from ios.arch.test.mock | `unify.labels` | emitted (countries 41, icecubes 7, kickstarter 431) |
@@ -314,8 +321,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `app.root-view` | Root view | The first UI a scene shows. | type | — | structure/high: target of a scene-root edge | `unify.reach` | emitted (countries 1, icecubes 3) |
 | `app.navigation-destination` | Navigation destination | The target of at least one navigation edge. | type | — | structure/high: in-degree of app.navigates-to > 0 | `unify.reach` | emitted (countries 2, icecubes 57, kickstarter 52) |
 | `app.deeplink-handler` | Deep-link handler | Code that receives an opened URL or user activity. | type, function | — | structure/high: source of app.handles-deeplink | `unify.reach` | emitted (countries 1, icecubes 1, kickstarter 2) |
-| `app.test-only` | Test-only | Reachable only from test code. | type, file | — | structure/high: all incoming references come from test code | `unify.reach` | emitted (kickstarter 19) |
-| `app.unreachable` | Unreachable | Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).<br>*Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.* | type | — | structure/medium: no incoming dependency edges and no framework entry evidence | `unify.reach` | emitted (icecubes 2, kickstarter 77) |
+| `app.test-only` | Test-only | Reachable only from test code. | type, file | — | derived/high: from ios.arch.test-only | `unify.labels` | emitted (kickstarter 19) |
+| `app.unreachable` | Unreachable | Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).<br>*Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.* | type | — | derived/high: from ios.arch.unreachable | `unify.labels` | emitted (icecubes 2, kickstarter 77) |
 
 ## Relationship types
 
@@ -328,30 +335,32 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `build.compiles` | compiles | Target A compiles source file B. | — | target → file | none — membership, not dependency (a file does not depend on its target) | `ios.manifest.xcodeproj`, `ios.manifest.swiftpm` | emitted (countries 124, icecubes 419, kickstarter 2040) |
 | `build.bundles` | bundles resource | Target A copies resource file B into its product. | — | target → file | none — membership | `ios.manifest.xcodeproj`, `ios.manifest.swiftpm` | emitted (countries 6, icecubes 52, kickstarter 1617) |
 | `build.produces` | produces module | Target A produces module B. | — | target → module | none — identity of a build product | `ios.manifest.xcodeproj`, `ios.manifest.swiftpm` | emitted (countries 4, icecubes 24, kickstarter 29) |
-| `build.depends-on` | target depends on | Target A depends on target / package product / module B at build time. | `app.depends-on` | target → target/module/external | `app.depends-on` | `ios.manifest.xcodeproj`, `ios.manifest.swiftpm` | emitted (countries 6, icecubes 105, kickstarter 105) |
-| `build.embeds` | embeds | App target A embeds extension / framework / watch target B in its bundle. | `build.depends-on` | target → target | `app.depends-on` | `ios.manifest.xcodeproj` | emitted (icecubes 4, kickstarter 1) |
+| `build.depends-on` | target depends on | Target A depends on target / package product / module B at build time. | — | target → target/module/external | none —  | `ios.manifest.xcodeproj`, `ios.manifest.swiftpm` | emitted (countries 6, icecubes 105, kickstarter 105) |
+| `build.embeds` | embeds | App target A embeds extension / framework / watch target B in its bundle. | `build.depends-on` | target → target | none —  | `ios.manifest.xcodeproj` | emitted (icecubes 4, kickstarter 1) |
 | `build.configured-by` | configured by | Target A is configured by Info.plist / entitlements / xcconfig file B. | — | target → file | none — configuration binding | `ios.manifest.xcodeproj` | emitted (icecubes 10, kickstarter 4) |
-| `build.principal-class` | principal class | Extension target A names type B as its NSExtensionPrincipalClass (or main storyboard / scene delegate class in Info.plist). | `app.hosts` | target → type/resource | `app.hosts` | `ios.manifest.plist` | emitted (icecubes 3, kickstarter 5) |
+| `build.principal-class` | principal class | Extension target A names type B as its NSExtensionPrincipalClass (or main storyboard / scene delegate class in Info.plist). | — | target → type/resource | none —  | `ios.manifest.plist` | emitted (icecubes 3, kickstarter 5) |
 | `build.declares-url-scheme` | declares URL scheme | Target A's Info.plist registers a URL scheme / associated domain (attribute `scheme`).<br>attrs: scheme = the scheme or domain | — | target → file | none — OS registration; the in-app half is app.handles-deeplink | `ios.manifest.plist` | emitted (icecubes 1, kickstarter 2) |
 
 ### L1 — Language (Swift, Objective-C)
 
 | Relationship | Name | Definition | Refines | Source → target (expected labels) | Unified | Classifiers | Status |
 |---|---|---|---|---|---|---|---|
+| `lang.depends-on` | code depends on | Code in A needs B: it names, calls, constructs, reads, writes, overrides or imports it. The root of source-level dependencies. | — | file/type/function/property → module/type/function/property/enum-case/external | none —  | `swift.index.references`, `swift.syntax.references`, `swift.index.relations`, `swift.syntax.decls`, `objc.text.decls`, `swift.syntax.supertypes` | emitted via refinements |
+| `lang.specializes` | specializes (type system) | Type A subclasses or conforms to B. | `lang.depends-on` | type → type/external | none —  | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls` | emitted via refinements |
 | `lang.declares` | declares | File A contains the declaration of B (a type, top-level function or global). | — | file → type/function/property/enum-case | none — physical location of a declaration | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros` | emitted (countries 174, icecubes 891, kickstarter 6310) |
 | `lang.has-member` | has member | Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension. | — | type → type/function/property/enum-case | none — structural containment | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros` | emitted (countries 866, icecubes 6165, kickstarter 34309) |
 | `swift.extends-type` | extends (Swift extension) | File A contains an `extension B` that adds members or conformances to type B.<br>e.g. `extension AppView: Sendable` | — | file → type/external | none — adding members to a type is not specialization; the conformances it adds are separate lang.conforms edges | `swift.syntax.decls` | emitted (countries 43, icecubes 135, kickstarter 709) |
 | `swift.expands-to` | expands to | The macro on declaration (or file) A generates declaration B at compile time (attribute `macro`).<br>attrs: macro = the macro name<br>e.g. `@Entry var isCompact → __Key_isCompact` | — | type/property/function/file → type/property/function | none — compile-time code generation: the generated code has no application meaning of its own; its conformances and references are ordinary edges | `swift.macro.expansion`, `swift.index.macros` | emitted (countries 326, icecubes 864, kickstarter 132) |
-| `lang.inherits` | inherits from | Class A's superclass is B.<br>e.g. `class AppDelegate: UIResponder` | `app.extends` | type → type/external | `app.extends` | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls` | emitted (countries 11, icecubes 34, kickstarter 754) |
-| `lang.conforms` | conforms to | Type A conforms to protocol B (declared on the type or in any extension of it), or protocol A refines protocol B.<br>e.g. `struct AppView: View` | `app.extends` | type → type/external | `app.extends` | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls`, `swift.macro.expansion` | emitted (countries 124, icecubes 1146, kickstarter 3233) |
-| `lang.overrides` | overrides | Method A overrides method B. | `app.depends-on` | function/property → function/property/external | `app.depends-on` | `swift.index.relations` | emitted (countries 72, icecubes 269, kickstarter 3769) |
-| `lang.references` | references type | Declaration A names type B (annotation, generic argument, static member access, cast). | `app.depends-on` | type/function/property/file → type/external | `app.depends-on` | `swift.index.references`, `swift.syntax.references` | emitted (countries 609, icecubes 4011, kickstarter 34605) |
-| `lang.instantiates` | instantiates | Code in A constructs an instance of B (calls one of its initializers).<br>e.g. `let vc = ProjectPageViewController()` | `app.calls` | type/function/property/file → type/external | `app.calls` | `swift.index.references`, `swift.syntax.references` | emitted (countries 244, icecubes 940, kickstarter 6508) |
-| `lang.calls` | calls function | Code in A calls function or method B. | `app.calls` | type/function/property/file → function/external | `app.calls` | `swift.index.references`, `swift.syntax.references` | emitted (countries 355, icecubes 1491, kickstarter 18376) |
-| `lang.reads` | reads property | Code in A reads property B. | `app.depends-on` | type/function/property/file → property/enum-case/external | `app.depends-on` | `swift.index.references` | defined (not present in the evaluation apps) |
-| `lang.writes` | writes property | Code in A assigns property B. | `app.depends-on` | type/function/property/file → property/external | `app.depends-on` | `swift.index.references` | defined (not present in the evaluation apps) |
-| `lang.has-type` | has type | Property A is declared with (or initialised to) type B. | `lang.references` | property → type/external | `app.depends-on` | `swift.syntax.references`, `swift.index.references` | emitted (countries 90, icecubes 865, kickstarter 4312) |
-| `lang.imports` | imports | File A imports module B. | `app.depends-on` | file → module/external | `app.depends-on` | `swift.syntax.decls`, `objc.text.decls` | emitted (countries 147, icecubes 1557, kickstarter 6735) |
+| `lang.inherits` | inherits from | Class A's superclass is B.<br>e.g. `class AppDelegate: UIResponder` | `lang.specializes` | type → type/external | none —  | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls` | emitted (countries 11, icecubes 34, kickstarter 754) |
+| `lang.conforms` | conforms to | Type A conforms to protocol B (declared on the type or in any extension of it), or protocol A refines protocol B.<br>e.g. `struct AppView: View` | `lang.specializes` | type → type/external | none —  | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls`, `swift.macro.expansion` | emitted (countries 124, icecubes 1146, kickstarter 3233) |
+| `lang.overrides` | overrides | Method A overrides method B. | `lang.depends-on` | function/property → function/property/external | none —  | `swift.index.relations` | emitted (countries 72, icecubes 269, kickstarter 3769) |
+| `lang.references` | references type | Declaration A names type B (annotation, generic argument, static member access, cast). | `lang.depends-on` | type/function/property/file → type/external | none —  | `swift.index.references`, `swift.syntax.references` | emitted (countries 609, icecubes 4011, kickstarter 34605) |
+| `lang.instantiates` | instantiates | Code in A constructs an instance of B (calls one of its initializers).<br>e.g. `let vc = ProjectPageViewController()` | `lang.depends-on` | type/function/property/file → type/external | none —  | `swift.index.references`, `swift.syntax.references` | emitted (countries 244, icecubes 940, kickstarter 6508) |
+| `lang.calls` | calls function | Code in A calls function or method B. | `lang.depends-on` | type/function/property/file → function/external | none —  | `swift.index.references`, `swift.syntax.references` | emitted (countries 355, icecubes 1491, kickstarter 18376) |
+| `lang.reads` | reads property | Code in A reads property B. | `lang.depends-on` | type/function/property/file → property/enum-case/external | none —  | `swift.index.references` | defined (not present in the evaluation apps) |
+| `lang.writes` | writes property | Code in A assigns property B. | `lang.depends-on` | type/function/property/file → property/external | none —  | `swift.index.references` | defined (not present in the evaluation apps) |
+| `lang.has-type` | has type | Property A is declared with (or initialised to) type B. | `lang.references` | property → type/external | none —  | `swift.syntax.references`, `swift.index.references` | emitted (countries 90, icecubes 865, kickstarter 4312) |
+| `lang.imports` | imports | File A imports module B. | `lang.depends-on` | file → module/external | none —  | `swift.syntax.decls`, `objc.text.decls` | emitted (countries 147, icecubes 1557, kickstarter 6735) |
 
 ### L2 — Framework (iOS SDK and third-party)
 
@@ -364,7 +373,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.swiftui.hosts-root-view` | hosts SwiftUI root view | Code in A creates a UIHostingController (or subclass) whose rootView is SwiftUI view B; or hosting-controller subclass A is generic over B.<br>attrs: bridge = uikit→swiftui<br>e.g. `UIHostingController(rootView: SettingsView())` | `app.renders` | type/function/property/file → type (ios.swiftui.view) | `app.renders` | `ios.uikit.composition` | emitted (kickstarter 22) |
 | `ios.swiftui.wraps-uikit` | wraps UIKit | Representable A returns UIKit view or controller B from makeUIView / makeUIViewController.<br>attrs: bridge = swiftui→uikit | `app.renders` | type (ios.swiftui.representable) → type/external (ios.uikit.view, ios.uikit.view-controller) | `app.renders` | `ios.uikit.composition` | emitted (icecubes 6, kickstarter 2) |
 | `ios.ib.custom-class` | IB custom class | Storyboard scene / xib object A is an instance of class B. | — | resource → type/external | none — identity binding between a nib object and its class; the class carries the semantics | `ios.ib.storyboard` | emitted (kickstarter 34) |
-| `ios.ib.outlet` | outlet type | Type A has an @IBOutlet of type B. | `lang.references` | type → type/external | `app.depends-on` | `ios.ib.storyboard` | emitted (kickstarter 209) |
+| `ios.ib.outlet` | outlet type | Type A has an @IBOutlet of type B. | `app.depends-on` | type → type/external | `app.depends-on` | `ios.ib.storyboard` | emitted (kickstarter 209) |
 | `ios.swiftui.scene-root` | scene root | App or Scene A shows view B as a WindowGroup / Window / DocumentGroup root.<br>attrs: slot = scene-root<br>e.g. `WindowGroup { AppView() }` | `app.hosts` | type (ios.swiftui.app, ios.swiftui.scene) → type (ios.swiftui.view) | `app.hosts` | `ios.swiftui.composition` | emitted (countries 1, icecubes 3) |
 | `ios.swiftui.tab` | tab | View A's TabView shows view B as a tab.<br>attrs: slot = tab<br>e.g. `TabView { TimelineTab().tabItem { ... } }` | `app.hosts` | type/function/property/file (ios.swiftui.view) → type (ios.swiftui.view) | `app.hosts` | `ios.swiftui.composition` | defined (not present in the evaluation apps) |
 | `ios.swiftui.stack-root` | navigation stack root | View A's NavigationStack / NavigationView / NavigationSplitView shows view B as its root or a column.<br>attrs: slot = root \| column<br>e.g. `NavigationStack { CountriesList() }` | `app.hosts` | type/function/property/file (ios.swiftui.view) → type (ios.swiftui.view) | `app.hosts` | `ios.swiftui.composition` | emitted (icecubes 11) |
@@ -401,6 +410,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.arch.navigates-via-call` | navigates through a call | UI type A calls a function (of a coordinator, router or helper, up to two call hops away) that pushes or presents screen B.<br>attrs: via = flow; hops = 1 \| 2 | `app.navigates-to` | type (app.ui) → type/resource/external (app.screen) | `app.navigates-to` | `ios.arch.flow` | defined (not present in the evaluation apps) |
 | `ios.arch.calls` | role calls role | Code of project type A (methods, initializers, properties, members rolled up) calls or constructs project type B, and both carry a platform role (a framework construct or an iOS architectural role). The platform reading of source-level calls; only where no more specific platform edge links A to B.<br>e.g. `a view model calls a repository` | `app.calls` | type → type | `app.calls` | `ios.arch.dependencies` | defined (not present in the evaluation apps) |
 | `ios.arch.uses` | role uses role | Code of project type A references project type B (a property type, an annotation, a read or write) without calling it, and both carry a platform role. Only where no call or more specific platform edge links A to B.<br>e.g. `a screen holds a service` | `app.depends-on` | type → type | `app.depends-on` | `ios.arch.dependencies` | defined (not present in the evaluation apps) |
+| `ios.arch.specializes` | role specializes role | Project type A subclasses or conforms to project type B, and both carry a platform role (a screen built on a base screen, a service implementing a service protocol).<br>e.g. `FeedViewController: BaseListViewController` | `app.extends` | type → type | `app.extends` | `ios.arch.dependencies` | defined (not present in the evaluation apps) |
 | `ios.arch.coordinator-starts` | coordinator starts | Coordinator A creates and starts child coordinator B. | `app.depends-on` | type (ios.arch.coordinator) → type (ios.arch.coordinator) | `app.depends-on` | `ios.arch.coordinators` | proposed |
 
 ### L4 — Unified application semantics
@@ -408,8 +418,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | Relationship | Name | Definition | Refines | Source → target (expected labels) | Unified | Classifiers | Status |
 |---|---|---|---|---|---|---|---|
 | `app.depends-on` | depends on | A needs B to build or run. The most general dependency; every structural, language and framework dependency refines it, at its own level (target → target, type → type).<br>*DEPENDS_ON exists at several abstraction levels; the endpoints' kinds say which. Query by parent to get all.* | — | target/module/file/type/function/property/resource → target/module/file/type/function/property/enum-case/resource/external | (unified) | `unify.relationships` | emitted via refinements |
-| `app.extends` | specializes | A is a specialization of B: subclassing or protocol conformance. A type-system dependency.<br>*Extending a type with a Swift extension is NOT specialization: `swift.extends-type` has no unified parent.* | `app.depends-on` | type → type/external | (unified) | `unify.relationships` | emitted via refinements |
-| `app.calls` | calls | Code in A invokes behaviour defined by B. | `app.depends-on` | type/function/property/file → function/type/external | (unified) | `unify.relationships` | emitted via refinements |
+| `app.extends` | specializes | A is a specialization of B: subclassing or protocol conformance. A type-system dependency.<br>*Extending a type with a Swift extension is NOT specialization: `swift.extends-type` has no unified parent.* | `app.depends-on` | type → type/external | (unified) | `unify.relationships` | defined (not present in the evaluation apps) |
+| `app.calls` | calls | Code in A invokes behaviour defined by B. | `app.depends-on` | type/function/property/file → function/type/external | (unified) | `unify.relationships` | defined (not present in the evaluation apps) |
 | `app.renders` | renders | A's user interface includes B's user interface (composition, embedding, hosting across UI toolkits).<br>attrs: conditional = true when inside if / switch / optional binding; bridge = uikit→swiftui or swiftui→uikit; via = body \| builder \| subview \| child \| cell \| root-view | `app.depends-on` | type/function/property/file (app.ui) → type/external/resource (app.ui) | (unified) | `unify.relationships` | emitted via refinements |
 | `app.navigates-to` | navigates to | Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).<br>attrs: presentation = push \| modal \| sheet \| full-screen \| popover \| detail \| replace \| segue \| link; conditional = true; via = flow (through calls)<br>*A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.* | `app.depends-on` | type/function/property/file/resource (app.ui, app.navigation.coordinator) → type/resource/external (app.screen) | (unified) | `unify.relationships` | emitted (icecubes 225, kickstarter 15) |
 | `app.presents-dialog` | presents dialog | A shows transient dialog B (alert, confirmation, action sheet) over itself. | `app.depends-on` | type/function/property/file → type/external (app.dialog) | (unified) | `unify.relationships` | emitted via refinements |
@@ -535,6 +545,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.appintents.intent`
 - `ios.appintents.shortcuts-provider`
 - `ios.combine.observable-object`
+- `ios.combine.published`
 - `ios.coredata.managed-object`
 - `ios.extension.principal`
 - `ios.external.delegate`
@@ -553,6 +564,19 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.swift-testing.suite`
 - `ios.swiftdata.model`
 - `ios.swiftui.app`
+- `ios.swiftui.dynamic-property`
+  - `ios.swiftdata.query`
+  - `ios.swiftui.app-storage`
+  - `ios.swiftui.bindable`
+  - `ios.swiftui.binding`
+  - `ios.swiftui.environment`
+  - `ios.swiftui.environment-object`
+  - `ios.swiftui.focus-state`
+  - `ios.swiftui.namespace`
+  - `ios.swiftui.observed-object`
+  - `ios.swiftui.scene-storage`
+  - `ios.swiftui.state`
+  - `ios.swiftui.state-object`
 - `ios.swiftui.environment-entry`
 - `ios.swiftui.environment-key`
 - `ios.swiftui.layout`
@@ -567,13 +591,17 @@ This is the complete vocabulary of node classifications (concepts) and relations
   - `ios.swiftui.representable`
     - `ios.swiftui.representable.view`
     - `ios.swiftui.representable.view-controller`
+- `ios.swiftui.view-builder`
+  - `ios.swiftui.body`
 - `ios.swiftui.view-modifier`
 - `ios.tca.dependency-client`
 - `ios.tca.reducer`
 - `ios.texture.node`
+- `ios.uikit.app-lifecycle-method`
 - `ios.uikit.data-source`
 - `ios.uikit.ib-action`
 - `ios.uikit.ib-outlet`
+- `ios.uikit.lifecycle-method`
 - `ios.uikit.view`
   - `ios.uikit.view.collection-cell`
   - `ios.uikit.view.control`
@@ -593,20 +621,6 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.widgetkit.widget`
 - `ios.widgetkit.widget-bundle`
 - `ios.xctest.case`
-    - `ios.combine.published`
-    - `ios.swiftui.dynamic-property`
-      - `ios.swiftdata.query`
-      - `ios.swiftui.app-storage`
-      - `ios.swiftui.bindable`
-      - `ios.swiftui.binding`
-      - `ios.swiftui.environment`
-      - `ios.swiftui.environment-object`
-      - `ios.swiftui.focus-state`
-      - `ios.swiftui.namespace`
-      - `ios.swiftui.observed-object`
-      - `ios.swiftui.scene-storage`
-      - `ios.swiftui.state`
-      - `ios.swiftui.state-object`
 
 **L3 — iOS architecture**
 
@@ -617,6 +631,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.arch.coordinator`
 - `ios.arch.data.model`
   - `ios.arch.data.model.dto`
+  - `ios.arch.data.model.error`
 - `ios.arch.di.container`
 - `ios.arch.embedded-controller`
 - `ios.arch.environment-state`
@@ -639,6 +654,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.arch.tca.feature`
 - `ios.arch.test`
   - `ios.arch.test.mock`
+- `ios.arch.test-only`
+- `ios.arch.unreachable`
 - `ios.arch.view-model.observable`
 - `ios.arch.view-model.reactive`
 
@@ -687,8 +704,6 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 Cross-layer IS-A edges (a child on a higher layer than its parent):
 
-- `ios.swiftui.dynamic-property` (L2.framework) IS-A `swift.property.wrapped` (L1.language)
-- `ios.combine.published` (L2.framework) IS-A `swift.property.wrapped` (L1.language)
 
 ### Relationship refinement hierarchy
 
@@ -697,13 +712,9 @@ A query for a parent type matches every refinement below it.
 - `app.depends-on` — depends on
   - `app.calls` — calls
     - `ios.arch.calls` — role calls role
-    - `lang.calls` — calls function
-    - `lang.instantiates` — instantiates
   - `app.extends` — specializes
-    - `lang.conforms` — conforms to
-    - `lang.inherits` — inherits from
+    - `ios.arch.specializes` — role specializes role
   - `app.hosts` — hosts
-    - `build.principal-class` — principal class
     - `ios.ib.embed` — storyboard embed
     - `ios.swiftui.scene-root` — scene root
     - `ios.swiftui.stack-root` — navigation stack root
@@ -744,18 +755,10 @@ A query for a parent type matches every refinement below it.
     - `ios.uikit.add-child` — embeds child controller
     - `ios.uikit.add-subview` — adds subview
     - `ios.uikit.registers-cell` — registers cell
-  - `build.depends-on` — target depends on
-    - `build.embeds` — embeds
   - `ios.arch.coordinator-starts` — coordinator starts
   - `ios.arch.uses` — role uses role
+  - `ios.ib.outlet` — outlet type
   - `ios.tca.scope` — TCA scope
-  - `lang.imports` — imports
-  - `lang.overrides` — overrides
-  - `lang.reads` — reads property
-  - `lang.references` — references type
-    - `ios.ib.outlet` — outlet type
-    - `lang.has-type` — has type
-  - `lang.writes` — writes property
 - `app.handles-deeplink` — handles deep link
   - `ios.swiftui.on-open-url` — onOpenURL
   - `ios.uikit.open-url-delegate` — openURL delegate
@@ -764,10 +767,25 @@ A query for a parent type matches every refinement below it.
 - `build.configured-by` — configured by
 - `build.declares-target` — declares target
 - `build.declares-url-scheme` — declares URL scheme
+- `build.depends-on` — target depends on
+  - `build.embeds` — embeds
+- `build.principal-class` — principal class
 - `build.produces` — produces module
 - `fs.contains` — contains
 - `ios.ib.custom-class` — IB custom class
 - `lang.declares` — declares
+- `lang.depends-on` — code depends on
+  - `lang.calls` — calls function
+  - `lang.imports` — imports
+  - `lang.instantiates` — instantiates
+  - `lang.overrides` — overrides
+  - `lang.reads` — reads property
+  - `lang.references` — references type
+    - `lang.has-type` — has type
+  - `lang.specializes` — specializes (type system)
+    - `lang.conforms` — conforms to
+    - `lang.inherits` — inherits from
+  - `lang.writes` — writes property
 - `lang.has-member` — has member
 - `swift.expands-to` — expands to
 - `swift.extends-type` — extends (Swift extension)
@@ -807,12 +825,11 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 | `u.store.tca` | `app.state.holder` | `ios.arch.tca.feature` | always | reducer, state, action, effects | a TCA reducer is both per-feature logic and composable state; neither view model nor store alone fits, so it unifies to the parent | 0.9 |
 | `u.db` | `app.data.source.database` | `ios.arch.persistence-stack` | always | Core Data / SwiftData / GRDB / Realm | — | 0.9 |
 | `u.entity` | `app.data.model.entity` | `ios.swiftdata.model`, `ios.coredata.managed-object`, `ios.grdb.record`, `ios.realm.object` | not test code | persistence framework | — | 0.95 |
-| `u.error` | `app.data.model.error` | `swift.error` | not UI, not a service, not test code | — | — | 0.9 |
-| `u.entry.app` | `app.entry.app` | `ios.swiftui.app`, `swift.main-entry` | a SwiftUI App, or an @main / @UIApplicationMain app delegate | SwiftUI App vs UIKit app delegate lifecycle | — | 0.99 |
+| `u.entry.app` | `app.entry.app` | `ios.swiftui.app`, `ios.uikit.app-delegate` | a SwiftUI App, or an app delegate that is the @main / @UIApplicationMain entry (an extension's @main bundle or a command-line @main is not the app entry) | SwiftUI App vs UIKit app delegate lifecycle | — | 0.99 |
 | `u.entry.lifecycle` | `app.entry.lifecycle` | `ios.uikit.app-delegate`, `ios.uikit.scene-delegate` | not test code | app vs scene | — | 0.99 |
 | `u.entry.extension` | `app.entry.extension` | `ios.extension.principal`, `ios.widgetkit.widget-bundle` | always | extension point | — | 0.95 |
 | `u.entry.intent` | `app.entry.intent` | `ios.appintents.intent` | not test code | — | — | 0.95 |
-| `u.test` | `app.test` | `ios.xctest.case`, `ios.swift-testing.suite`, `fs.test-source` | always | XCTest vs Swift Testing | — | 0.99 |
+| `u.test` | `app.test` | `ios.xctest.case`, `ios.swift-testing.suite` | always | XCTest vs Swift Testing | — | 0.99 |
 | `u.twin.service` | `app.service` | `ios.arch.service` | always | the iOS evidence on the L3 twin | — | 1 |
 | `u.twin.service.use-case` | `app.service.use-case` | `ios.arch.service.use-case` | always | the iOS evidence on the L3 twin | — | 1 |
 | `u.twin.data.repository` | `app.data.repository` | `ios.arch.data.repository` | always | the iOS evidence on the L3 twin | — | 1 |
@@ -826,6 +843,9 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 | `u.twin.di.container` | `app.di.container` | `ios.arch.di.container` | always | the iOS evidence on the L3 twin | — | 1 |
 | `u.twin.test` | `app.test` | `ios.arch.test` | always | the iOS evidence on the L3 twin | — | 1 |
 | `u.twin.test.mock` | `app.test.mock` | `ios.arch.test.mock` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.data.model.error` | `app.data.model.error` | `ios.arch.data.model.error` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.test-only` | `app.test-only` | `ios.arch.test-only` | always | the iOS evidence on the L3 twin | — | 1 |
+| `u.twin.unreachable` | `app.unreachable` | `ios.arch.unreachable` | always | the iOS evidence on the L3 twin | — | 1 |
 
 ### Relationship mappings (subsumption + normalised attributes)
 
@@ -852,7 +872,6 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 | `ios.swiftui.stack-root` | `app.hosts` | slot=root | A stack shows its root. |
 | `ios.uikit.root` | `app.hosts` | slot=root | Root assignment replaces the window / stack content. |
 | `ios.ib.embed` | `app.hosts` | — | Embed / relationship segues define containment. |
-| `build.principal-class` | `app.hosts` | slot=extension-root | The extension hosts its principal class. |
 | `ios.swiftui.owns-state-object` | `app.owns-state` | — | Exact: lifetime tied to the view. |
 | `ios.swiftui.state-observable` | `app.owns-state` | — | Exact (iOS 17 Observation). |
 | `ios.uikit.holds-view-model` | `app.owns-state` | — | The controller's stored property holds the object for its lifetime. |
@@ -865,10 +884,6 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 | `ios.swiftui.provides-environment` | `app.provides` | — | Provider side of environment injection. |
 | `ios.swiftui.on-open-url` | `app.handles-deeplink` | — | In-app URL handling; the OS registration is build.declares-url-scheme. |
 | `ios.uikit.open-url-delegate` | `app.handles-deeplink` | — | Delegate-based URL handling. |
-| `lang.inherits` | `app.extends` | — | Exact. |
-| `lang.conforms` | `app.extends` | — | Protocol conformance is interface specialization. |
-| `lang.calls` | `app.calls` | — | Exact. |
-| `lang.instantiates` | `app.calls` | — | Construction calls an initializer. |
 
 ### Platform relationships with no unified equivalent
 
@@ -891,13 +906,13 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 
 | Unified type | Refinements (level) |
 |---|---|
-| `app.depends-on` | `build.depends-on` (L0), `build.embeds` (L0), `build.principal-class` (L0), `lang.inherits` (L1), `lang.conforms` (L1), `lang.overrides` (L1), `lang.references` (L1), `lang.instantiates` (L1), `lang.calls` (L1), `lang.reads` (L1), `lang.writes` (L1), `lang.has-type` (L1), `lang.imports` (L1), `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.coordinator-starts` (L3) |
-| `app.extends` | `lang.inherits` (L1), `lang.conforms` (L1) |
-| `app.calls` | `lang.instantiates` (L1), `lang.calls` (L1), `ios.arch.calls` (L3) |
+| `app.depends-on` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.specializes` (L3), `ios.arch.coordinator-starts` (L3) |
+| `app.extends` | `ios.arch.specializes` (L3) |
+| `app.calls` | `ios.arch.calls` (L3) |
 | `app.renders` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2) |
 | `app.navigates-to` | `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.ib.segue` (L2), `ios.arch.navigates-via-call` (L3) |
 | `app.presents-dialog` | `ios.uikit.present-dialog` (L2) |
-| `app.hosts` | `build.principal-class` (L0), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.ib.embed` (L2) |
+| `app.hosts` | `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.ib.embed` (L2) |
 | `app.owns-state` | `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.uikit.holds-view-model` (L2) |
 | `app.observes-state` | `ios.swiftui.observes-object` (L2), `ios.tca.store-of` (L2) |
 | `app.injects` | `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2) |

@@ -53,7 +53,7 @@ export const L2_CONCEPTS: Concept[] = [
   }),
   fw({
     id: "ios.swiftui.dynamic-property", name: "SwiftUI dynamic property", definition: "A property managed by SwiftUI's dynamic-property machinery: one of the SwiftUI / SwiftData wrappers below.",
-    appliesTo: ["property"], parents: ["swift.property.wrapped"], detection: ATTR("property attribute in the SwiftUI wrapper table"), classifiers: ["ios.rule.framework-attributes"], examples: [],
+    appliesTo: ["property"], parents: [], detection: ATTR("property attribute in the SwiftUI wrapper table"), classifiers: ["ios.rule.framework-attributes"], examples: [],
   }),
   wrapper("ios.swiftui.state", "@State", "State", "View-owned state (value, or an @Observable object since iOS 17)."),
   wrapper("ios.swiftui.state-object", "@StateObject", "StateObject", "View-owned ObservableObject (created once per view identity)."),
@@ -116,6 +116,23 @@ export const L2_CONCEPTS: Concept[] = [
     id: "ios.uikit.ib-action", name: "IBAction", definition: "A method annotated @IBAction.", appliesTo: ["function"], parents: [],
     detection: ATTR("attribute IBAction / IBSegueAction"), classifiers: ["ios.rule.framework-attributes"], examples: [],
   }),
+  // ---- members whose meaning the SDK defines ----
+  fw({
+    id: "ios.swiftui.view-builder", name: "View builder", definition: "A function or property that produces SwiftUI views: annotated @ViewBuilder or returning `some View`.", appliesTo: ["function", "property"], parents: [],
+    detection: [{ method: "syntax", reliability: "exact", how: "@ViewBuilder attribute, or declared type / return type `some View`" }], classifiers: ["ios.rule.framework-members"], examples: ["var header: some View"],
+  }),
+  fw({
+    id: "ios.swiftui.body", name: "Body", definition: "The `body` requirement of a SwiftUI View, App, Scene (property) or ViewModifier (`body(content:)`): what the framework renders.", appliesTo: ["function", "property"], parents: ["ios.swiftui.view-builder"],
+    detection: [{ method: "rule", reliability: "exact", how: "member named body on a type labelled SwiftUI view / app / scene / view modifier" }], classifiers: ["ios.rule.framework-members"], examples: ["FeedView.body"],
+  }),
+  fw({
+    id: "ios.uikit.lifecycle-method", name: "Lifecycle method", definition: "An override of a UIViewController or UIView lifecycle method (viewDidLoad, viewWillAppear, layoutSubviews, prepare(for:sender:), …): code UIKit calls at a defined moment.", appliesTo: ["function"], parents: [],
+    detection: [{ method: "rule", reliability: "exact", how: "`override func` with a lifecycle name on a type labelled view controller / UIKit view" }], classifiers: ["ios.rule.framework-members"], examples: ["override func viewDidLoad()"],
+  }),
+  fw({
+    id: "ios.uikit.app-lifecycle-method", name: "App lifecycle method", definition: "A UIApplicationDelegate or UIWindowSceneDelegate method (application(_:didFinishLaunchingWithOptions:), scene(_:willConnectTo:options:), sceneDidBecomeActive, …) implemented by an app or scene delegate.", appliesTo: ["function"], parents: [],
+    detection: [{ method: "rule", reliability: "exact", how: "method with a UIApplicationDelegate / UIWindowSceneDelegate name on a type labelled app / scene delegate" }], classifiers: ["ios.rule.framework-members"], examples: ["func sceneDidBecomeActive(_:)"],
+  }),
   fw({
     id: "ios.ib.scene", name: "Storyboard scene", definition: "A view controller scene in a storyboard, with its customClass, storyboard identifier and whether it is the initial scene.",
     appliesTo: ["resource"], parents: [], detection: [{ method: "ib-xml", reliability: "exact", how: "<scene><objects><viewController customClass=... storyboardIdentifier=...>" }],
@@ -135,7 +152,7 @@ export const L2_CONCEPTS: Concept[] = [
   // ---- Observation, Combine ---------------------------------------------------------------------------
   sup("ios.combine.observable-object", "ObservableObject", "Combine.ObservableObject", "A class that conforms to ObservableObject.", [], ["final class ProfileViewModel: ObservableObject"]),
   fw({
-    id: "ios.combine.published", name: "@Published", definition: "A property annotated @Published (emits on change).", appliesTo: ["property"], parents: ["swift.property.wrapped"],
+    id: "ios.combine.published", name: "@Published", definition: "A property annotated @Published (emits on change).", appliesTo: ["property"], parents: [],
     detection: ATTR("attribute Published"), classifiers: ["ios.rule.framework-attributes"], examples: [],
   }),
   fw({

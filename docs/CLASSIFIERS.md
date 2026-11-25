@@ -13,18 +13,19 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
 | [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 2 relationships |
 | [`ios.project.kind`](#iosprojectkind) | L0 | node | manifest | manifest | implemented | 4 labels, 0 relationships |
-| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 4 relationships |
+| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 5 relationships |
 | [`swift.index.symbols`](#swiftindexsymbols) | L1 | node | index | compiler | implemented | 15 labels, 0 relationships |
-| [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 3 relationships |
-| [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 6 relationships |
-| [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 2 relationships |
-| [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
+| [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 5 relationships |
+| [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 7 relationships |
+| [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
+| [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 5 relationships |
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
-| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 5 relationships |
+| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 7 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 53 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
+| [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
 | [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
 | [`ios.swiftui.composition`](#iosswiftuicomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 4 relationships |
 | [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
@@ -38,15 +39,17 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.arch.containers`](#iosarchcontainers) | L3 | node | rule | structure | implemented | 4 labels, 0 relationships |
 | [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 4 labels, 0 relationships |
 | [`ios.arch.coordinators`](#iosarchcoordinators) | L3 | both | structure | structure | implemented | 3 labels, 1 relationships |
-| [`ios.arch.dependencies`](#iosarchdependencies) | L3 | edge | derived | structure | implemented | 0 labels, 2 relationships |
+| [`ios.arch.dependencies`](#iosarchdependencies) | L3 | edge | derived | structure | implemented | 0 labels, 3 relationships |
+| [`ios.arch.reach`](#iosarchreach) | L3 | node | structure | structure | implemented | 2 labels, 0 relationships |
+| [`ios.arch.errors`](#iosarcherrors) | L3 | node | rule | structure | implemented | 1 labels, 0 relationships |
 | [`ios.arch.flow`](#iosarchflow) | L3 | edge | derived | structure | implemented | 0 labels, 1 relationships |
 | [`ios.arch.data`](#iosarchdata) | L3 | node | structure | structure | implemented | 9 labels, 0 relationships |
 | [`ios.arch.services`](#iosarchservices) | L3 | node | structure | structure | implemented | 2 labels, 0 relationships |
 | [`ios.arch.di`](#iosarchdi) | L3 | node | structure | structure | implemented | 1 labels, 0 relationships |
 | [`ios.arch.tests`](#iosarchtests) | L3 | node | rule | manifest | implemented | 2 labels, 0 relationships |
 | [`ios.naming.roles`](#iosnamingroles) | L3 | node | naming | naming | implemented | 4 labels, 0 relationships |
-| [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 34 labels, 0 relationships |
-| [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 10 labels, 0 relationships |
+| [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 36 labels, 0 relationships |
+| [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 8 labels, 0 relationships |
 | [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 13 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
 | [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
@@ -147,7 +150,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
 - Limitations: #if branches are all read (inactive configurations included).
 - Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.main-actor`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`
-- Emits relationships: `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.imports`
+- Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.imports`
 
 ## swift.index.symbols
 
@@ -169,7 +172,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: index store; labels: —; relationships: —
 - Strategy: index. Alternatives: AST (syntax supertypes + name resolution (swift.syntax.supertypes))
 - Limitations: Conformances added by macros are missing if the macro never ran.
-- Emits relationships: `lang.inherits`, `lang.conforms`, `lang.overrides`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.inherits`, `lang.conforms`, `lang.overrides`
 
 ## swift.index.references
 
@@ -180,7 +183,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: index store; labels: —; relationships: —
 - Strategy: index. Alternatives: AST (syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)); index (build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here))
 - Limitations: Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation.
-- Emits relationships: `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`
+- Emits relationships: `lang.depends-on`°, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`
 
 ## swift.syntax.supertypes
 
@@ -191,7 +194,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: swift-syntax declarations, module map; labels: —; relationships: —
 - Strategy: AST. Alternatives: index (swift.index.relations (preferred when present))
 - Limitations: Class vs protocol for an unknown external name is decided by the framework table, else by position (first item of a class clause is the superclass when it is not a known protocol).
-- Emits relationships: `lang.inherits`, `lang.conforms`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.inherits`, `lang.conforms`
 
 ## swift.syntax.references
 
@@ -202,7 +205,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: swift-syntax references, symbol table; labels: —; relationships: —
 - Strategy: AST. Alternatives: index (swift.index.references (preferred)); LSP (rejected: cost)
 - Limitations: Member calls through properties and inferred types are unresolved (recall). Same-named types in different modules need the import set.
-- Emits relationships: `lang.references`, `lang.instantiates`, `lang.calls`, `lang.has-type`
+- Emits relationships: `lang.depends-on`°, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.has-type`
 
 ## swift.rule.conformance
 
@@ -249,7 +252,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: text. Alternatives: index (clang's index over the same index store (proposed: exact, needs a build)); AST (libclang (needs header search paths))
 - Limitations: No preprocessor: macros that declare classes are missed. No method bodies: no Objective-C references or navigation.
 - Emits labels: `objc.type`°, `objc.class`°, `objc.category`°, `objc.protocol`°, `objc.method`°
-- Emits relationships: `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.imports`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.imports`
 
 ## ios.rule.framework-supertypes
 
@@ -272,6 +275,17 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: —
 - Limitations: A project wrapper with the same name as a SwiftUI wrapper is assumed to be SwiftUI's when SwiftUI is imported.
 - Emits labels: `ios.swiftui.environment-entry`, `ios.swiftui.preview`, `ios.swiftui.dynamic-property`°, `ios.swiftui.state`, `ios.swiftui.state-object`, `ios.swiftui.observed-object`, `ios.swiftui.environment-object`°, `ios.swiftui.environment`, `ios.swiftui.binding`, `ios.swiftui.bindable`, `ios.swiftui.app-storage`, `ios.swiftui.scene-storage`°, `ios.swiftui.focus-state`, `ios.swiftui.namespace`, `ios.swiftdata.query`, `ios.uikit.ib-outlet`, `ios.uikit.ib-action`, `ios.combine.published`, `ios.observation.observable`, `ios.observation.tracked`, `ios.swiftdata.model`, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.swift-testing.suite`
+
+## ios.rule.framework-members
+
+**Framework members** — Members whose meaning the SDK defines: SwiftUI body and view builders, UIKit lifecycle overrides, app / scene delegate lifecycle methods.
+
+- Layers: L2.framework; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `syntax`; expected reliability: exact
+- Inputs — facts: member names, modifiers, attributes, types; labels: `ios.swiftui.view`, `ios.swiftui.app`, `ios.swiftui.scene`, `ios.swiftui.view-modifier`, `ios.uikit.view-controller`, `ios.uikit.view`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: Members of extensions on SDK types have no project owner and are not labelled.
+- Emits labels: `ios.swiftui.view-builder`°, `ios.swiftui.body`°, `ios.uikit.lifecycle-method`°, `ios.uikit.app-lifecycle-method`°
 
 ## ios.ib.storyboard
 
@@ -427,7 +441,29 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`, `lang.reads`, `lang.writes`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Only as complete as the source graph's resolved references (index or syntax resolution).
-- Emits relationships: `ios.arch.calls`°, `ios.arch.uses`°
+- Emits relationships: `ios.arch.calls`°, `ios.arch.uses`°, `ios.arch.specializes`°
+
+## ios.arch.reach
+
+**Reach** — Types referenced only from test code, and types nothing in the workspace, Interface Builder or the manifest references and no framework entry explains (the iOS reading of source dependencies).
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: structure; correlation group: `structure`; expected reliability: medium
+- Inputs — facts: —; labels: —; relationships: `lang.depends-on`, `app.depends-on`, `ios.ib.custom-class`, `build.principal-class`
+- Strategy: graph-structure. Alternatives: —
+- Limitations: Reflection, selectors and string-keyed instantiation reach code statically invisible.
+- Emits labels: `ios.arch.test-only`°, `ios.arch.unreachable`°
+
+## ios.arch.errors
+
+**Error models** — Types conforming to Error that are not UI, not services and not test code.
+
+- Layers: L3.architecture; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `structure`; expected reliability: high
+- Inputs — facts: —; labels: `swift.error`, `ios.arch.service`, `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: —
+- Strategy: framework-rules. Alternatives: —
+- Limitations: —
+- Emits labels: `ios.arch.data.model.error`°
 
 ## ios.arch.flow
 
@@ -504,7 +540,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `(every rule's from labels)`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Unified confidence never exceeds the platform finding's.
-- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.service`, `app.service.use-case`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`, `app.di.container`, `app.test`, `app.test.mock`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`
+- Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.service`, `app.service.use-case`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`, `app.di.container`, `app.test`, `app.test.mock`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.test-only`, `app.unreachable`
 
 ## unify.reach
 
@@ -515,7 +551,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `app.depends-on`, `app.navigates-to`, `app.hosts`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Reflection, selectors and string keys reach code invisibly: unreachable is a hint.
-- Emits labels: `app.entry`°, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.root-view`, `app.navigation-destination`, `app.deeplink-handler`, `app.test-only`, `app.unreachable`
+- Emits labels: `app.entry`°, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.root-view`, `app.navigation-destination`, `app.deeplink-handler`
 
 ## unify.relationships
 

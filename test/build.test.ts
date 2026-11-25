@@ -57,6 +57,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(app.edges().some((e) => e.source === id("SettingsScreenController") && (e.unified ?? e.type) === "app.navigates-to")).toBe(true);
     expect(app.edges().filter((e) => e.type === "ios.arch.calls" || e.type === "ios.arch.uses").every((e) => r.graph.node(e.source)!.kind === "type" && r.graph.node(e.target)!.kind === "type")).toBe(true);
     expect(app.edges().every((e) => app.node(e.source) && app.node(e.target))).toBe(true);
+    const member = (owner: string, name: string) => r.graph.nodes().find((n) => (n.kind === "property" || n.kind === "function") && n.qname === `${owner}.${name}`);
+    expect(member("FeedView", "body")!.labels.map((l) => l.term)).toEqual(expect.arrayContaining(["swift:ComputedProperty", "swiftui:Body"]));
+    expect(member("ShadowHostController", "viewDidLoad")!.labels.map((l) => l.term)).toEqual(expect.arrayContaining(["uikit:LifecycleMethod"]));
+    const noTests = r.graph.view("application", { tests: false });
+    expect(noTests.nodes().some((n) => n.labels.some((l) => l.label === "app.test"))).toBe(false);
+    expect(noTests.node(id("SettingsScreenController"))).toBeDefined();
+    expect(r.graph.withLabel("uikit:ViewController").items.map((n) => n.id)).toEqual(r.graph.withLabel("ios.uikit.view-controller").items.map((n) => n.id));
+    expect(r.graph.node(id("FeedView"))!.labels.find((l) => l.label === "ios.swiftui.view")?.term).toBe("swiftui:View");
     expect(r.graph.node(id("SettingsScreenController"))!.labels.length).toBeGreaterThan(app.node(id("SettingsScreenController"))!.labels.length); // one store: the view filters, it does not copy
   });
   it("value flow: weakly typed locals, makers and shadowed names", () => {

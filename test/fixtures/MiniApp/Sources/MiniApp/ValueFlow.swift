@@ -32,6 +32,7 @@ final class ShadowGammaController: UIViewController {}
 // the same local name in sibling scopes, and a property of that name used outside them
 final class ShadowHostController: UIViewController {
   let vc = ShadowGammaController()
+  override func viewDidLoad() { super.viewDidLoad() }
   func open(_ first: Bool) {
     if first {
       let vc = ShadowAlphaController()

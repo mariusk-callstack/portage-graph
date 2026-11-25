@@ -30,9 +30,9 @@ function conditionHolds(ctx: Ctx, rule: UnificationRule, node: string): boolean 
     }
     case "u.coordinator": return !has("ios.swiftui.view") && !has("ios.uikit.view-controller") && !has("ios.uikit.view");
     case "u.store.env": return !has("ios.arch.router");
-    case "u.entry.app": return has("ios.swiftui.app") ? has("swift.main-entry") || true : has("swift.main-entry") && (has("ios.uikit.app-delegate") || !has("ios.swiftui.app"));
-    case "u.entity": case "u.error": case "u.entry.lifecycle": case "u.entry.intent":
-      return !inTests && !(rule.id === "u.error" && (has("ios.swiftui.view") || has("ios.uikit.view-controller") || has("ios.arch.service")));
+    case "u.entry.app": return has("ios.swiftui.app") || has("swift.main-entry");
+    case "u.entity": case "u.entry.lifecycle": case "u.entry.intent":
+      return !inTests;
     case "u.vm.observable": return !inTests;
     default: return true;
   }
@@ -76,7 +76,7 @@ export const unifyLabels: Classifier<IosFacts> = {
 
 export const unifyReach: Classifier<IosFacts> = {
   id: "unify.reach",
-  after: ["unify.labels", "ios.arch.flow", "ios.arch.dependencies"],
+  after: ["unify.labels", "ios.arch.flow"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -93,29 +93,6 @@ export const unifyReach: Classifier<IosFacts> = {
     for (const f of ctx.edges("app.handles-deeplink")) {
       const s = (f.fact as EdgeFact).subject;
       if (ctx.nodes.get(s)?.kind === "type" || ctx.nodes.get(s)?.kind === "function") ctx.label(s, "app.deeplink-handler", 0.9, [ev(undefined, undefined, "handles opened URLs / user activities")], { derivedFrom: [f.key] });
-    }
-    // incoming dependencies per project type (members roll up)
-    const ownerOf = (id: string) => sym.memberById.get(id)?.owner ?? (sym.isProjectType(id) ? id : id);
-    const incoming = new Map<string, Set<string>>();
-    for (const f of ctx.edges("app.depends-on")) {
-      const fact = f.fact as EdgeFact;
-      if (fact.type.startsWith("build.")) continue;
-      const o = ownerOf(fact.object), s = ownerOf(fact.subject);
-      if (o === s || !sym.isProjectType(o)) continue;
-      (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add(s);
-    }
-    for (const f of ctx.edges("ios.ib.custom-class")) { const o = (f.fact as EdgeFact).object; (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add((f.fact as EdgeFact).subject); }
-    for (const f of ctx.edges("build.principal-class")) { const o = (f.fact as EdgeFact).object; (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add((f.fact as EdgeFact).subject); }
-    const isTestNode = (id: string) => { const n = ctx.nodes.get(id); return !!n?.file && facts.testFiles.has(n.file); };
-    const frameworkEntry = (id: string) => ["app.entry", "ios.swiftui.app", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.extension.principal", "ios.widgetkit.widget-bundle", "ios.widgetkit.widget", "ios.appintents.intent", "ios.appintents.entity", "ios.appintents.shortcuts-provider", "swift.objc-exposed", "ios.swiftui.preview-provider", "ios.xctest.case", "ios.swift-testing.suite", "ios.coredata.managed-object", "ios.swiftui.environment-key", "ios.swiftui.preference-key"].some((l) => ctx.hasLabel(id, l));
-    for (const t of sym.types) {
-      if (facts.testFiles.has(t.file) || t.declKind === "protocol" || t.declKind === "typealias" || t.parent) continue;
-      const inc = [...(incoming.get(t.id) ?? [])];
-      if (inc.length && inc.every(isTestNode)) ctx.label(t.id, "app.test-only", 0.8, [ev(t.file, t.line, "referenced only from test code", `${inc.length} referrer(s)`)]);
-      else if (!inc.length && !frameworkEntry(t.id) && !facts.generatedFiles.has(t.file)) {
-        // members used by others count (static API, extensions called through the type)
-        ctx.label(t.id, "app.unreachable", facts.index && sym.indexedFiles.has(t.file) ? 0.7 : 0.5, [ev(t.file, t.line, "no incoming reference from workspace code, IB or the manifest; no framework entry")]);
-      }
     }
     void ids;
   },

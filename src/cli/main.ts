@@ -28,7 +28,7 @@ const USAGE = `portage-graph — iOS workspace knowledge graph
                                                        the project's build scripts, package plugins and macros; downloads packages)
   build --root <dir> [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
                                                        read-only: never runs the project's build; uses the index prepare recorded
-  nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant)
+  nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
   neighbors <id|name> [--types t1,t2] [--direction out|in|both] [--depth n]
   path <from> <to> [--types t1,t2]
@@ -37,7 +37,8 @@ const USAGE = `portage-graph — iOS workspace knowledge graph
   ontology [--check]                                   vocabulary sizes; --check validates
   docs --out <dir>                                     regenerate the catalogs from the ontology data
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
-        --view source|platform|application   query one logical graph (L0+L1 | L2+L3 | L4) over the same store`;
+        --view source|platform|application   query one logical graph (L0+L1 | L2+L3 | L4) over the same store
+        --no-tests                           with --view: leave test code out`;
 
 async function loadGraph() {
   const file = flag("graph") ?? join(resolve(flag("root") ?? "."), ".portage", "graph", "graph.ndjson");
@@ -46,9 +47,9 @@ async function loadGraph() {
   const view = flag("view");
   if (view === undefined) return r;
   if (!(view in VIEW_LAYERS)) fail(2, `--view must be one of ${Object.keys(VIEW_LAYERS).join(", ")}`);
-  return { ...r, graph: r.graph.view(view as GraphView) };
+  return { ...r, graph: r.graph.view(view as GraphView, { tests: !bool("no-tests") }) };
 }
-const nodeLine = (n: MaterialNode) => `${n.id}  ${n.labels.filter((l) => l.layer === "L4.application" || l.layer === "L3.architecture").map((l) => `${l.label}${l.status === "agreed" || l.status === "single" || l.status === "resolved" ? "" : `?${l.status}`}`).join(" ")}`;
+const nodeLine = (n: MaterialNode) => `${n.id}  ${n.labels.filter((l) => l.layer === "L4.application" || l.layer === "L3.architecture").map((l) => `${l.term ?? l.label}${l.status === "agreed" || l.status === "single" || l.status === "resolved" ? "" : `?${l.status}`}`).join(" ")}`;
 
 async function main() {
   switch (cmd) {
@@ -99,7 +100,7 @@ async function main() {
       const edges = { out: graph.outEdges(n.id), in: graph.inEdges(n.id) };
       out({ node: n, edges }, () => [
         `${n.id} (${n.kind}${n.declKind ? ` ${n.declKind}` : ""}) ${n.file ?? ""}${n.line ? `:${n.line}` : ""}`,
-        ...n.labels.sort((a, b) => a.layer.localeCompare(b.layer)).map((l) => `  [${l.layer.split(".")[0]}] ${l.label}  ${l.status} ${l.confidence}  ${l.classifiers.join(",")}${l.reason ? `  (${l.reason})` : ""}`),
+        ...n.labels.sort((a, b) => a.layer.localeCompare(b.layer)).map((l) => `  [${l.layer.split(".")[0]}] ${l.term ?? l.label}  ${l.status} ${l.confidence}  ${l.classifiers.join(",")}${l.reason ? `  (${l.reason})` : ""}`),
         `  out: ${edges.out.filter((e) => !e.type.startsWith("lang.has-member")).slice(0, 40).map((e) => `${e.type}→${e.target}${e.status === "disputed" ? "?" : ""}`).join("  ")}`,
         `  in:  ${edges.in.slice(0, 40).map((e) => `${e.source}→${e.type}`).join("  ")}`,
       ].join("\n"));

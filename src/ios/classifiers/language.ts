@@ -197,7 +197,7 @@ export const indexRelations: Classifier<IosFacts> = {
       if (t.language !== "swift" || !t.parts.every((p) => sym.indexedFiles.has(p.file)) || !ctx.nodes.has(t.id)) continue;
       if (!matched.size) break;
       if (!matched.has(t.id)) continue;
-      for (const f of ctx.edges("app.extends", { from: t.id, includeUntrusted: true })) {
+      for (const f of ctx.edges("lang.specializes", { from: t.id, includeUntrusted: true })) {
         const fact = f.fact as { object: string; type: string };
         if (seen.has(`${t.id}|${fact.object}`)) continue;
         // the index resolved this very name in the inheritance clause: it confirms the supertype even where it records no

@@ -6,6 +6,7 @@ import { L1_CONCEPTS } from "./concepts/l1-language.js";
 import { L2_CONCEPTS } from "./concepts/l2-framework.js";
 import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
 import { RELATIONSHIPS } from "./relationships.js";
+import { displayOfConcept, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
 import { ARTIFACT_KINDS, LAYERS, type ArtifactKind, type Concept, type Layer, type RelationshipType } from "./types.js";
 import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
@@ -26,6 +27,7 @@ export const classifierSpec = (id: string): ClassifierSpec | undefined => classi
 export const isConcept = (id: string): boolean => conceptById.has(id);
 export const isRelationship = (id: string): boolean => relById.has(id);
 export { CLASSIFIERS, RELATIONSHIPS };
+export { displayOfConcept, GRAPH_OF_LAYER, namespaceOf, termOfConcept, type GraphName } from "./terms.js";
 
 const ancestorCache = new Map<string, string[]>();
 /** The label and all its IS-A ancestors (multiple inheritance), nearest first. */
@@ -89,6 +91,12 @@ export function emissionsOf(classifierId: string): { labels: string[]; relations
   };
 }
 
+const conceptByDisplay = new Map(CONCEPTS.map((c) => [displayOfConcept(c), c.id]));
+/** A label as written: `swiftui:View`, `StateHolder`. */
+export function labelDisplay(id: string): string { const c = conceptById.get(id); return c ? displayOfConcept(c) : id; }
+/** A label id from its id or its written form (`swift:Method`, `ViewModel`); undefined when unknown. */
+export function labelId(idOrDisplay: string): string | undefined { return conceptById.has(idOrDisplay) ? idOrDisplay : conceptByDisplay.get(idOrDisplay); }
+
 /** The layer a relationship type is declared on. */
 export function layerOfRelationship(id: string): Layer | undefined { return relById.get(id)?.layer; }
 
@@ -122,10 +130,21 @@ export function validateOntology(): OntologyIssue[] {
     if (!c.detection.length) err(c.id, "no detection route");
     if (!c.classifiers.length) err(c.id, "no classifier");
     for (const k of c.classifiers) if (!classifierById.has(k)) err(c.id, `unknown classifier ${k}`);
+    for (const p of c.parents) if (conceptById.has(p) && GRAPH_OF_LAYER[conceptById.get(p)!.layer] !== GRAPH_OF_LAYER[c.layer]) err(c.id, `parent ${p} is in another graph: labels of one graph never imply labels of another`);
     for (const p of c.parents) {
       const pl = conceptById.get(p)?.layer;
       if (pl && LAYERS.indexOf(pl) > LAYERS.indexOf(c.layer)) err(c.id, `parent ${p} is on a higher layer (${pl})`);
     }
+  }
+  // per-layer vocabularies: every namespace lives in one logical graph, and every written label is unique
+  const nsGraph = new Map<string, string>(), shown = new Map<string, string>();
+  for (const c of CONCEPTS) {
+    const ns = namespaceOf(c.id), g = GRAPH_OF_LAYER[c.layer], d = displayOfConcept(c);
+    if (nsGraph.has(ns) && nsGraph.get(ns) !== g) err(c.id, `namespace ${ns} is used in the ${nsGraph.get(ns)} and the ${g} graph`);
+    nsGraph.set(ns, g);
+    if (!termOfConcept(c)) err(c.id, "empty term");
+    if (shown.has(d)) err(c.id, `written form ${d} also names ${shown.get(d)}`);
+    shown.set(d, c.id);
   }
   // acyclic concept hierarchy
   const visiting = new Set<string>(), done = new Set<string>();
@@ -157,7 +176,10 @@ export function validateOntology(): OntologyIssue[] {
     }
     if (!r.classifiers.length) err(r.id, "no classifier");
     for (const k of r.classifiers) if (!classifierById.has(k)) err(r.id, `unknown classifier ${k}`);
-    if (r.scope === "ios" && !unifiedRelationship(r.id) && !r.noUnifiedEquivalent) err(r.id, "platform relationship with no unified ancestor must say why (noUnifiedEquivalent)");
+    const rg = GRAPH_OF_LAYER[r.layer];
+    if (rg === "source" && unifiedRelationship(r.id)) err(r.id, "a source relationship may not refine a unified one: a platform classifier reads it instead");
+    if (r.parent && relById.get(r.parent) && GRAPH_OF_LAYER[relById.get(r.parent)!.layer] === "source" && rg !== "source") err(r.id, `refines source relationship ${r.parent}`);
+    if (rg === "platform" && !unifiedRelationship(r.id) && !r.noUnifiedEquivalent) err(r.id, "platform relationship with no unified ancestor must say why (noUnifiedEquivalent)");
     if (r.parent && r.noUnifiedEquivalent && unifiedRelationship(r.id)) err(r.id, "has a unified ancestor and also claims no unified equivalent");
     // a refinement must not widen the parent's endpoints
     if (r.parent) {
@@ -172,6 +194,7 @@ export function validateOntology(): OntologyIssue[] {
     if (new Set(chain).size !== chain.length) err(r.id, "cycle in refinements");
   }
 
+  for (const u of UNIFICATION_RULES) for (const f of u.from) if (conceptById.has(f) && GRAPH_OF_LAYER[conceptById.get(f)!.layer] !== "platform") err(u.id, `reads ${f} from the ${GRAPH_OF_LAYER[conceptById.get(f)!.layer]} graph: the unified graph is fed by the platform graph only`);
   for (const u of UNIFICATION_RULES) {
     if (!conceptById.has(u.target)) err(u.id, `unknown target ${u.target}`);
     else if (conceptById.get(u.target)!.scope !== "unified") err(u.id, `target ${u.target} is not unified`);

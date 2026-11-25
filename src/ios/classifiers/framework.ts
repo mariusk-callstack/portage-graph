@@ -23,7 +23,7 @@ export function closure(ctx: Ctx, typeId: string): Reached[] {
     const cur = queue.shift()!;
     if (seen.has(cur.id) || cur.path.length > 12) continue;
     seen.add(cur.id);
-    for (const f of ctx.edges("app.extends", { from: cur.id })) {
+    for (const f of ctx.edges("lang.specializes", { from: cur.id })) {
       const obj = (f.fact as EdgeFact).object;
       const n = ctx.nodes.get(obj);
       if (!n) continue;
@@ -190,6 +190,32 @@ export const interfaceBuilder: Classifier<IosFacts> = {
       const r = sym.propertyType(m);
       if (!r) continue;
       ctx.edge(m.owner, "ios.ib.outlet", r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id, 0.95, [ev(m.file, m.decl.l, "@IBOutlet", m.name)]);
+    }
+  },
+};
+
+const VC_LIFECYCLE = new Set(["loadView", "viewDidLoad", "viewWillAppear", "viewIsAppearing", "viewDidAppear", "viewWillDisappear", "viewDidDisappear", "viewWillLayoutSubviews", "viewDidLayoutSubviews",
+  "viewWillTransition", "traitCollectionDidChange", "didReceiveMemoryWarning", "prepare", "shouldPerformSegue", "willMove", "didMove", "updateViewConstraints", "viewSafeAreaInsetsDidChange", "setEditing",
+  "layoutSubviews", "draw", "awakeFromNib", "prepareForReuse", "updateConstraints", "sizeThatFits", "intrinsicContentSize", "tintColorDidChange", "didMoveToSuperview", "didMoveToWindow", "willMove", "safeAreaInsetsDidChange", "prepareForInterfaceBuilder"]);
+const APP_LIFECYCLE = /^(application|scene|windowScene|applicationDidBecomeActive|applicationWillResignActive|applicationDidEnterBackground|applicationWillEnterForeground|applicationWillTerminate|applicationDidReceiveMemoryWarning|applicationSignificantTimeChange|sceneDidDisconnect|sceneDidBecomeActive|sceneWillResignActive|sceneWillEnterForeground|sceneDidEnterBackground|stateRestorationActivity)$/;
+
+export const frameworkMembers: Classifier<IosFacts> = {
+  id: "ios.rule.framework-members",
+  after: ["ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    for (const m of sym.members) {
+      const d = m.decl, o = m.owner;
+      const e = (what: string) => [ev(m.file, d.l, what)];
+      const has = (l: string) => !!o && ctx.hasLabel(o, l);
+      if (d.k === "var" || d.k === "func") {
+        const isBody = m.name === "body" && ((d.k === "var" && (has("ios.swiftui.view") || has("ios.swiftui.app") || has("ios.swiftui.scene"))) || (d.k === "func" && has("ios.swiftui.view-modifier")));
+        if (isBody) ctx.label(m.id, "ios.swiftui.body", 1, e("body requirement"));
+        else if (attrNames(d).has("ViewBuilder") || /^some\s+(SwiftUI\.)?View$/.test((d.k === "var" ? d.t : d.ret)?.trim() ?? "")) ctx.label(m.id, "ios.swiftui.view-builder", 1, e(attrNames(d).has("ViewBuilder") ? "@ViewBuilder" : "some View"));
+      }
+      if (d.k !== "func" || !o) continue;
+      if ((d.mods ?? []).includes("override") && VC_LIFECYCLE.has(m.name) && (has("ios.uikit.view-controller") || has("ios.uikit.view"))) ctx.label(m.id, "ios.uikit.lifecycle-method", 1, e(`override ${m.name}`));
+      else if (APP_LIFECYCLE.test(m.name) && (has("ios.uikit.app-delegate") || has("ios.uikit.scene-delegate"))) ctx.label(m.id, "ios.uikit.app-lifecycle-method", 1, e(m.name));
     }
   },
 };

@@ -242,17 +242,19 @@ export const L4_CONCEPTS: Concept[] = [
 ];
 
 /** Unified roles whose iOS evidence is the same role: each gets an L3 twin `ios.arch.<role>` and a one-to-one projection. */
-export const TWINS = ["app.service", "app.service.use-case", "app.data.repository", "app.data.source", "app.data.source.api", "app.data.source.database", "app.data.source.key-value", "app.data.source.file", "app.data.model", "app.data.model.dto", "app.di.container", "app.test", "app.test.mock"];
+export const TWINS = ["app.service", "app.service.use-case", "app.data.repository", "app.data.source", "app.data.source.api", "app.data.source.database", "app.data.source.key-value", "app.data.source.file", "app.data.model", "app.data.model.dto", "app.di.container", "app.test", "app.test.mock", "app.data.model.error", "app.test-only", "app.unreachable"];
+/** Twins whose iOS evidence comes from a classifier the unified concept does not list. */
+const TWIN_CLASSIFIERS: Record<string, string[]> = { "app.data.model.error": ["ios.arch.errors"], "app.test-only": ["ios.arch.reach"], "app.unreachable": ["ios.arch.reach"] };
 export const twinOf = (unified: string) => `ios.arch.${unified.slice(4)}`;
 for (const id of TWINS) {
   const u = L4_CONCEPTS.find((c) => c.id === id)!;
-  const own = u.classifiers.filter((k) => !k.startsWith("unify."));
+  const own = TWIN_CLASSIFIERS[id] ?? u.classifiers.filter((k) => !k.startsWith("unify."));
   L3_CONCEPTS.push({
     ...u, id: twinOf(id), layer: "L3.architecture", scope: "ios", name: `${u.name} (iOS evidence)`,
     parents: u.parents.filter((p) => TWINS.includes(p)).map(twinOf), excludes: undefined, classifiers: own,
-    detection: id === "app.test" ? [S("declared in test code (test target or test folder)")] : u.detection.filter((d) => d.method !== "derived"),
+    detection: id === "app.test" ? [S("declared in test code (test target or test folder)")] : id === "app.data.model.error" ? [R("conforms to Error; not UI, not a service, not test code")] : u.detection.filter((d) => d.method !== "derived"),
   });
-  u.classifiers = ["unify.labels", ...u.classifiers.filter((k) => k.startsWith("unify.") && k !== "unify.labels")];
+  u.classifiers = ["unify.labels", ...u.classifiers.filter((k) => k.startsWith("unify.") && k !== "unify.labels" && !TWIN_CLASSIFIERS[id])];
   u.detection = [D(`from ${twinOf(id)}`), ...u.detection.filter((d) => d.method === "derived")];
 }
 for (const c of L4_CONCEPTS) c.classifiers = c.classifiers.filter((k) => k.startsWith("unify."));

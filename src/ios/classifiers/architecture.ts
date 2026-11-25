@@ -283,7 +283,7 @@ export const dependencies: Classifier<IosFacts> = {
     const hasRole = (id: string) => roleCache.get(id) ?? roleCache.set(id, ctx.labels(id).some((f) => PLATFORM_LAYERS.has(layerOfConcept((f.fact as { label: string }).label) ?? "L0.filesystem"))).get(id)!;
     // platform edges already linking two types (members rolled up): those say more than a call
     const linked = new Set<string>();
-    for (const r of RELATIONSHIPS) if (PLATFORM_LAYERS.has(r.layer) && r.id !== "ios.arch.calls" && r.id !== "ios.arch.uses") for (const f of ctx.edges(r.id)) {
+    for (const r of RELATIONSHIPS) if (PLATFORM_LAYERS.has(r.layer) && r.id !== "ios.arch.calls" && r.id !== "ios.arch.uses" && r.id !== "ios.arch.specializes") for (const f of ctx.edges(r.id)) {
       const s = ownerOf(subj(f)), o = ownerOf(obj(f));
       if (s && o) linked.add(`${s}>${o}`);
     }
@@ -306,6 +306,55 @@ export const dependencies: Classifier<IosFacts> = {
     const done = new Set<string>();
     emit(SPECIFIC, "ios.arch.calls", done);
     emit(REFERS, "ios.arch.uses", done);
+    emit(["lang.specializes"], "ios.arch.specializes", new Set());
+  },
+};
+
+/** Reach: types only test code references, and types nothing references (iOS reading of the source graph). */
+export const reach: Classifier<IosFacts> = {
+  id: "ios.arch.reach",
+  after: ["ios.arch.dependencies", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    // incoming dependencies per project type (members roll up)
+    const ownerOf = (id: string) => sym.memberById.get(id)?.owner ?? (sym.isProjectType(id) ? id : id);
+    const incoming = new Map<string, Set<string>>();
+    for (const f of [...ctx.edges("lang.depends-on"), ...ctx.edges("app.depends-on")]) {
+      const fact = f.fact as EdgeFact;
+      if (fact.type.startsWith("build.")) continue;
+      const o = ownerOf(fact.object), s = ownerOf(fact.subject);
+      if (o === s || !sym.isProjectType(o)) continue;
+      (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add(s);
+    }
+    for (const f of ctx.edges("ios.ib.custom-class")) { const o = (f.fact as EdgeFact).object; (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add((f.fact as EdgeFact).subject); }
+    for (const f of ctx.edges("build.principal-class")) { const o = (f.fact as EdgeFact).object; (incoming.get(o) ?? incoming.set(o, new Set()).get(o)!).add((f.fact as EdgeFact).subject); }
+    const isTestNode = (id: string) => { const n = ctx.nodes.get(id); return !!n?.file && facts.testFiles.has(n.file); };
+    const frameworkEntry = (id: string) => ["swift.main-entry", "ios.swiftui.app", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.extension.principal", "ios.widgetkit.widget-bundle", "ios.widgetkit.widget", "ios.appintents.intent", "ios.appintents.entity", "ios.appintents.shortcuts-provider", "swift.objc-exposed", "ios.swiftui.preview-provider", "ios.xctest.case", "ios.swift-testing.suite", "ios.coredata.managed-object", "ios.swiftui.environment-key", "ios.swiftui.preference-key"].some((l) => ctx.hasLabel(id, l));
+    for (const t of sym.types) {
+      if (facts.testFiles.has(t.file) || t.declKind === "protocol" || t.declKind === "typealias" || t.parent) continue;
+      const inc = [...(incoming.get(t.id) ?? [])];
+      if (inc.length && inc.every(isTestNode)) ctx.label(t.id, "ios.arch.test-only", 0.8, [ev(t.file, t.line, "referenced only from test code", `${inc.length} referrer(s)`)]);
+      else if (!inc.length && !frameworkEntry(t.id) && !facts.generatedFiles.has(t.file)) {
+        // members used by others count (static API, extensions called through the type)
+        ctx.label(t.id, "ios.arch.unreachable", facts.index && sym.indexedFiles.has(t.file) ? 0.7 : 0.5, [ev(t.file, t.line, "no incoming reference from workspace code, IB or the manifest; no framework entry")]);
+      }
+    }
+  },
+};
+
+/** Error models: types conforming to Error that are not UI, not services and not test code. */
+export const errors: Classifier<IosFacts> = {
+  id: "ios.arch.errors",
+  after: ["ios.arch.services", "ios.naming.roles", "ios.rule.framework-supertypes", "swift.rule.conformance"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    for (const id of ctx.nodesWithLabel("swift.error")) {
+      const t = sym.typeById.get(id);
+      if (!t || inTests(ctx, t) || ["ios.swiftui.view", "ios.uikit.view-controller", "ios.arch.service"].some((l) => ctx.hasLabel(id, l))) continue;
+      const f = ctx.labels(id).find((x) => (x.fact as { label: string }).label === "swift.error")!;
+      ctx.label(id, "ios.arch.data.model.error", Math.min(0.9, f.confidence), [ev(t.file, t.line, "conforms to Error")], { derivedFrom: [f.key] });
+    }
   },
 };
 
@@ -453,17 +502,22 @@ export const diContainers: Classifier<IosFacts> = {
 
 export const tests: Classifier<IosFacts> = {
   id: "ios.arch.tests",
-  after: ["ios.rule.framework-supertypes", "swift.syntax.supertypes", "swift.index.relations"],
+  after: ["ios.rule.framework-supertypes", "swift.syntax.supertypes", "swift.index.relations", "ios.fs.test-paths"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
+    // test files: the platform reading of the source graph's test sources
+    for (const file of ctx.nodesWithLabel("fs.test-source")) {
+      const f = ctx.labels(file).find((x) => (x.fact as { label: string }).label === "fs.test-source")!;
+      ctx.label(file, "ios.arch.test", Math.min(0.99, f.confidence), [ev(ctx.nodes.get(file)?.file, undefined, "test source")], { derivedFrom: [f.key] });
+    }
     for (const t of sym.types) {
       const inTest = facts.testFiles.has(t.file);
       const mockName = /^(Mock|Stub|Fake|Spy|Mocked)|(Mock|Stub|Fake|Spy|Mocked|Dummy)$/.test(t.name);
       const inMockFolder = /(^|\/)(Mocks?|Fakes?|Stubs?|TestHelpers?|[^/]*TestMocks)\//.test(t.file);
       if (!inTest && !inMockFolder) {
         // a test double shipped in production code (for previews / tests): Mock-prefixed and standing in for a project type
-        const conforms = ctx.edges("app.extends", { from: t.id }).some((f) => sym.isProjectType(obj(f)));
+        const conforms = ctx.edges("lang.specializes", { from: t.id }).some((f) => sym.isProjectType(obj(f)));
         if (/^Mock[A-Z]/.test(t.name) && conforms) ctx.label(t.id, "ios.arch.test.mock", 0.8, [ev(t.file, t.line, "Mock-prefixed stand-in for a project type")]);
         continue;
       }

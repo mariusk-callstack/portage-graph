@@ -8,7 +8,7 @@ import { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
 import { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
 import { factKey, type EdgeFact, type Finding, type LabelFact } from "./model/claims.js";
 import type { NodeRegistry } from "./model/nodes.js";
-import { concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { labelDisplay, concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import { ClaimStore } from "./reconcile/store.js";
 
 /** An engineer's decision (.portage/decisions.json). */
@@ -114,7 +114,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
     const c = concept(f.fact.label)!;
     const classifiers = [...new Set(store.claimsFor(f.key).filter((x) => f.support.includes(x.id)).map((x) => x.classifier))].sort();
     (labels.get(f.fact.subject) ?? labels.set(f.fact.subject, []).get(f.fact.subject)!).push({
-      label: f.fact.label, layer: c.layer, status: f.status, confidence: round(f.confidence), classifiers,
+      label: f.fact.label, term: labelDisplay(f.fact.label), layer: c.layer, status: f.status, confidence: round(f.confidence), classifiers,
       ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
     });
   }

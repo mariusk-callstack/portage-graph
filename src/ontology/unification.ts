@@ -42,13 +42,12 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   // ---- data ----
   { id: "u.db", target: "app.data.source.database", from: ["ios.arch.persistence-stack"], condition: "always", preserved: ["Core Data / SwiftData / GRDB / Realm"], ceiling: 0.9 },
   { id: "u.entity", target: "app.data.model.entity", from: ["ios.swiftdata.model", "ios.coredata.managed-object", "ios.grdb.record", "ios.realm.object"], condition: "not test code", preserved: ["persistence framework"], ceiling: 0.95 },
-  { id: "u.error", target: "app.data.model.error", from: ["swift.error"], condition: "not UI, not a service, not test code", preserved: [], ceiling: 0.9 },
-  // ---- reach ----
-  { id: "u.entry.app", target: "app.entry.app", from: ["ios.swiftui.app", "swift.main-entry"], condition: "a SwiftUI App, or an @main / @UIApplicationMain app delegate", preserved: ["SwiftUI App vs UIKit app delegate lifecycle"], ceiling: 0.99 },
+    // ---- reach ----
+  { id: "u.entry.app", target: "app.entry.app", from: ["ios.swiftui.app", "ios.uikit.app-delegate"], condition: "a SwiftUI App, or an app delegate that is the @main / @UIApplicationMain entry (an extension's @main bundle or a command-line @main is not the app entry)", preserved: ["SwiftUI App vs UIKit app delegate lifecycle"], ceiling: 0.99 },
   { id: "u.entry.lifecycle", target: "app.entry.lifecycle", from: ["ios.uikit.app-delegate", "ios.uikit.scene-delegate"], condition: "not test code", preserved: ["app vs scene"], ceiling: 0.99 },
   { id: "u.entry.extension", target: "app.entry.extension", from: ["ios.extension.principal", "ios.widgetkit.widget-bundle"], condition: "always", preserved: ["extension point"], ceiling: 0.95 },
   { id: "u.entry.intent", target: "app.entry.intent", from: ["ios.appintents.intent"], condition: "not test code", preserved: [], ceiling: 0.95 },
-  { id: "u.test", target: "app.test", from: ["ios.xctest.case", "ios.swift-testing.suite", "fs.test-source"], condition: "always", preserved: ["XCTest vs Swift Testing"], ceiling: 0.99 },
+  { id: "u.test", target: "app.test", from: ["ios.xctest.case", "ios.swift-testing.suite"], condition: "always", preserved: ["XCTest vs Swift Testing"], ceiling: 0.99 },
   // ---- one-to-one: roles whose iOS evidence is the unified role ----
   ...TWINS.map((t): UnificationRule => ({ id: `u.twin.${t.slice(4)}`, target: t, from: [twinOf(t)], condition: "always", preserved: ["the iOS evidence on the L3 twin"], ceiling: 1, exact: true })),
 ];
@@ -79,7 +78,6 @@ export const RELATIONSHIP_MAPPINGS: RelationshipMapping[] = [
   { platform: "ios.swiftui.stack-root", unified: "app.hosts", attrs: { slot: "root" }, compatibility: "A stack shows its root." },
   { platform: "ios.uikit.root", unified: "app.hosts", attrs: { slot: "root" }, compatibility: "Root assignment replaces the window / stack content." },
   { platform: "ios.ib.embed", unified: "app.hosts", compatibility: "Embed / relationship segues define containment." },
-  { platform: "build.principal-class", unified: "app.hosts", attrs: { slot: "extension-root" }, compatibility: "The extension hosts its principal class." },
   { platform: "ios.swiftui.owns-state-object", unified: "app.owns-state", compatibility: "Exact: lifetime tied to the view." },
   { platform: "ios.swiftui.state-observable", unified: "app.owns-state", compatibility: "Exact (iOS 17 Observation)." },
   { platform: "ios.uikit.holds-view-model", unified: "app.owns-state", compatibility: "The controller's stored property holds the object for its lifetime." },
@@ -92,8 +90,4 @@ export const RELATIONSHIP_MAPPINGS: RelationshipMapping[] = [
   { platform: "ios.swiftui.provides-environment", unified: "app.provides", compatibility: "Provider side of environment injection." },
   { platform: "ios.swiftui.on-open-url", unified: "app.handles-deeplink", compatibility: "In-app URL handling; the OS registration is build.declares-url-scheme." },
   { platform: "ios.uikit.open-url-delegate", unified: "app.handles-deeplink", compatibility: "Delegate-based URL handling." },
-  { platform: "lang.inherits", unified: "app.extends", compatibility: "Exact." },
-  { platform: "lang.conforms", unified: "app.extends", compatibility: "Protocol conformance is interface specialization." },
-  { platform: "lang.calls", unified: "app.calls", compatibility: "Exact." },
-  { platform: "lang.instantiates", unified: "app.calls", compatibility: "Construction calls an initializer." },
 ];

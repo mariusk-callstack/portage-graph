@@ -1,7 +1,7 @@
 import type { Classifier } from "../../classifiers/contract.js";
 import type { IosFacts } from "../extract.js";
-import { containers, coordinators, dataRoles, dependencies, diContainers, flow, namingRoles, screens, services, stateHolders, tests } from "./architecture.js";
-import { conformanceRule, frameworkAttributes, frameworkSupertypes, interfaceBuilder } from "./framework.js";
+import { containers, coordinators, dataRoles, dependencies, errors, reach, diContainers, flow, namingRoles, screens, services, stateHolders, tests } from "./architecture.js";
+import { conformanceRule, frameworkAttributes, frameworkMembers, frameworkSupertypes, interfaceBuilder } from "./framework.js";
 import { indexReferences, indexRelations, indexMacros, indexSymbols, macroExpansion, objcDecls, syntaxDecls, syntaxReferences, syntaxSupertypes } from "./language.js";
 import { fsFiles, fsGenerated, fsTests, manifestPlist, manifestSwiftpm, manifestXcode, projectKind } from "./structure.js";
 import { deeplinks, injection, swiftuiComposition, swiftuiNavigation, swiftuiState, tcaRules, uikitComposition, uikitNavigation } from "./ui.js";
@@ -11,8 +11,8 @@ import { unifyLabels, unifyReach } from "./unify.js";
 export const IOS_CLASSIFIERS: Classifier<IosFacts>[] = [
   fsFiles, fsGenerated, fsTests, manifestSwiftpm, manifestXcode, manifestPlist, projectKind,
   syntaxDecls, macroExpansion, indexMacros, indexSymbols, objcDecls, syntaxSupertypes, indexRelations, syntaxReferences, indexReferences, conformanceRule,
-  frameworkSupertypes, frameworkAttributes, interfaceBuilder,
+  frameworkSupertypes, frameworkAttributes, frameworkMembers, interfaceBuilder,
   swiftuiComposition, swiftuiNavigation, swiftuiState, uikitComposition, uikitNavigation, injection, tcaRules, deeplinks,
-  containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles, dependencies,
+  containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles, dependencies, reach, errors,
   unifyLabels, unifyReach,
 ];

@@ -150,6 +150,11 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "AST", alternatives: [], reliability: "exact", limitations: ["A project wrapper with the same name as a SwiftUI wrapper is assumed to be SwiftUI's when SwiftUI is imported."], status: "implemented",
   },
   {
+    id: "ios.rule.framework-members", name: "Framework members", purpose: "Members whose meaning the SDK defines: SwiftUI body and view builders, UIKit lifecycle overrides, app / scene delegate lifecycle methods.",
+    layers: ["L2.framework"], scope: "ios", target: "node", method: "rule", group: "syntax", inputs: { ...NONE, facts: ["member names, modifiers, attributes, types"], labels: ["ios.swiftui.view", "ios.swiftui.app", "ios.swiftui.scene", "ios.swiftui.view-modifier", "ios.uikit.view-controller", "ios.uikit.view", "ios.uikit.app-delegate", "ios.uikit.scene-delegate"] },
+    strategy: "AST", alternatives: [], reliability: "exact", limitations: ["Members of extensions on SDK types have no project owner and are not labelled."], status: "implemented",
+  },
+  {
     id: "ios.ib.storyboard", name: "Interface Builder", purpose: "Storyboard / xib scenes with custom classes, initial scene, segues (show, present, popover, detail, embed, relationship), outlets.",
     layers: ["L2.framework"], scope: "ios", target: "both", method: "ib-xml", group: "ib", inputs: { ...NONE, facts: ["storyboard / xib XML"] },
     strategy: "framework-rules", alternatives: [], reliability: "exact", complete: "segues declared in storyboards", limitations: ["performSegue(withIdentifier:) call sites are not linked to segues yet."], status: "implemented",
@@ -228,6 +233,17 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "lang.instantiates", "lang.references", "lang.reads", "lang.writes"] },
     strategy: "graph-structure", alternatives: [], reliability: "high",
     limitations: ["Only as complete as the source graph's resolved references (index or syntax resolution)."], status: "implemented",
+  },
+  {
+    id: "ios.arch.reach", name: "Reach", purpose: "Types referenced only from test code, and types nothing in the workspace, Interface Builder or the manifest references and no framework entry explains (the iOS reading of source dependencies).",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.depends-on", "app.depends-on", "ios.ib.custom-class", "build.principal-class"] },
+    strategy: "graph-structure", alternatives: [], reliability: "medium",
+    limitations: ["Reflection, selectors and string-keyed instantiation reach code statically invisible."], status: "implemented",
+  },
+  {
+    id: "ios.arch.errors", name: "Error models", purpose: "Types conforming to Error that are not UI, not services and not test code.",
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "structure", inputs: { ...NONE, labels: ["swift.error", "ios.arch.service", "ios.swiftui.view", "ios.uikit.view-controller"] },
+    strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
   },
   {
     id: "ios.arch.flow", name: "Navigation through calls", purpose: "Derive app.navigates-to from a UI type to the screen that a function it calls pushes / presents (one or two call hops, through coordinators and helpers).",
