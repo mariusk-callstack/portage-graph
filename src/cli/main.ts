@@ -30,7 +30,7 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into <dir>/.portage/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
-  build --root <dir> [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
+  build --root <dir> [--workspace name] [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
                                                        read-only: never runs the project's build; uses the index prepare recorded
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
@@ -99,7 +99,7 @@ async function main() {
     case "build": {
       const root = flag("root") ?? fail(2, "build needs --root");
       const disable = flag("disable")?.split(",");
-      const r = await build(root, { cache: !bool("no-cache"), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
+      const r = await build(root, { cache: !bool("no-cache"), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       return;

@@ -3,6 +3,7 @@ import { beforeAll, describe, expect, it } from "vitest";
 import { build, type BuildCache, type BuildResult } from "../src/build.js";
 import type { ExtractCache } from "../src/ios/extract.js";
 import { RELATIONSHIPS } from "../src/ontology/index.js";
+import { globalId } from "../src/graph/snapshot.js";
 
 const ROOT = resolve(__dirname, "fixtures/MiniApp");
 let r: BuildResult;
@@ -84,7 +85,7 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(res("Assets.xcassets", "AppIcon")!.labels.map((l) => l.term)).toContain("fs:AppIconSet");
     const key = res("Localizable", "feed.title")!;
     expect(key.labels.map((l) => l.term)).toContain("fs:LocalizedStringKey");
-    expect(key.attrs?.languages).toBe(2);
+    expect(key.attrs?.["fs.languages"]).toBe(2);
     expect(key.file).toBe("Sources/MiniApp/en.lproj/Localizable.strings");
     expect(res("Localizable", 'feed.empty')).toBeDefined();
     expect(r.graph.edges().some((e) => e.type === "fs.represented-by" && e.source === "r:Sources/MiniApp/Model.xcdatamodeld#Draft" && e.target === id("DraftRecord"))).toBe(true);
@@ -189,6 +190,18 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(to("HelperHostViewController", "NestedViewController", "ios.uikit.push").length).toBe(1);
     // the presenter passed as `from:` is never taken for what is shown
     expect(g.edges().filter((e) => e.source.startsWith(id("HelperHostViewController")) && e.target === id("HelperHostViewController") && /push|present/.test(e.type))).toEqual([]);
+  });
+  it("identity: overloads are separate members; labels and edges point at their claims; ids are workspace-local", () => {
+    const g = r.graph;
+    expect(g.node("f:MiniApp/ValueFormatter#format(_:)[Int]")).toBeDefined();
+    expect(g.node("f:MiniApp/ValueFormatter#format(_:)[String]")).toBeDefined();
+    const view = g.node(id("FeedView"))!.labels.find((l) => l.label === "ios.swiftui.view")!;
+    expect(view.claims?.length).toBeGreaterThan(0);
+    const claimIds = new Set(r.store.allClaims().map((c) => c.id));
+    expect(view.claims!.every((c) => claimIds.has(c))).toBe(true);
+    expect(g.edges().find((e) => e.type === "ios.swiftui.body-child")?.claims?.every((c) => claimIds.has(c))).toBe(true);
+    expect(r.header.workspace).toBe("MiniApp");
+    expect(globalId(r.header, id("FeedView"))).toBe("MiniApp:t:MiniApp/FeedView");
   });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);

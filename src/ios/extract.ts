@@ -204,21 +204,21 @@ export function stringDeclarers(res: ResourceContents): Map<string, { file: stri
 }
 function resourceNodes(res: ResourceContents): GraphNode[] {
   const out: GraphNode[] = [];
-  for (const a of res.assets) out.push({ id: ids.resource(a.catalog, a.name), kind: "resource", name: a.name, file: a.catalog, attrs: { element: `${a.kind} asset`, path: a.path } });
-  for (const [id, s] of stringDeclarers(res)) out.push({ id, kind: "resource", name: s.key, file: s.file, attrs: { element: "localized string", table: s.table, languages: s.languages.size } });
-  for (const e of res.entities) out.push({ id: ids.resource(e.model, e.name), kind: "resource", name: e.name, file: e.model, attrs: { element: "Core Data entity", ...(e.className ? { className: e.className } : {}) } });
+  for (const a of res.assets) out.push({ id: ids.resource(a.catalog, a.name), kind: "resource", name: a.name, file: a.catalog, attrs: { "fs.element": `${a.kind} asset`, "fs.path": a.path } });
+  for (const [id, s] of stringDeclarers(res)) out.push({ id, kind: "resource", name: s.key, file: s.file, attrs: { "fs.element": "localized string", "fs.table": s.table, "fs.languages": s.languages.size } });
+  for (const e of res.entities) out.push({ id: ids.resource(e.model, e.name), kind: "resource", name: e.name, file: e.model, attrs: { "fs.element": "Core Data entity", ...(e.className ? { "fs.className": e.className } : {}) } });
   return out;
 }
 
 function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const { project, sym } = f;
-  nodes.add({ id: ids.workspace(), kind: "workspace", name: relative(process.cwd(), f.root) || f.root, attrs: { projectKind: f.kind } });
+  nodes.add({ id: ids.workspace(), kind: "workspace", name: relative(process.cwd(), f.root) || f.root, attrs: { "build.projectKind": f.kind } });
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });
   for (const file of project.files) nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : /\.(m|mm|h)$/.test(file) ? { language: "objc" as const } : {}) });
-  for (const p of project.xcodeprojs) nodes.add({ id: ids.project(p), kind: "project", name: p.split("/").pop()!, file: p, attrs: { origin: "xcode" } });
-  for (const p of project.swiftPackages) nodes.add({ id: ids.project(p.path || "."), kind: "project", name: p.name, file: p.path ? `${p.path}/Package.swift` : "Package.swift", attrs: { origin: "swiftpm" } });
+  for (const p of project.xcodeprojs) nodes.add({ id: ids.project(p), kind: "project", name: p.split("/").pop()!, file: p, attrs: { "build.origin": "xcode" } });
+  for (const p of project.swiftPackages) nodes.add({ id: ids.project(p.path || "."), kind: "project", name: p.name, file: p.path ? `${p.path}/Package.swift` : "Package.swift", attrs: { "build.origin": "swiftpm" } });
   for (const t of project.targets) {
-    nodes.add({ id: t.id, kind: "target", name: t.name, module: t.moduleName, file: t.project, attrs: { productType: t.productType, origin: t.origin, ...(t.bundleId ? { bundleId: t.bundleId } : {}), ...(t.extensionPoint ? { extensionPoint: t.extensionPoint } : {}) } });
+    nodes.add({ id: t.id, kind: "target", name: t.name, module: t.moduleName, file: t.project, attrs: { "build.productType": t.productType, "build.origin": t.origin, ...(t.bundleId ? { "build.bundleId": t.bundleId } : {}), ...(t.extensionPoint ? { "build.extensionPoint": t.extensionPoint } : {}) } });
     nodes.add({ id: ids.module(t.moduleName), kind: "module", name: t.moduleName });
   }
   for (const t of sym.types) {
@@ -232,14 +232,14 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
     });
   }
   for (const g of [...sym.generated, ...sym.indexGenerated]) {
-    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { generated: true, macro: g.macro, origin: g.origin ?? "table", ...(g.how ? { how: g.how } : {}) } });
+    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { "swift.generated": true, "swift.macro": g.macro, "swift.origin": g.origin ?? "table", ...(g.how ? { "swift.how": g.how } : {}) } });
   }
   for (const r of resourceNodes(f.resources)) nodes.add(r);
-  for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { element: s.element, ...(s.customClass ? { customClass: s.customClass } : {}) } });
+  for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { "ib.element": s.element, ...(s.customClass ? { "ib.customClass": s.customClass } : {}) } });
   // imported external modules
   const imported = new Set<string>();
   for (const [, s] of f.files) for (const i of s.imports) imported.add(i.m.split(".")[0]!);
-  for (const m of imported) if (!sym.projectModules.has(m)) nodes.add({ id: ids.externalModule(m), kind: "external", name: m, module: m, attrs: { apple: APPLE_MODULES.has(m) } });
+  for (const m of imported) if (!sym.projectModules.has(m)) nodes.add({ id: ids.externalModule(m), kind: "external", name: m, module: m, attrs: { "build.apple": APPLE_MODULES.has(m) } });
   return nodes;
 }
 

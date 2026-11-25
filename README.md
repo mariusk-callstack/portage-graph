@@ -63,6 +63,19 @@ graph.neighbors(id, { types: ["app.navigates-to"], depth: 2 });
 store.claimsFor(findingKey);                                  // provenance behind any finding
 ```
 
+## Node identity
+
+A node id is module-qualified and position-free, in the style of SCIP: `t:Module/Outer.Inner`, `f:Module/Type#name(label:)`, `p:…`, `file:<path>`, `target:…`, `x:Module/Name` (external), `r:<file>#<id>` (resource element).
+- Lines and columns are evidence, never identity.
+- Overloads that share name and labels are told apart by parameter types: `f:M/T#format(_:)[Int]`.
+- Ids are workspace-local. `<workspace>:<id>` (`globalId`, `header.workspace`, `--workspace`) is unique across merged graphs.
+
+A node carries four kinds of data:
+- **Classifications:** labels, each with its own confidence, status, basis, provenance and `claims`, the ids of the claims behind it in `claims.ndjson` (analyzer, sites, confidence).
+- **Enrichment:** namespaced attributes (`build.productType`, `fs.table`, `ib.customClass`, `swift.macro`).
+- **Unknowns, stated explicitly:** the deferred behavioural dimension, `unknown` / `disputed` findings, and `swift:DynamicReference`.
+- **Edges:** each points at its claims too.
+
 ## Platforms
 
 A build detects which platforms the workspace holds (`portage-graph detect`) and runs one **platform pack** per platform (`src/platform/`). A pack brings detection, an extractor that adds nodes to the shared registry, classifiers over its facts, the hooks the shared unification needs, control-flow facts for `occurs`, and how to prepare a compiler index. Everything else is shared.

@@ -40,3 +40,9 @@ final class HelperHostViewController: UIViewController {
     show(NestedViewController())
   }
 }
+
+// Overloads: one name and argument labels, different parameter types, are two members.
+final class ValueFormatter {
+  func format(_ value: Int) -> String { String(value) }
+  func format(_ value: String) -> String { value }
+}

@@ -8,7 +8,10 @@ import { createInterface } from "node:readline";
 import type { Claim } from "../model/claims.js";
 import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./workspace-graph.js";
 
-export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
+/** A node id that stays unique when graphs of several workspaces are merged (ids are workspace-local). */
+export const globalId = (header: Pick<SnapshotHeader, "workspace">, id: string): string => `${header.workspace}:${id}`;
+
+export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
 
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;

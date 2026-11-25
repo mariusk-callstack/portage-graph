@@ -1,16 +1,23 @@
 // Graph nodes: identity only. Labels are findings, not node fields.
 //
 // Identity (measured in discovery 2 over 600 emitron commits: path-based ids churn on every file move, positions churn
-// on every edit): SCIP-style module-qualified names plus a kind descriptor; a file suffix only when two declarations
-// would collide (private types with the same name in one module); argument labels for functions (overloads).
+// on every edit): SCIP-style module-qualified names plus a kind descriptor. Positions are evidence, never identity.
+// Disambiguators only where two declarations would otherwise collide: parameter types for overloads that share name
+// and argument labels (`[Int]`), then a file suffix (private types or members with one name in one module).
 //   type        t:Module/Outer.Inner
 //   function    f:Module/Outer.Inner#name(label:label:)      free function: f:Module/name(label:)
+//               f:Module/Outer.Inner#name(_:)[Int]           overload told apart by parameter types
 //   property    p:Module/Outer.Inner#name
 //   enum case   e:Module/Outer.Inner#name
 //   file        file:relative/path      directory  dir:relative/path
 //   target      target:<project path>#Name     module  module:Name     project project:<path>
 //   external    x:Module/Name (framework type)  xm:Module (external module)
-//   resource    r:<file>#<id>  (storyboard scene, xib object)
+//   resource    r:<file>#<id>  (storyboard scene, xib object, asset, localized key, Core Data entity)
+// Ids are workspace-local; `<workspace>:<id>` (graph/snapshot.ts globalId, header.workspace) is unique across
+// workspaces. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
+// Node attributes are namespaced enrichment (`build.productType`, `fs.table`, `ib.customClass`, `swift.macro`).
+// Classifications are labels (graph/workspace-graph.ts): each with confidence, status, basis, provenance and the ids of
+// the claims behind it in claims.ndjson (analyzer, sites, confidence).
 import type { ArtifactKind } from "../ontology/types.js";
 
 export interface GraphNode {

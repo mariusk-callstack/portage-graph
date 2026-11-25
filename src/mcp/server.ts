@@ -102,7 +102,7 @@ export function createTools(live: LiveGraph): Tool[] {
     {
       name: "status", description: "Which workspace is loaded, its revision, size, what the last build reused, and files changed since (the next query rebuilds them).",
       inputSchema: { type: "object", properties: {} },
-      run: async () => { const r = await live.current(); return { root: live.root, revision: live.revision, builtAt: r.header.createdAt, ontology: ONTOLOGY_VERSION, nodes: r.graph.order, edges: r.graph.size, reused: live.lastReuse, staleSince: live.stale, platforms: Object.fromEntries(r.packs.map((p) => [p.id, p.status?.(r.facts.get(p.id)) ?? {}])) }; },
+      run: async () => { const r = await live.current(); return { root: live.root, workspace: r.header.workspace, revision: live.revision, builtAt: r.header.createdAt, ontology: ONTOLOGY_VERSION, nodes: r.graph.order, edges: r.graph.size, reused: live.lastReuse, staleSince: live.stale, platforms: Object.fromEntries(r.packs.map((p) => [p.id, p.status?.(r.facts.get(p.id)) ?? {}])) }; },
     },
     {
       name: "rebuild", description: "Rebuild now (incremental: changed files re-parsed, an unchanged index reused). Normally not needed: queries rebuild after changes.",

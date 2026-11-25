@@ -88,7 +88,7 @@ export const indexSymbols: Classifier<IosFacts> = {
       if (o.rels.some((r) => has(r.roles, ROLE.accessorOf)) || /^(getter|setter|_modify|_read|willSet|didSet|init):/.test(o.name)) continue;
       const node = sym.nodeOfUsr(o.usr);
       // macro expansions are indexed as implicit definitions: expected for generated nodes, skipped otherwise
-      if (has(o.roles, ROLE.implicit) && !(node && ctx.nodes.get(node)?.attrs?.generated)) continue;
+      if (has(o.roles, ROLE.implicit) && !(node && ctx.nodes.get(node)?.attrs?.["swift.generated"])) continue;
       const lab = INDEX_DECL_KIND[o.kind];
       if (!node || !lab) continue;
       const n = ctx.nodes.get(node);

@@ -191,6 +191,7 @@ export class SymbolTable {
       if (t) for (const p of o.protocols) t.inherits.push({ text: p, file: o.file, line: o.line, viaExtension: true });
     }
     // pass 2: extensions → extended type; members
+    const pendingMembers: { file: string; d: SDecl; parent: SDecl | undefined; owner: string | undefined; ownerQ: string | undefined; module: string; base: string; types: string }[] = [];
     for (const [file, f] of this.files) {
       const module = this.moduleOf(file);
       for (const d of f.decls) {
@@ -212,22 +213,29 @@ export class SymbolTable {
           else if (parent.k === "extension") { owner = this.declNode.get(`${file}#${parent.i}`); ownerQ = owner ? this.typeById.get(owner)!.q : parent.n; }
           else continue; // members of members (accessors are not decls; nested funcs are not member-level)
         }
-        const mod = owner ? module : module;
-        const ownerKey = ownerQ;
-        const id = d.k === "var" ? ids.prop(mod, ownerKey, d.n) : d.k === "case" ? ids.enumCase(mod, ownerKey ?? "_", d.n) : ids.func(mod, ownerKey, d.sig ?? `${d.n}()`);
-        const finalId = this.memberById.has(id) && this.memberById.get(id)!.file !== file ? `${id}@${file}` : id;
-        if (this.memberById.has(finalId)) { this.declNode.set(`${file}#${d.i}`, finalId); continue; }
-        const m: MemberSym = { id: finalId, kind: d.k as MemberSym["kind"], name: d.n, ...(d.sig ? { sig: d.sig } : {}), ...(owner ? { owner } : {}), ...(ownerQ ? { ownerQ } : {}), module, file, decl: d };
-        this.members.push(m);
-        this.memberById.set(finalId, m);
-        this.declNode.set(`${file}#${d.i}`, finalId);
-        if (owner) {
-          this.typeById.get(owner)!.members.push(m);
-          const byName = this.membersByOwner.get(owner) ?? this.membersByOwner.set(owner, new Map()).get(owner)!;
-          (byName.get(d.n) ?? byName.set(d.n, []).get(d.n)!).push(m);
-        } else if (!parent && (d.k === "func")) {
-          (this.topFuncs.get(module) ?? this.topFuncs.set(module, []).get(module)!).push(m);
-        }
+        const base = d.k === "var" ? ids.prop(module, ownerQ, d.n) : d.k === "case" ? ids.enumCase(module, ownerQ ?? "_", d.n) : ids.func(module, ownerQ, d.sig ?? `${d.n}()`);
+        const types = d.k === "func" || d.k === "init" || d.k === "subscript" ? (d.params ?? []).map((x) => (x.t ?? "_").replace(/\s+/g, "")).join(",") : "";
+        pendingMembers.push({ file, d, parent, owner, ownerQ, module, base, types });
+      }
+    }
+    // overloads: declarations with one name and argument labels but different parameter types are different members,
+    // told apart by their parameter types (`f:M/T#f(_:)[Int]`); the same declaration twice (#if branches) stays one
+    const variants = new Map<string, Set<string>>();
+    for (const c of pendingMembers) (variants.get(c.base) ?? variants.set(c.base, new Set()).get(c.base)!).add(c.types);
+    for (const { file, d, parent, owner, ownerQ, module, base, types } of pendingMembers) {
+      const id = (variants.get(base)?.size ?? 1) > 1 ? `${base}[${types}]` : base;
+      const finalId = this.memberById.has(id) && this.memberById.get(id)!.file !== file ? `${id}@${file}` : id;
+      if (this.memberById.has(finalId)) { this.declNode.set(`${file}#${d.i}`, finalId); continue; }
+      const m: MemberSym = { id: finalId, kind: d.k as MemberSym["kind"], name: d.n, ...(d.sig ? { sig: d.sig } : {}), ...(owner ? { owner } : {}), ...(ownerQ ? { ownerQ } : {}), module, file, decl: d };
+      this.members.push(m);
+      this.memberById.set(finalId, m);
+      this.declNode.set(`${file}#${d.i}`, finalId);
+      if (owner) {
+        this.typeById.get(owner)!.members.push(m);
+        const byName = this.membersByOwner.get(owner) ?? this.membersByOwner.set(owner, new Map()).get(owner)!;
+        (byName.get(d.n) ?? byName.set(d.n, []).get(d.n)!).push(m);
+      } else if (!parent && (d.k === "func")) {
+        (this.topFuncs.get(module) ?? this.topFuncs.set(module, []).get(module)!).push(m);
       }
     }
   }

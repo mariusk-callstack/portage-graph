@@ -1,7 +1,7 @@
 // The build pipeline: detect platforms → extract (each pack, one node registry) → classify (claims) → unify →
 // reconcile (findings) → validate → materialise → snapshot.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
@@ -29,6 +29,8 @@ export interface BuildOptions extends Omit<IosOptions, "cache" | "nodes"> {
   /** Incremental builds: an in-memory cache (kept by a long-running process), `true` for the one persisted in
    *  <root>/.portage/cache, or off (default). The graph is the same either way. */
   cache?: BuildCache | boolean;
+  /** The workspace's name: the first part of global node ids (`<workspace>:<id>`); default the root folder's name. */
+  workspace?: string;
   /** Platforms to analyse; detected from the workspace when omitted (see platform/registry.ts). */
   platforms?: PlatformId[];
   /** Where to write the snapshot (default <root>/.portage/graph). `false` = do not write. */
@@ -78,8 +80,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const cache: BuildCache | undefined = typeof opts.cache === "object" ? opts.cache : opts.cache === true ? loadCache(root) : undefined;
   const nodes = new NodeRegistry();
   const facts: PackFacts = new Map();
-  const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, ...options } = opts;
-  void _drop; void _extra; void _p; void _d; void _o; void _x;
+  const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, workspace: _w, ...options } = opts;
+  void _drop; void _extra; void _p; void _d; void _o; void _x; void _w;
   for (const p of packs) {
     if (!p.extract) { facts.set(p.id, facts.get(p.extends![0]!)); continue; } // an extension reads its base's facts
     if (cache && p.cache && !cache[p.id]) cache[p.id] = p.cache.empty();
@@ -136,7 +138,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
-    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, platforms: packs.map((p) => p.id),
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, workspace: opts.workspace ?? basename(root), platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
     stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length },
   };
@@ -207,7 +209,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
     const classifiers = [...new Set(support.map((x) => x.classifier))].sort();
     const from = provenance(support.flatMap((x) => x.derivedFrom ?? []), f.fact.subject);
     (labels.get(f.fact.subject) ?? labels.set(f.fact.subject, []).get(f.fact.subject)!).push({
-      label: f.fact.label, term: f.fact.label === "domain.feature" && typeof f.attrs?.name === "string" ? `domain:${f.attrs.name}` : labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
+      label: f.fact.label, claims: [...f.support].sort(), term: f.fact.label === "domain.feature" && typeof f.attrs?.name === "string" ? `domain:${f.attrs.name}` : labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
       ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
     });
   }
@@ -228,6 +230,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
       ...(oc ? { occurs: oc } : {}),
       ...(f.attrs || m?.attrs ? { attrs: { ...(m?.attrs ?? {}), ...(f.attrs ?? {}) } } : {}),
       evidence: records(claims),
+      claims: claims.map((c) => c.id).sort(),
     };
     g.addEdge(e);
   }

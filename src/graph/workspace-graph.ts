@@ -12,7 +12,7 @@ const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: ne
 
 /** fact: the compiler, SDK definitions, manifest or IB say so; inference: an interpretation; derived: a unified projection. */
 export type Basis = "fact" | "inference" | "derived";
-export interface NodeLabel { label: string; /** written form: `swiftui:View`, `StateHolder` */ term?: string; layer: Layer; basis?: Basis; /** the findings it was derived from (written forms; `@node` when on another node) */ from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; reason?: string; attrs?: Record<string, unknown> }
+export interface NodeLabel { label: string; /** written form: `swiftui:View`, `StateHolder` */ term?: string; layer: Layer; basis?: Basis; /** the findings it was derived from (written forms; `@node` when on another node) */ from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; /** the claims behind it (ids in claims.ndjson: analyzer, sites, confidence) */ claims?: string[]; reason?: string; attrs?: Record<string, unknown> }
 export interface MaterialNode extends GraphNode { labels: NodeLabel[] }
 /** One site behind an edge: where, what was seen, by whom, how sure, and (runtime relationships) whether it always runs there. */
 export interface EdgeRecord { file?: string; line?: number; col?: number; construct: string; classifier: string; confidence: number; basis: Basis; cond?: boolean; under?: string }
@@ -23,7 +23,7 @@ export interface EdgeRecord { file?: string; line?: number; col?: number; constr
  * "may" when every site is conditional, "unknown" when that cannot be told. Static analysis never proves a run-time
  * event: "always" means "whenever the enclosing code runs".
  */
-export interface MaterialEdge { id: string; type: string; source: string; target: string; variant?: string; basis?: Basis; from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; occurs?: Occurs; attrs?: Record<string, unknown>; evidence?: EdgeRecord[] }
+export interface MaterialEdge { id: string; type: string; source: string; target: string; variant?: string; basis?: Basis; from?: string[]; status: FindingStatus; confidence: number; classifiers: string[]; unified?: string; occurs?: Occurs; attrs?: Record<string, unknown>; evidence?: EdgeRecord[]; /** the claims behind it (ids in claims.ndjson) */ claims?: string[] }
 
 /**
  * The three logical graphs over the one store (no copies; a view shares node and edge objects with its graph):
