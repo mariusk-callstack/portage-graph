@@ -14,7 +14,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
 | [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 3 relationships |
 | [`ios.project.kind`](#iosprojectkind) | L0 | node | manifest | manifest | implemented | 4 labels, 0 relationships |
-| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 5 relationships |
+| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 6 relationships |
 | [`swift.index.symbols`](#swiftindexsymbols) | L1 | node | index | compiler | implemented | 15 labels, 0 relationships |
 | [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 5 relationships |
 | [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 7 relationships |
@@ -30,10 +30,12 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
 | [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
 | [`ios.swiftui.composition`](#iosswiftuicomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 4 relationships |
-| [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
+| [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.swiftui.state`](#iosswiftuistate) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
+| [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
+| [`ios.notifications`](#iosnotifications) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.tca.rules`](#iostcarules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.deeplink.rules`](#iosdeeplinkrules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
@@ -52,7 +54,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.naming.roles`](#iosnamingroles) | L3 | node | naming | naming | implemented | 4 labels, 0 relationships |
 | [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 36 labels, 0 relationships |
 | [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 8 labels, 0 relationships |
-| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 13 relationships |
+| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 18 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
 | [`model.domain`](#modeldomain) | L4 | node | model | llm | implemented | 1 labels, 0 relationships |
 | [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
@@ -165,7 +167,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
 - Limitations: #if branches are all read (inactive configurations included).
 - Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.main-actor`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`
-- Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.imports`
+- Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.exports`°, `lang.imports`
 
 ## swift.index.symbols
 
@@ -346,7 +348,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: navigation sites; labels: `ios.swiftui.view`; relationships: —
 - Strategy: AST. Alternatives: hybrid (route enums: follow the `view` / `destination` builder of the route type)
 - Limitations: Destinations built by a router function in another type are reached through the route type, not directly.
-- Emits relationships: `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
+- Emits relationships: `ios.swiftui.registers-route`°, `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
 
 ## ios.swiftui.state
 
@@ -380,6 +382,28 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: index (the index's type of the argument expression is not stored; a constructor occurrence by position is)
 - Limitations: Targets passed through parameters are resolved only when the parameter type is a concrete controller class.
 - Emits relationships: `ios.uikit.root`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`
+
+## ios.ui.events
+
+**UI event handlers** — Which method handles a UI element's events: target-action (addTarget / target:action: initializers / #selector), SwiftUI Button(action: method), @IBAction methods.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: call sites, declarations; labels: `ios.uikit.view-controller`, `ios.uikit.view`, `ios.swiftui.view`; relationships: —
+- Strategy: AST. Alternatives: index (the index records the selector's method reference at the #selector site)
+- Limitations: Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge. Storyboard action wiring to a specific control is not resolved; the @IBAction is attributed to its owner.
+- Emits relationships: `ios.uikit.target-action`°, `ios.swiftui.button-action`°, `ios.ib.action`°
+
+## ios.notifications
+
+**Notifications** — NotificationCenter events: who posts and who observes each notification name.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: medium
+- Inputs — facts: call sites; labels: —; relationships: —
+- Strategy: AST. Alternatives: —
+- Limitations: A name computed at run time is unknown and recorded as such. Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace.
+- Emits relationships: `ios.notification.posts`°, `ios.notification.observes`°
 
 ## ios.di.injection
 
@@ -589,7 +613,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.persists-to`°
+- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
 
 ## model.roles
 

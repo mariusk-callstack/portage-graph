@@ -6,8 +6,8 @@ import { L1_CONCEPTS } from "./concepts/l1-language.js";
 import { L2_CONCEPTS } from "./concepts/l2-framework.js";
 import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
 import { RELATIONSHIPS } from "./relationships.js";
-import { displayOfConcept, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
-import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
+import { displayOfConcept, displayOfRelationship, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
+import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipFamily, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
 import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
 export * from "./types.js";
@@ -27,7 +27,7 @@ export const classifierSpec = (id: string): ClassifierSpec | undefined => classi
 export const isConcept = (id: string): boolean => conceptById.has(id);
 export const isRelationship = (id: string): boolean => relById.has(id);
 export { CLASSIFIERS, RELATIONSHIPS };
-export { displayOfConcept, GRAPH_OF_LAYER, namespaceOf, termOfConcept, type GraphName } from "./terms.js";
+export { displayOfConcept, displayOfRelationship, edgeMarks, GRAPH_OF_LAYER, namespaceOf, termOfConcept, type GraphName } from "./terms.js";
 
 const ancestorCache = new Map<string, string[]>();
 /** The label and all its IS-A ancestors (multiple inheritance), nearest first. */
@@ -60,6 +60,13 @@ export function relationshipAncestors(id: string): string[] {
   }
   return out;
 }
+
+/** The family of a relationship: its own, else its nearest ancestor's. */
+export function familyOf(id: string): RelationshipFamily | undefined { for (const r of relationshipAncestors(id)) { const f = relById.get(r)?.family; if (f) return f; } return undefined; }
+/** When a declarative relationship may happen (its own `onlyWhen`, else its nearest ancestor's). */
+export function onlyWhenOf(id: string): string | undefined { for (const r of relationshipAncestors(id)) { const w = relById.get(r)?.onlyWhen; if (w) return w; } return undefined; }
+/** Written form of a relationship type (`NAVIGATES_TO`, `uikit:PUSH`). */
+export function relationshipDisplay(id: string): string { const r = relById.get(id); return r ? displayOfRelationship(r) : id; }
 
 /** Does the relationship happen when code runs (it or an ancestor is declared `runtime`)? */
 export function isRuntimeRelationship(id: string): boolean { return relationshipAncestors(id).some((r) => relById.get(r)?.runtime); }
@@ -247,6 +254,7 @@ export function validateOntology(): OntologyIssue[] {
   for (const r of RELATIONSHIPS) {
     const chain = relationshipAncestors(r.id);
     if (new Set(chain).size !== chain.length) err(r.id, "cycle in refinements");
+    if (!familyOf(r.id)) err(r.id, "no relationship family (structural, type system, UI, navigation, behavior, architecture, cross-platform)");
     for (const a of r.identity ?? []) if (!chain.some((x) => relById.get(x)?.attrs?.[a] !== undefined)) err(r.id, `identity attribute ${a} is not a declared attribute`);
   }
 

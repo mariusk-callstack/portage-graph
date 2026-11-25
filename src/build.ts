@@ -4,7 +4,8 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, join, resolve } from "node:path";
 import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
-import { writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
+import { readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
+import { deltaToNdjson, diffGraphs } from "./graph/delta.js";
 import type { IosOptions } from "./ios/extract.js";
 import { factKey, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
 import { NodeRegistry } from "./model/nodes.js";
@@ -29,6 +30,8 @@ export interface BuildOptions extends Omit<IosOptions, "cache" | "nodes"> {
   /** Incremental builds: an in-memory cache (kept by a long-running process), `true` for the one persisted in
    *  <root>/.portage/cache, or off (default). The graph is the same either way. */
   cache?: BuildCache | boolean;
+  /** Write <out>/delta.ndjson: what changed since the snapshot already there (added, updated, removed). */
+  delta?: boolean;
   /** The workspace's name: the first part of global node ids (`<workspace>:<id>`); default the root folder's name. */
   workspace?: string;
   /** Platforms to analyse; detected from the workspace when omitted (see platform/registry.ts). */
@@ -80,8 +83,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const cache: BuildCache | undefined = typeof opts.cache === "object" ? opts.cache : opts.cache === true ? loadCache(root) : undefined;
   const nodes = new NodeRegistry();
   const facts: PackFacts = new Map();
-  const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, workspace: _w, ...options } = opts;
-  void _drop; void _extra; void _p; void _d; void _o; void _x; void _w;
+  const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, workspace: _w, delta: _dl, ...options } = opts;
+  void _drop; void _extra; void _p; void _d; void _o; void _x; void _w; void _dl;
   for (const p of packs) {
     if (!p.extract) { facts.set(p.id, facts.get(p.extends![0]!)); continue; } // an extension reads its base's facts
     if (cache && p.cache && !cache[p.id]) cache[p.id] = p.cache.empty();
@@ -138,14 +141,18 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
-    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, workspace: opts.workspace ?? basename(root), platforms: packs.map((p) => p.id),
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace: opts.workspace ?? basename(root), platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
     stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
+  const previous = out ? readHeader(join(out, "graph.ndjson")) : undefined;
+  header.revision = (previous?.revision ?? 0) + 1;
+  const before = out && opts.delta && previous ? (await readSnapshot(join(out, "graph.ndjson"))).graph : undefined;
   if (out && !opts.out) ensureGitignore(root);
   const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
+  if (out && before) { const d = diffGraphs(before, graph, previous!.revision ?? 0, header.revision); writeFileSync(join(out, "delta.ndjson"), deltaToNdjson(d)); log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}`); }
   return { graph, store, nodes, facts, packs, header, escalations, ...(files ? { files } : {}), timings };
 }
 
@@ -203,20 +210,22 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
   const g = new WorkspaceGraph();
   const labels = new Map<string, MaterialNode["labels"]>();
   for (const f of findings) {
-    if (f.fact.kind !== "label" || f.status === "denied") continue;
+    // denied classifications stay on the node, flagged (status denied, reason, the claims on both sides): a conflict is
+    // kept visible, never averaged away; queries leave them out
+    if (f.fact.kind !== "label") continue;
     const c = concept(f.fact.label)!;
     const support = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));
     const classifiers = [...new Set(support.map((x) => x.classifier))].sort();
     const from = provenance(support.flatMap((x) => x.derivedFrom ?? []), f.fact.subject);
     (labels.get(f.fact.subject) ?? labels.set(f.fact.subject, []).get(f.fact.subject)!).push({
-      label: f.fact.label, claims: [...f.support].sort(), term: f.fact.label === "domain.feature" && typeof f.attrs?.name === "string" ? `domain:${f.attrs.name}` : labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
+      label: f.fact.label, claims: [...f.support, ...f.against].sort(), term: f.fact.label === "domain.feature" && typeof f.attrs?.name === "string" ? `domain:${f.attrs.name}` : labelDisplay(f.fact.label), layer: c.layer, basis: basisFor(support), ...(from ? { from } : {}), status: f.status, confidence: round(f.confidence), classifiers,
       ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
     });
   }
   for (const n of nodes.all()) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
   const occurs = occursOf(store);
   for (const f of findings) {
-    if (f.fact.kind !== "edge" || f.status === "denied") continue;
+    if (f.fact.kind !== "edge") continue;
     const claims = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));
     const oc = isRuntimeRelationship(f.fact.type) ? occurs(f.key) : undefined;
     const m = MAPPING.get(f.fact.type);
@@ -230,7 +239,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
       ...(oc ? { occurs: oc } : {}),
       ...(f.attrs || m?.attrs ? { attrs: { ...(m?.attrs ?? {}), ...(f.attrs ?? {}) } } : {}),
       evidence: records(claims),
-      claims: claims.map((c) => c.id).sort(),
+      claims: [...f.support, ...f.against].sort(),
     };
     g.addEdge(e);
   }

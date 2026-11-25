@@ -76,6 +76,40 @@ A node carries four kinds of data:
 - **Unknowns, stated explicitly:** the deferred behavioural dimension, `unknown` / `disputed` findings, and `swift:DynamicReference`.
 - **Edges:** each points at its claims too.
 
+## Relationships, conflicts, context, deltas
+
+**Relationship families.** Every relationship belongs to one of seven families:
+- structural: contains, declares, **exports**, imports;
+- type system: extends, implements, references a type;
+- UI: renders, wraps, **binds**, **handles events**;
+- navigation: **registers a route**, navigates to, presents;
+- behavior: calls, reads, writes, **emits**, **subscribes**;
+- architecture: depends on, provides, consumes, persists to;
+- cross-platform: not defined until a second platform exists.
+
+On iOS, the new ones are:
+- target-action (`addTarget`, `UIBarButtonItem(target:action:)`, gesture recognizers, `#selector`);
+- `Button(action: method)`;
+- `@IBAction`;
+- NotificationCenter posts and observes, each notification name a node;
+- `navigationDestination(for:)` route registration;
+- the public interface of each module.
+
+**Written forms.** Relationships are written `NAVIGATES_TO`, `CALLS`, `CONSUMES` (unified and shared source terms), or `uikit:PUSH` (platform). Edges carry marks: `~` inferred or derived, `?` may happen. `CALLS` and `NAVIGATES_TO~` stay distinct edges.
+
+**Conflicts stay in the graph.** A denied classification or relationship is kept on its node or edge, with status `denied`, the reason, and the claims on both sides. Queries, views and context leave it out; a disputed one is listed apart.
+
+**Domain API** (`WorkspaceGraph`):
+- `screens()`;
+- `neighborhood(start, follow, hops)`, a typed breadth-first traversal;
+- `buildContext(focus, { budget })`: the neighborhood an agent needs for a task, ranked nearest and most certain first, cut to a hard token budget (characters / 4), with an *Uncertain* section and the number of reachable nodes left out.
+
+These are available as CLI commands `screens` and `context`, and as MCP tools `screens`, `context` and `changes`.
+
+**Revisions and deltas.** Every snapshot has a `revision`. `build --delta` writes `delta.ndjson`: the added, updated and removed nodes and edges since the previous snapshot. `applyDelta` is idempotent. The MCP server keeps the last rebuild's delta (`changes`).
+
+**Schema.** The Zod contract (`src/graph/schema.ts`) is the runtime truth. Nodes from extractors and claims from classifiers are validated when they are handed in. `portage-graph schema` writes JSON Schemas for the snapshot, claims and delta lines.
+
 ## Platforms
 
 A build detects which platforms the workspace holds (`portage-graph detect`) and runs one **platform pack** per platform (`src/platform/`). A pack brings detection, an extractor that adds nodes to the shared registry, classifiers over its facts, the hooks the shared unification needs, control-flow facts for `occurs`, and how to prepare a compiler index. Everything else is shared.

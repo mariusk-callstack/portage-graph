@@ -123,6 +123,10 @@ let siteCallees: Set<String> = [
   // reached by a runtime name (reflection, selectors, key-value coding, nibs) and resources looked up by name
   "NSClassFromString", "NSSelectorFromString", ".perform", ".responds", ".value", ".setValue", "Mirror", "UINib", ".loadNibNamed",
   "UIImage", "UIColor", "Image", "Color", "NSLocalizedString",
+  // UI events (target-action, SwiftUI Button actions) and NotificationCenter
+  ".addTarget", "UIBarButtonItem", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPanGestureRecognizer", "UISwipeGestureRecognizer",
+  "UIPinchGestureRecognizer", "UIRotationGestureRecognizer", "UIScreenEdgePanGestureRecognizer", "UIHoverGestureRecognizer", "CADisplayLink", "UIKeyCommand",
+  "UICommand", "Button", ".post", ".addObserver", ".publisher", ".notifications",
 ]
 let siteRegex = try! NSRegularExpression(pattern: "^\\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)[A-Z_]?", options: [])
 let containerCallees: Set<String> = ["NavigationStack", "NavigationView", "NavigationSplitView", "TabView", "WindowGroup", "Window", "DocumentGroup", "Tab", "Settings", "MenuBarExtra"]

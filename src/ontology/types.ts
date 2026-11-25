@@ -21,6 +21,15 @@ export const LAYERS: readonly Layer[] = ["L0.filesystem", "L1.language", "L2.fra
  * its id here, its concepts and relationships (scope = its id), its unification rules and a pack.
  */
 export type PlatformId = "ios";
+
+/**
+ * Seven families of relationships: structural (contains, declares, exports, imports), type system (extends,
+ * implements, references a type), UI (renders, wraps, binds, handles events), navigation (registers a route,
+ * navigates to, presents), behavior (calls, reads, writes, emits, subscribes), architecture (depends on, provides,
+ * consumes, persists to), cross-platform (corresponds to, implements a concept, migrated from: not defined yet).
+ */
+export type RelationshipFamily = "structural" | "type-system" | "ui" | "navigation" | "behavior" | "architecture" | "cross-platform";
+export const RELATIONSHIP_FAMILIES: readonly RelationshipFamily[] = ["structural", "type-system", "ui", "navigation", "behavior", "architecture", "cross-platform"];
 export const PLATFORM_IDS: readonly PlatformId[] = ["ios"];
 /**
  * Platforms that build on another one's graph instead of duplicating it (Expo extends React Native: its routes are
@@ -170,7 +179,9 @@ export interface RelationshipType {
    * Declarative relationships that only ever MAY happen, and when: a sheet is shown when its binding is set, a link
    * navigates when tapped. The code that declares them runs every time; the relationship does not.
    */
-  onlyWhen?: string;
+  onlyWhen?: string; // inherited by refinements
+  /** The family it belongs to (see RELATIONSHIP_FAMILIES); inherited by refinements when not set. */
+  family?: RelationshipFamily;
   proposed?: boolean;
 }
 

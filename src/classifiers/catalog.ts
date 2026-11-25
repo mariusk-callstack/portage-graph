@@ -208,6 +208,18 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Targets passed through parameters are resolved only when the parameter type is a concrete controller class."], status: "implemented",
   },
   {
+    id: "ios.ui.events", name: "UI event handlers", purpose: "Which method handles a UI element's events: target-action (addTarget / target:action: initializers / #selector), SwiftUI Button(action: method), @IBAction methods.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "declarations"], labels: ["ios.uikit.view-controller", "ios.uikit.view", "ios.swiftui.view"], relationships: [] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "the index records the selector's method reference at the #selector site" }], reliability: "high",
+    limitations: ["Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge.", "Storyboard action wiring to a specific control is not resolved; the @IBAction is attributed to its owner."], status: "implemented",
+  },
+  {
+    id: "ios.notifications", name: "Notifications", purpose: "NotificationCenter events: who posts and who observes each notification name.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites"], labels: [], relationships: [] },
+    strategy: "AST", alternatives: [], reliability: "medium",
+    limitations: ["A name computed at run time is unknown and recorded as such.", "Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace."], status: "implemented",
+  },
+  {
     id: "ios.di.injection", name: "Injection", purpose: "Initializer injection of project types; TCA @Dependency.",
     layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["initializer parameters", "stored properties"] },
     strategy: "AST", alternatives: [], reliability: "high", limitations: ["Third-party DI containers (Swinject, Factory, Resolver) registrations are not read."], status: "implemented",

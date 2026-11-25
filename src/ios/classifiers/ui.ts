@@ -243,7 +243,14 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         const src = uiSource(ctx, file, s.d);
         const forType = s.args.find((a) => a.label === "for")?.typeSelf;
         const attrs: Record<string, string> = { presentation: s.callee === "NavigationLink" || s.callee === ".navigationDestination" ? "push" : s.callee === ".sheet" ? "sheet" : s.callee === ".fullScreenCover" ? "full-screen" : "popover" };
-        if (forType) attrs.forType = forType;
+        if (forType) {
+          attrs.forType = forType;
+          // the destination is registered for a route type: the view can navigate to values of it
+          if (s.callee === ".navigationDestination") {
+            const rt = facts.sym.resolveTypeText(forType, file, s.d);
+            if (rt) ctx.edge(src, "ios.swiftui.registers-route", rt.external ? ensureExternal(ctx.nodes, facts.sym, rt.id) : rt.id, 0.95 * rt.confidence, [ev(file, s, ".navigationDestination(for:)", forType)]);
+          }
+        }
         // 1. views constructed in the destination, minimal depth
         const cands: { t: TypeSym; depth: number; line: number }[] = [];
         for (const r of refs) {

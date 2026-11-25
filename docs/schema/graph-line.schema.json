@@ -1,0 +1,407 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "anyOf": [
+  {
+   "type": "object",
+   "properties": {
+    "h": {
+     "type": "object",
+     "properties": {
+      "format": {
+       "type": "string",
+       "const": "portage-graph/1"
+      },
+      "ontologyVersion": {
+       "type": "string"
+      },
+      "createdAt": {
+       "type": "string"
+      },
+      "root": {
+       "type": "string"
+      },
+      "workspace": {
+       "type": "string"
+      },
+      "revision": {
+       "type": "integer",
+       "exclusiveMinimum": 0,
+       "maximum": 9007199254740991
+      },
+      "platforms": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "unsupported": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "id": {
+          "type": "string"
+         },
+         "name": {
+          "type": "string"
+         },
+         "evidence": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "id",
+         "name",
+         "evidence"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "stats": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {}
+      }
+     },
+     "required": [
+      "format",
+      "ontologyVersion",
+      "createdAt",
+      "root",
+      "workspace",
+      "revision",
+      "platforms",
+      "stats"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "h"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "n": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "workspace",
+        "project",
+        "target",
+        "module",
+        "directory",
+        "file",
+        "type",
+        "function",
+        "property",
+        "enum-case",
+        "resource",
+        "external",
+        "concept"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "qname": {
+       "type": "string"
+      },
+      "module": {
+       "type": "string"
+      },
+      "file": {
+       "type": "string"
+      },
+      "line": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "endLine": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "language": {
+       "type": "string",
+       "enum": [
+        "swift",
+        "objc"
+       ]
+      },
+      "declKind": {
+       "type": "string"
+      },
+      "attrs": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {}
+      },
+      "labels": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "label": {
+          "type": "string"
+         },
+         "term": {
+          "type": "string"
+         },
+         "layer": {
+          "type": "string",
+          "enum": [
+           "L0.filesystem",
+           "L1.language",
+           "L2.framework",
+           "L3.architecture",
+           "L4.application"
+          ]
+         },
+         "basis": {
+          "type": "string",
+          "enum": [
+           "fact",
+           "inference",
+           "derived"
+          ]
+         },
+         "from": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "agreed",
+           "single",
+           "resolved",
+           "disputed",
+           "denied",
+           "conditional",
+           "unknown"
+          ]
+         },
+         "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "classifiers": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "claims": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "reason": {
+          "type": "string"
+         },
+         "attrs": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {}
+         }
+        },
+        "required": [
+         "label",
+         "layer",
+         "status",
+         "confidence",
+         "classifiers"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "id",
+      "kind",
+      "name",
+      "labels"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "n"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "e": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "type": {
+       "type": "string"
+      },
+      "source": {
+       "type": "string"
+      },
+      "target": {
+       "type": "string"
+      },
+      "variant": {
+       "type": "string"
+      },
+      "basis": {
+       "type": "string",
+       "enum": [
+        "fact",
+        "inference",
+        "derived"
+       ]
+      },
+      "from": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "status": {
+       "type": "string",
+       "enum": [
+        "agreed",
+        "single",
+        "resolved",
+        "disputed",
+        "denied",
+        "conditional",
+        "unknown"
+       ]
+      },
+      "confidence": {
+       "type": "number",
+       "minimum": 0,
+       "maximum": 1
+      },
+      "classifiers": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "unified": {
+       "type": "string"
+      },
+      "occurs": {
+       "type": "string",
+       "enum": [
+        "always",
+        "may",
+        "unknown"
+       ]
+      },
+      "attrs": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {}
+      },
+      "evidence": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "file": {
+          "type": "string"
+         },
+         "line": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         },
+         "col": {
+          "type": "integer",
+          "minimum": -9007199254740991,
+          "maximum": 9007199254740991
+         },
+         "construct": {
+          "type": "string"
+         },
+         "classifier": {
+          "type": "string"
+         },
+         "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "basis": {
+          "type": "string",
+          "enum": [
+           "fact",
+           "inference",
+           "derived"
+          ]
+         },
+         "cond": {
+          "type": "boolean"
+         },
+         "under": {
+          "type": "string"
+         }
+        },
+        "required": [
+         "construct",
+         "classifier",
+         "confidence",
+         "basis"
+        ],
+        "additionalProperties": false
+       }
+      },
+      "claims": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      }
+     },
+     "required": [
+      "id",
+      "type",
+      "source",
+      "target",
+      "status",
+      "confidence",
+      "classifiers"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "e"
+   ],
+   "additionalProperties": false
+  }
+ ]
+}

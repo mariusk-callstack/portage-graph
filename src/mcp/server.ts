@@ -7,6 +7,8 @@ import { watch, type FSWatcher } from "node:fs";
 import { relative } from "node:path";
 import { createInterface } from "node:readline";
 import { build, loadCache, loadDomains, saveDomains, type BuildCache, type BuildOptions, type BuildResult } from "../build.js";
+import { buildContext } from "../graph/context.js";
+import { diffGraphs, type GraphDelta } from "../graph/delta.js";
 import type { GraphView, MaterialEdge, MaterialNode, WorkspaceGraph } from "../graph/workspace-graph.js";
 import { CONCEPTS, DIMENSIONS, dimensionOf, GRAPH_OF_LAYER, labelDisplay, labelId, ONTOLOGY_VERSION, RELATIONSHIPS } from "../ontology/index.js";
 
@@ -21,6 +23,8 @@ export class LiveGraph {
   private cache: BuildCache;
   private building?: Promise<BuildResult>;
   private dirty = new Set<string>();
+  /** What the last rebuild changed (added, updated, removed nodes and edges). */
+  lastDelta?: GraphDelta;
   private watcher?: FSWatcher;
   revision = 0;
   constructor(readonly root: string, private readonly opts: Omit<BuildOptions, "cache" | "out"> = {}, private readonly log: (m: string) => void = () => {}) {
@@ -48,8 +52,10 @@ export class LiveGraph {
     this.building = (async () => {
       const t0 = performance.now();
       const r = await build(this.root, { ...this.opts, out: false, cache: this.cache, log: this.log });
-      this.result = r;
+      const prev = this.result;
       this.revision++;
+      this.lastDelta = prev ? diffGraphs(prev.graph, r.graph, this.revision - 1, this.revision) : undefined;
+      this.result = r;
       this.log(`revision ${this.revision}: ${r.graph.order} nodes, ${r.graph.size} edges in ${Math.round(performance.now() - t0)} ms${changed.length ? ` after ${changed.length} change(s)` : ""}`);
       return r;
     })();
@@ -134,6 +140,32 @@ export function createTools(live: LiveGraph): Tool[] {
         const out = g.outEdges(n.id).filter((e) => e.type !== "lang.has-member"), inn = g.inEdges(n.id);
         return { revision: live.revision, builtAt: r.header.createdAt, node: { id: n.id, kind: n.kind, name: n.name, qname: n.qname, file: n.file, line: n.line, ...(n.attrs ? { attrs: n.attrs } : {}) }, classifications: classifications(n), out: out.slice(0, lim).map(edgeOut), in: inn.slice(0, lim).map(edgeOut), counts: { out: out.length, in: inn.length }, ...(hits.length > 1 ? { alsoMatched: hits.slice(1, 10).map((x) => x.id) } : {}), uncertain: uncertainOf([n], [...out, ...inn]) };
       },
+    },
+    {
+      name: "context", description: "Context for a task on a node (\"migrate the profile screen and what it depends on\"): its neighborhood over the unified graph following renders, navigation, calls, state, injection, persistence and events; ranked nearest and most certain first; cut to a hard token budget (characters / 4); uncertain labels and inferred (~) or conditional (?) relationships listed; how many reachable nodes were left out.",
+      inputSchema: { type: "object", properties: { node: { type: "string" }, budget: { type: "number", description: "tokens, default 1000" }, hops: { type: "number" }, follow: { type: "array", items: { type: "string" } } }, required: ["node"] },
+      run: async (a) => {
+        const r = await live.current();
+        const n = resolveNode(r.graph, a.node)[0]!;
+        const c = buildContext(r.graph, r.graph.view("application", { tests: false }), n.id, { budget: Number(a.budget ?? 1000), hops: Number(a.hops ?? 3), ...(a.follow ? { follow: a.follow as string[] } : {}) });
+        return { revision: live.revision, builtAt: r.header.createdAt, focus: n.id, ...c };
+      },
+    },
+    {
+      name: "changes", description: "What the last rebuild changed: added, updated and removed nodes and edges between two revisions (ids; the full delta with limit).",
+      inputSchema: { type: "object", properties: { limit: { type: "number", description: "items per list, default 50" } } },
+      run: async (a) => {
+        await live.current();
+        const d = live.lastDelta;
+        if (!d) return { revision: live.revision, delta: null, note: "no rebuild since the first build" };
+        const k = Number(a.limit ?? 50), ids = (xs: { id: string }[]) => xs.slice(0, k).map((x) => x.id);
+        return { revision: live.revision, delta: { from: d.fromRevision, to: d.toRevision, nodes: { added: ids(d.nodes.added), updated: ids(d.nodes.updated), removed: d.nodes.removed.slice(0, k) }, edges: { added: ids(d.edges.added), updated: ids(d.edges.updated), removed: d.edges.removed.slice(0, k) } } };
+      },
+    },
+    {
+      name: "screens", description: "Every screen of the workspace (unified Screen, trusted). Disputed ones are listed apart; denied ones never.",
+      inputSchema: { type: "object", properties: {} },
+      run: async () => { const r = await live.current(); const s = r.graph.screens(); return { revision: live.revision, builtAt: r.header.createdAt, items: s.items.map((n) => brief(n)), uncertain: s.uncertain.map((n) => n.id) }; },
     },
     {
       name: "neighbors", description: "Typed traversal from a node: follow edge types (and their refinements, e.g. app.navigates-to covers push / present / sheet) in a direction up to a depth.",

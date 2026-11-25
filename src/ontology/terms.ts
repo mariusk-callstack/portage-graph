@@ -44,3 +44,20 @@ const TERM_OVERRIDES: Record<string, string> = {
 export function termOfConcept(c: Pick<Concept, "id" | "name">): string { return TERM_OVERRIDES[c.id] ?? generatedTerm(c); }
 /** How a label is written: `namespace:Term`, or the bare term on the unified layer. */
 export function displayOfConcept(c: Pick<Concept, "id" | "name">): string { const ns = namespaceOf(c.id); return ns === "app" ? termOfConcept(c) : `${ns}:${termOfConcept(c)}`; }
+
+/** Where an upper-case relationship term should differ from its id. */
+const REL_TERM_OVERRIDES: Record<string, string> = { "app.injects": "CONSUMES", "app.extends": "EXTENDS", "app.depends-on": "DEPENDS_ON" };
+/**
+ * How a relationship is written: `NAVIGATES_TO` for unified and shared source relationships, `uikit:PUSH` for a
+ * platform one. Edge marks follow it: `~` inferred or derived (not stated by a parser, compiler or manifest),
+ * `?` may happen (every site conditional).
+ */
+export function displayOfRelationship(r: { id: string; scope: string }): string {
+  if (REL_TERM_OVERRIDES[r.id]) return REL_TERM_OVERRIDES[r.id]!;
+  const tail = r.id.split(".").slice(r.scope === "unified" || r.scope === "core" ? 1 : 2).join("_");
+  const term = tail.replace(/[-.]/g, "_").toUpperCase();
+  return r.scope === "unified" || r.scope === "core" ? term : `${namespaceOf(r.id)}:${term}`;
+}
+export function edgeMarks(e: { basis?: string; occurs?: string }): string {
+  return (e.basis && e.basis !== "fact" ? "~" : "") + (e.occurs === "may" ? "?" : "");
+}

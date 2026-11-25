@@ -4,8 +4,9 @@
 // reconciled; the catalog says which correlation group each belongs to.
 import type { Claim, Evidence, Fact, Finding, Occ, Polarity } from "../model/claims.js";
 import type { GraphNode, NodeRegistry } from "../model/nodes.js";
-import { classifierSpec, emissionsOf, identityOf, isConcept, isRelationship, isRuntimeRelationship, relationship } from "../ontology/index.js";
+import { classifierSpec, emissionsOf, identityOf, isConcept, isRelationship, isRuntimeRelationship, onlyWhenOf } from "../ontology/index.js";
 import { basisOf } from "./catalog.js";
+import { ClaimInputSchema } from "../graph/schema.js";
 import type { ClaimStore } from "../reconcile/store.js";
 
 export interface EmitOptions {
@@ -73,7 +74,7 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
         const basis = opts.basis ?? basisOf(spec);
         const runtime = isRuntimeRelationship(fact.type) && (opts.polarity ?? "affirm") === "affirm";
         const occ: Occ = {};
-        const onlyWhen = relationship(fact.type)?.onlyWhen;
+        const onlyWhen = onlyWhenOf(fact.type);
         if (runtime && onlyWhen && opts.conditional === undefined) opts = { ...opts, conditional: onlyWhen };
         evidence = evidence.map((e) => {
           const r: Evidence = { ...e, confidence, basis };
@@ -90,6 +91,8 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       const c: Omit<Claim, "id"> = { fact, classifier: k.id, group: spec.group, polarity: opts.polarity ?? "affirm", confidence, evidence };
       const occ = (opts as { occ?: Occ }).occ;
       if (occ && Object.keys(occ).length) c.occ = occ;
+      const v = ClaimInputSchema.safeParse(c);
+      if (!v.success) throw new ContractViolation(`${k.id}: invalid claim about ${fact.subject}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
       if (opts.complete) c.complete = true;
       if (opts.derivedFrom?.length) c.derivedFrom = opts.derivedFrom;
       if (opts.basis) c.basis = opts.basis;

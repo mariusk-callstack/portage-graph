@@ -46,6 +46,8 @@ export const syntaxDecls: Classifier<IosFacts> = {
         else ctx.edge(ids.file(p.file), "lang.declares", t.id, 1, [ev(p.file, d.l, "declaration")]);
       }
       if (t.parent && ctx.nodes.has(t.parent)) ctx.edge(t.parent, "lang.has-member", t.id, 1, [ev(t.file, t.line, "nested type")]);
+      // the module's public interface (Swift public / open)
+      if (t.language === "swift" && t.mods.some((x) => x === "public" || x === "open") && ctx.nodes.has(ids.module(t.module))) ctx.edge(ids.module(t.module), "lang.exports", t.id, 1, [ev(t.file, t.line, t.mods.includes("open") ? "open" : "public")]);
     }
     for (const m of sym.members) {
       const d = m.decl;

@@ -46,3 +46,23 @@ final class ValueFormatter {
   func format(_ value: Int) -> String { String(value) }
   func format(_ value: String) -> String { value }
 }
+
+// UI events and notifications
+extension Notification.Name { static let didSaveProfile = Notification.Name("didSaveProfile") }
+final class EventsViewController: UIViewController {
+  let saveButton = UIButton()
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    saveButton.addTarget(self, action: #selector(save), for: .touchUpInside)
+    navigationItem.rightBarButtonItem = UIBarButtonItem(title: "Done", style: .done, target: self, action: #selector(done))
+    NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: .didSaveProfile, object: nil)
+  }
+  @objc func save() { NotificationCenter.default.post(name: .didSaveProfile, object: nil) }
+  @objc func done() {}
+  @objc func refresh() {}
+  @IBAction func cancel(_ sender: UIButton) {}
+}
+public struct EventsView: View {
+  public var body: some View { Button("Save", action: save) }
+  func save() {}
+}

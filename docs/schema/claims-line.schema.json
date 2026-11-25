@@ -1,0 +1,207 @@
+{
+ "$schema": "https://json-schema.org/draft/2020-12/schema",
+ "type": "object",
+ "properties": {
+  "c": {
+   "type": "object",
+   "properties": {
+    "fact": {
+     "oneOf": [
+      {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "const": "label"
+        },
+        "subject": {
+         "type": "string",
+         "minLength": 1
+        },
+        "label": {
+         "type": "string",
+         "minLength": 1
+        }
+       },
+       "required": [
+        "kind",
+        "subject",
+        "label"
+       ],
+       "additionalProperties": false
+      },
+      {
+       "type": "object",
+       "properties": {
+        "kind": {
+         "type": "string",
+         "const": "edge"
+        },
+        "subject": {
+         "type": "string",
+         "minLength": 1
+        },
+        "type": {
+         "type": "string",
+         "minLength": 1
+        },
+        "object": {
+         "type": "string",
+         "minLength": 1
+        },
+        "variant": {
+         "type": "string"
+        }
+       },
+       "required": [
+        "kind",
+        "subject",
+        "type",
+        "object"
+       ],
+       "additionalProperties": false
+      }
+     ]
+    },
+    "classifier": {
+     "type": "string"
+    },
+    "group": {
+     "type": "string"
+    },
+    "polarity": {
+     "type": "string",
+     "enum": [
+      "affirm",
+      "deny",
+      "unknown"
+     ]
+    },
+    "confidence": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 1
+    },
+    "complete": {
+     "type": "boolean"
+    },
+    "evidence": {
+     "type": "array",
+     "items": {
+      "type": "object",
+      "properties": {
+       "file": {
+        "type": "string"
+       },
+       "line": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
+       "col": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
+       "endLine": {
+        "type": "integer",
+        "minimum": -9007199254740991,
+        "maximum": 9007199254740991
+       },
+       "construct": {
+        "type": "string"
+       },
+       "note": {
+        "type": "string"
+       },
+       "confidence": {
+        "type": "number",
+        "minimum": 0,
+        "maximum": 1
+       },
+       "basis": {
+        "type": "string",
+        "enum": [
+         "fact",
+         "inference",
+         "derived"
+        ]
+       },
+       "cond": {
+        "type": "boolean"
+       },
+       "under": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "construct"
+      ],
+      "additionalProperties": false
+     }
+    },
+    "derivedFrom": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "basis": {
+     "type": "string",
+     "enum": [
+      "fact",
+      "inference"
+     ]
+    },
+    "attrs": {
+     "type": "object",
+     "propertyNames": {
+      "type": "string"
+     },
+     "additionalProperties": {
+      "type": [
+       "string",
+       "number",
+       "boolean"
+      ]
+     }
+    },
+    "occ": {
+     "type": "object",
+     "properties": {
+      "always": {
+       "type": "boolean",
+       "const": true
+      },
+      "may": {
+       "type": "boolean",
+       "const": true
+      },
+      "unknown": {
+       "type": "boolean",
+       "const": true
+      }
+     },
+     "additionalProperties": false
+    },
+    "id": {
+     "type": "string"
+    }
+   },
+   "required": [
+    "fact",
+    "classifier",
+    "group",
+    "polarity",
+    "confidence",
+    "evidence",
+    "id"
+   ],
+   "additionalProperties": false
+  }
+ },
+ "required": [
+  "c"
+ ],
+ "additionalProperties": false
+}

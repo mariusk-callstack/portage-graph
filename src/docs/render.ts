@@ -3,10 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLASSIFIERS } from "../classifiers/catalog.js";
-import {
-  ARTIFACT_KINDS, CONCEPTS, conceptDescendants, emissionsOf, LAYERS, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, RELATIONSHIPS, relationshipAncestors,
-  relationshipDescendants, UNIFICATION_RULES, unifiedRelationship, type Concept, type Layer, type RelationshipType,
-} from "../ontology/index.js";
+import { ARTIFACT_KINDS, CONCEPTS, type Concept, LAYERS, type Layer, ONTOLOGY_VERSION, RELATIONSHIPS, RELATIONSHIP_MAPPINGS, type RelationshipType, UNIFICATION_RULES, conceptDescendants, emissionsOf, familyOf, relationshipAncestors, relationshipDescendants, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
 
 interface Emission { apps: string[]; labels: Record<string, Record<string, number>>; relationships: Record<string, Record<string, number>> }
 
@@ -102,12 +99,12 @@ function ontologyDoc(em?: Emission): string {
     const rs = RELATIONSHIPS.filter((x) => x.layer === l);
     if (!rs.length) continue;
     L.push(`### ${LAYER_TITLE[l]}`, "");
-    L.push("| Relationship | Name | Definition | Refines | Source → target (expected labels) | Unified | Classifiers | Status |", "|---|---|---|---|---|---|---|---|");
+    L.push("| Relationship | Written | Family | Name | Definition | Refines | Source → target (expected labels) | Unified | Classifiers | Status |", "|---|---|---|---|---|---|---|---|---|---|");
     for (const r of rs) {
       const end = (e: RelationshipType["source"]) => `${e.kinds.join("/")}${e.expectLabels?.length ? ` (${e.expectLabels.join(", ")})` : ""}`;
       const uni = r.scope === "unified" ? "(unified)" : unifiedRelationship(r.id) ? code(unifiedRelationship(r.id)!) : `none — ${esc(r.noUnifiedEquivalent ?? "")}`;
       const def = esc(r.definition) + (r.attrs ? `<br>attrs: ${Object.entries(r.attrs).map(([k, v]) => `${k} = ${esc(v)}`).join("; ")}` : "") + (r.notes ? `<br>*${esc(r.notes)}*` : "") + (r.examples.length ? `<br>e.g. ${r.examples.map((x) => code(esc(x))).join(", ")}` : "");
-      L.push(`| ${code(r.id)} | ${esc(r.name)} | ${def} | ${r.parent ? code(r.parent) : "—"} | ${esc(end(r.source))} → ${esc(end(r.target))} | ${uni} | ${r.classifiers.map(code).join(", ")} | ${relStatus(r, em)} |`);
+      L.push(`| ${code(r.id)} | ${code(relationshipDisplay(r.id))} | ${familyOf(r.id) ?? "—"} | ${esc(r.name)} | ${def} | ${r.parent ? code(r.parent) : "—"} | ${esc(end(r.source))} → ${esc(end(r.target))} | ${uni} | ${r.classifiers.map(code).join(", ")} | ${relStatus(r, em)} |`);
     }
     L.push("");
   }

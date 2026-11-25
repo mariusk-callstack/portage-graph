@@ -4,10 +4,12 @@
 import { dimensionOf } from "../ontology/index.js";
 import { serveStdio } from "../mcp/server.js";
 import { VIEW_LAYERS, type GraphView } from "../graph/workspace-graph.js";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
+import { buildContext } from "../graph/context.js";
+import { jsonSchemas } from "../graph/schema.js";
 import { detectPlatforms, resolvePacks } from "../platform/registry.js";
 import type { PlatformId } from "../ontology/types.js";
 import { select } from "./select.js";
@@ -30,16 +32,20 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into <dir>/.portage/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
-  build --root <dir> [--workspace name] [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
+  build --root <dir> [--delta] [--workspace name] [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
                                                        read-only: never runs the project's build; uses the index prepare recorded
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
+  screens                                              every Screen (disputed ones listed apart)
+  context <id|name> [--budget 1000] [--hops 3] [--follow t1,t2]
+                                                       a token-budgeted Markdown neighborhood for an agent: ranked, uncertainty listed
   neighbors <id|name> [--types t1,t2] [--direction out|in|both] [--depth n]
   path <from> <to> [--types t1,t2]
   disputes                                             disputed and conditional findings (escalations)
   stats
   ontology [--check]                                   vocabulary sizes; --check validates
   docs --out <dir>                                     regenerate the catalogs from the ontology data
+  schema [--out docs/schema]                           JSON Schemas of the snapshot, claims and delta formats (from the Zod contract)
   mcp [--root <dir>] [--index <store>]                  MCP server on stdio: builds once, answers from memory, rebuilds incrementally after changes
   build ... [--no-cache]                                incremental by default: unchanged files and an unchanged index store are reused (<root>/.portage/cache)
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
@@ -99,7 +105,7 @@ async function main() {
     case "build": {
       const root = flag("root") ?? fail(2, "build needs --root");
       const disable = flag("disable")?.split(",");
-      const r = await build(root, { cache: !bool("no-cache"), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
+      const r = await build(root, { cache: !bool("no-cache"), ...(bool("delta") ? { delta: true } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       return;
@@ -126,6 +132,26 @@ async function main() {
         `  out: ${edges.out.filter((e) => !e.type.startsWith("lang.has-member")).slice(0, 40).map((e) => `${e.type}→${e.target}${e.status === "disputed" ? "?" : ""}`).join("  ")}`,
         `  in:  ${edges.in.slice(0, 40).map((e) => `${e.source}→${e.type}`).join("  ")}`,
       ].join("\n"));
+      return;
+    }
+    case "schema": {
+      const dir = resolve(flag("out") ?? "docs/schema");
+      mkdirSync(dir, { recursive: true });
+      for (const [f, s] of Object.entries(jsonSchemas())) writeFileSync(join(dir, f), JSON.stringify(s, null, 1) + "\n");
+      out({ dir, files: Object.keys(jsonSchemas()) }, () => `JSON Schemas written to ${dir}: ${Object.keys(jsonSchemas()).join(", ")}`);
+      return;
+    }
+    case "screens": {
+      const { graph } = await loadGraph();
+      const r = graph.screens();
+      out({ items: r.items.map((n) => n.id), uncertain: r.uncertain.map((n) => n.id) }, () => [...r.items.map(nodeLine), ...(r.uncertain.length ? [`-- not trusted (disputed / conditional): ${r.uncertain.map((n) => n.id).join(", ")}`] : [])].join("\n"));
+      return;
+    }
+    case "context": {
+      const { graph } = await loadGraph();
+      const n = graph.resolve(argv[1] ?? fail(2, "context needs a node"))[0] ?? fail(1, `not found: ${argv[1]}`);
+      const c = buildContext(graph, graph.view("application", { tests: !bool("with-tests") }), n.id, { budget: Number(flag("budget") ?? 1000), hops: Number(flag("hops") ?? 3), ...(flag("follow") ? { follow: flag("follow")!.split(",") } : {}) });
+      out(c, () => `${c.markdown}\n\n(${c.tokens} tokens; ${c.shown} of ${c.reachable} reachable shown)`);
       return;
     }
     case "neighbors": {

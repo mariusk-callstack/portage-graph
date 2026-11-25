@@ -6,12 +6,13 @@ import { indexReferences, indexRelations, indexMacros, indexSymbols, macroExpans
 import { fsFiles, fsGenerated, fsTests, manifestPlist, manifestSwiftpm, manifestXcode, projectKind, resourceContents } from "./structure.js";
 import { deeplinks, injection, swiftuiComposition, swiftuiNavigation, swiftuiState, tcaRules, uikitComposition, uikitNavigation } from "./ui.js";
 import { dynamicReferences } from "./dynamic.js";
+import { notifications, uiEvents } from "./events.js";
 
 /** The built-in iOS classifiers. Order is decided by `after` (topological), not by this list. */
 export const IOS_CLASSIFIERS: Classifier<IosFacts>[] = [
   fsFiles, fsGenerated, fsTests, manifestSwiftpm, manifestXcode, manifestPlist, projectKind, resourceContents,
   syntaxDecls, macroExpansion, indexMacros, indexSymbols, objcDecls, syntaxSupertypes, indexRelations, syntaxReferences, indexReferences, conformanceRule, dynamicReferences,
   frameworkSupertypes, frameworkAttributes, frameworkMembers, interfaceBuilder,
-  swiftuiComposition, swiftuiNavigation, swiftuiState, uikitComposition, uikitNavigation, injection, tcaRules, deeplinks,
+  swiftuiComposition, swiftuiNavigation, swiftuiState, uikitComposition, uikitNavigation, injection, tcaRules, deeplinks, uiEvents, notifications,
   containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles, dependencies, reach, errors,
 ];

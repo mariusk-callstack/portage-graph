@@ -46,17 +46,29 @@ export class WorkspaceGraph {
   private byKind = new Map<string, Set<string>>();
   private byFile = new Map<string, Set<string>>();
 
+  // every mutation goes through these, so the label / kind / path indexes cannot go stale
   addNode(n: MaterialNode) {
-    this.g.mergeNode(n.id, n);
+    if (this.g.hasNode(n.id)) { this.unindex(this.node(n.id)!); this.g.replaceNodeAttributes(n.id, n); }
+    else this.g.addNode(n.id, n);
     const put = (m: Map<string, Set<string>>, k: string) => (m.get(k) ?? m.set(k, new Set()).get(k)!).add(n.id);
     put(this.byKind, n.kind);
     if (n.file) put(this.byFile, n.file);
     for (const l of n.labels) for (const a of conceptAncestors(l.label)) put(this.byLabel, a);
   }
+  private unindex(n: MaterialNode) {
+    this.byKind.get(n.kind)?.delete(n.id);
+    if (n.file) this.byFile.get(n.file)?.delete(n.id);
+    for (const l of n.labels) for (const a of conceptAncestors(l.label)) this.byLabel.get(a)?.delete(n.id);
+  }
+  /** Remove a node and its edges. */
+  dropNode(id: string) { const n = this.node(id); if (!n) return; this.unindex(n); this.g.dropNode(id); }
   addEdge(e: MaterialEdge) {
     if (!this.g.hasNode(e.source) || !this.g.hasNode(e.target)) return;
+    if (this.g.hasEdge(e.id)) this.g.dropEdge(e.id);
     this.g.addEdgeWithKey(e.id, e.source, e.target, e);
   }
+  dropEdge(id: string) { if (this.g.hasEdge(id)) this.g.dropEdge(id); }
+  edge(id: string): MaterialEdge | undefined { return this.g.hasEdge(id) ? (this.g.getEdgeAttributes(id) as MaterialEdge) : undefined; }
 
   node(id: string): MaterialNode | undefined { return this.g.hasNode(id) ? (this.g.getNodeAttributes(id) as MaterialNode) : undefined; }
   nodes(): MaterialNode[] { return this.g.mapNodes((_, a) => a as MaterialNode); }
@@ -77,6 +89,10 @@ export class WorkspaceGraph {
     const by = (a: MaterialNode, b: MaterialNode) => a.id.localeCompare(b.id);
     return { items: items.sort(by), uncertain: uncertain.sort(by) };
   }
+  /** Every screen (unified `Screen`, trusted); disputed ones are returned apart, denied ones never. */
+  screens(): { items: MaterialNode[]; uncertain: MaterialNode[] } { return this.withLabel("app.screen"); }
+  /** Typed breadth-first neighborhood: follow these relationship types (and refinements) outward for some hops. */
+  neighborhood(start: string, follow: string[], hops = 3): Neighbor[] { return this.neighbors(start, { types: follow, depth: hops, direction: "out" }); }
   ofKind(kind: string): MaterialNode[] { return [...(this.byKind.get(kind) ?? [])].map((id) => this.node(id)!); }
   inFile(file: string): MaterialNode[] { return [...(this.byFile.get(file) ?? [])].map((id) => this.node(id)!); }
 
@@ -90,7 +106,7 @@ export class WorkspaceGraph {
   /** Typed breadth-first traversal: follow edge types (and their refinements) in a direction up to a depth. */
   neighbors(start: string, opts: { types?: string[]; direction?: "out" | "in" | "both"; depth?: number; includeUntrusted?: boolean; limit?: number } = {}): Neighbor[] {
     const depth = opts.depth ?? 1, dir = opts.direction ?? "out", limit = opts.limit ?? 500;
-    const matches = (e: MaterialEdge) => (!opts.types?.length || relationshipAncestors(e.type).some((t) => opts.types!.includes(t))) && (opts.includeUntrusted || TRUSTED.has(e.status));
+    const matches = (e: MaterialEdge) => (!opts.types?.length || relationshipAncestors(e.type).some((t) => opts.types!.includes(t))) && e.status !== "denied" && (opts.includeUntrusted || TRUSTED.has(e.status));
     const out: Neighbor[] = [];
     const seen = new Set([start]);
     let frontier = [start];
@@ -150,14 +166,14 @@ export class WorkspaceGraph {
     const isTest = (n: MaterialNode) => [n, n.file ? this.node(`file:${n.file}`) : undefined].some((x) => x?.labels.some((l) => TEST.includes(l.label) && TRUSTED.has(l.status)));
     for (const n of this.nodes()) {
       if (opts.tests === false && isTest(n)) continue;
-      const labels = n.labels.filter((l) => layers.has(l.layer));
+      const labels = n.labels.filter((l) => layers.has(l.layer) && l.status !== "denied");
       if (name !== "source" && !labels.length) continue;
       v.addNode({ ...n, labels });
     }
     if (name !== "application") {
       for (const e of this.edges()) {
         const layer = layerOfRelationship(e.type);
-        if (layer && layers.has(layer) && v.g.hasNode(e.source) && v.g.hasNode(e.target)) v.addEdge(e);
+        if (layer && layers.has(layer) && e.status !== "denied" && v.g.hasNode(e.source) && v.g.hasNode(e.target)) v.addEdge(e);
       }
       return v;
     }
@@ -168,7 +184,7 @@ export class WorkspaceGraph {
     const kept = new Map<string, MaterialEdge>();
     for (const e of this.edges()) {
       const layer = layerOfRelationship(e.type);
-      if (layer !== "L4.application" && layer !== "L2.framework" && layer !== "L3.architecture") continue;
+      if ((layer !== "L4.application" && layer !== "L2.framework" && layer !== "L3.architecture") || e.status === "denied") continue;
       const unified = layer === "L4.application" ? e.type : relationshipAncestors(e.type).find((t) => layerOfRelationship(t) === "L4.application");
       const s = lift(e.source), t = lift(e.target);
       if (!unified || !s || !t || s === t) continue;

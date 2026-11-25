@@ -2,8 +2,9 @@ import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
 import { build, type BuildCache, type BuildResult } from "../src/build.js";
 import type { ExtractCache } from "../src/ios/extract.js";
-import { RELATIONSHIPS } from "../src/ontology/index.js";
+import { familyOf, RELATIONSHIPS, relationshipDisplay } from "../src/ontology/index.js";
 import { globalId } from "../src/graph/snapshot.js";
+import { buildContext } from "../src/graph/context.js";
 
 const ROOT = resolve(__dirname, "fixtures/MiniApp");
 let r: BuildResult;
@@ -202,6 +203,59 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(g.edges().find((e) => e.type === "ios.swiftui.body-child")?.claims?.every((c) => claimIds.has(c))).toBe(true);
     expect(r.header.workspace).toBe("MiniApp");
     expect(globalId(r.header, id("FeedView"))).toBe("MiniApp:t:MiniApp/FeedView");
+  });
+  it("relationship families: UI events, notifications, routes, exports", () => {
+    const g = r.graph;
+    const has = (type: string, from: string, to: string) => g.edges().some((e) => e.type === type && e.source === from && e.target === to);
+    expect(has("ios.uikit.target-action", "p:MiniApp/EventsViewController#saveButton", "f:MiniApp/EventsViewController#save()")).toBe(true);
+    expect(has("ios.uikit.target-action", id("EventsViewController"), "f:MiniApp/EventsViewController#done()")).toBe(true);
+    expect(has("ios.ib.action", id("EventsViewController"), "f:MiniApp/EventsViewController#cancel(_:)")).toBe(true);
+    expect(has("ios.swiftui.button-action", id("EventsView"), "f:MiniApp/EventsView#save()")).toBe(true);
+    expect(has("ios.notification.posts", "f:MiniApp/EventsViewController#save()", "r:NotificationCenter#didSaveProfile")).toBe(true);
+    expect(has("ios.notification.observes", "f:MiniApp/EventsViewController#viewDidLoad()", "r:NotificationCenter#didSaveProfile")).toBe(true);
+    expect(has("lang.exports", "module:MiniApp", id("EventsView"))).toBe(true);
+    // handling an event only ever may happen; families and written forms are on every relationship
+    expect(g.edges().find((e) => e.type === "ios.uikit.target-action")?.occurs).toBe("may");
+    for (const rel of RELATIONSHIPS) expect(familyOf(rel.id)).toBeDefined();
+    expect(relationshipDisplay("app.navigates-to")).toBe("NAVIGATES_TO");
+  });
+  it("agent context: a ranked neighborhood within a hard token budget, uncertainty listed", () => {
+    const g = r.graph;
+    const focus = id("OccursHostViewController");
+    const c = buildContext(g, g.view("application"), focus, { budget: 200 });
+    expect(c.tokens).toBeLessThanOrEqual(200);
+    expect(c.markdown).toMatch(/## Focus/);
+    expect(c.markdown).toMatch(/NAVIGATES_TO~/); // navigation through a call is inferred
+    expect(c.markdown).toMatch(/behavior: unknown/);
+    for (const budget of [60, 120, 400, 2000]) expect(buildContext(g, g.view("application"), focus, { budget }).tokens).toBeLessThanOrEqual(budget);
+    expect(g.screens().items.length).toBeGreaterThan(0);
+  });
+  it("deltas: what changed between revisions; applying one is idempotent", async () => {
+    const { diffGraphs, applyDelta, isEmptyDelta } = await import("../src/graph/delta.js");
+    const a = r.graph.view("source"), b = r.graph.view("source");
+    const victim = b.nodes().find((n) => n.kind === "type")!;
+    b.dropNode(victim.id);
+    b.addNode({ id: "t:MiniApp/Added", kind: "type", name: "Added", labels: [] });
+    const d = diffGraphs(a, b, 1, 2);
+    expect(d.nodes.removed).toContain(victim.id);
+    expect(d.nodes.added.map((n) => n.id)).toEqual(["t:MiniApp/Added"]);
+    applyDelta(a, d);
+    expect(isEmptyDelta(diffGraphs(a, b, 2, 2))).toBe(true);
+    applyDelta(a, d); // again: no change
+    expect(isEmptyDelta(diffGraphs(a, b, 2, 2))).toBe(true);
+    expect(a.withLabel("swift.struct").items.some((n) => n.id === victim.id)).toBe(false); // indexes follow mutations
+  });
+  it("the snapshot satisfies its schema; denied findings are kept and flagged, never returned", async () => {
+    const { SnapshotLineSchema } = await import("../src/graph/schema.js");
+    const { readFileSync } = await import("node:fs");
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(`${tmpdir()}/pg-snap-`);
+    const { writeSnapshot } = await import("../src/graph/snapshot.js");
+    const f = writeSnapshot(dir, r.header, r.graph, r.store.allClaims());
+    for (const line of readFileSync(f.graphFile, "utf8").split("\n").filter(Boolean)) expect(SnapshotLineSchema.safeParse(JSON.parse(line)).success).toBe(true);
+    const denied = r.graph.edges().filter((e) => e.status === "denied");
+    for (const e of denied.slice(0, 5)) expect(r.graph.neighbors(e.source, { includeUntrusted: true }).some((x) => x.edge.id === e.id)).toBe(false);
   });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);

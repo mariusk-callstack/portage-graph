@@ -19,6 +19,7 @@
 // Classifications are labels (graph/workspace-graph.ts): each with confidence, status, basis, provenance and the ids of
 // the claims behind it in claims.ndjson (analyzer, sites, confidence).
 import type { ArtifactKind } from "../ontology/types.js";
+import { GraphNodeSchema } from "../graph/schema.js";
 
 export interface GraphNode {
   id: string;
@@ -40,6 +41,7 @@ export class NodeRegistry {
   private map = new Map<string, GraphNode>();
   add(n: GraphNode): GraphNode {
     const existing = this.map.get(n.id);
+    if (!existing) { const v = GraphNodeSchema.safeParse(n); if (!v.success) throw new Error(`invalid node ${n.id}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`); }
     if (existing) {
       // first declaration wins identity fields; attributes merge
       if (n.attrs) existing.attrs = { ...n.attrs, ...existing.attrs };

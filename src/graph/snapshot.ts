@@ -2,7 +2,7 @@
 // a stable order so the same graph gives the same bytes. graph.ndjson holds the header, nodes and edges; claims.ndjson
 // holds every claim with its evidence (the provenance behind each finding).
 import type { PlatformId } from "../ontology/types.js";
-import { createReadStream, mkdirSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, mkdirSync, openSync, readSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Claim } from "../model/claims.js";
@@ -11,7 +11,7 @@ import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./workspac
 /** A node id that stays unique when graphs of several workspaces are merged (ids are workspace-local). */
 export const globalId = (header: Pick<SnapshotHeader, "workspace">, id: string): string => `${header.workspace}:${id}`;
 
-export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
+export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; /** increases by one with every snapshot written to the same place */ revision: number; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
 
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
@@ -29,6 +29,15 @@ export function writeSnapshot(dir: string, header: SnapshotHeader, graph: Worksp
   const claimsFile = join(dir, "claims.ndjson");
   writeFileSync(claimsFile, claims.map((c) => canonical({ c })).join("\n") + "\n");
   return { graphFile, claimsFile };
+}
+
+/** The header of a snapshot without reading the rest (its first line). */
+export function readHeader(file: string): SnapshotHeader | undefined {
+  try {
+    const fd = openSync(file, "r"); const buf = Buffer.alloc(1 << 20); const n = readSync(fd, buf, 0, buf.length, 0); closeSync(fd);
+    const first = buf.subarray(0, n).toString("utf8").split("\n")[0]!;
+    return (JSON.parse(first) as { h?: SnapshotHeader }).h;
+  } catch { return undefined; }
 }
 
 export async function readSnapshot(file: string): Promise<{ header: SnapshotHeader; graph: WorkspaceGraph }> {
