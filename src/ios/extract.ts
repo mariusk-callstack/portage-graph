@@ -31,6 +31,8 @@ export interface IosOptions {
   /** Reuse work from an earlier build (incremental): unchanged files are not re-parsed and an unchanged index store is
    *  not re-read. The cache is updated in place. The result is the same as a build without it. */
   cache?: ExtractCache;
+  /** The build's shared node registry (several platform packs add to one graph); a new one when omitted. */
+  nodes?: NodeRegistry;
 }
 
 /**
@@ -182,7 +184,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
 
   if (cache) cache.last = last;
   const facts: IosFacts = { root, project, kind, files, objc, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
-  const nodes = createNodes(facts);
+  const nodes = createNodes(facts, opts.nodes);
   return { facts, nodes };
 }
 
@@ -208,8 +210,7 @@ function resourceNodes(res: ResourceContents): GraphNode[] {
   return out;
 }
 
-function createNodes(f: IosFacts): NodeRegistry {
-  const nodes = new NodeRegistry();
+function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const { project, sym } = f;
   nodes.add({ id: ids.workspace(), kind: "workspace", name: relative(process.cwd(), f.root) || f.root, attrs: { projectKind: f.kind } });
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });

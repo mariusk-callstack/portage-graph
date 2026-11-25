@@ -9,7 +9,7 @@
 // materialised edge carries the normalised attributes below. Relationships with no compatible unified meaning keep
 // `noUnifiedEquivalent`. Multi-hop unified edges (navigation through function calls) are derived edges with provenance.
 import { TWINS, twinOf } from "./concepts/l3-l4-architecture.js";
-import type { RelationshipMapping, UnificationRule } from "./types.js";
+import { PLATFORM_IDS, type RelationshipMapping, type UnificationRule } from "./types.js";
 
 export const UNIFICATION_RULES: UnificationRule[] = [
   // ---- screens ----
@@ -49,7 +49,7 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   { id: "u.entry.intent", target: "app.entry.intent", from: ["ios.appintents.intent"], condition: "not test code", preserved: [], ceiling: 0.95 },
   { id: "u.test", target: "app.test", from: ["ios.xctest.case", "ios.swift-testing.suite"], condition: "always", preserved: ["XCTest vs Swift Testing"], ceiling: 0.99 },
   // ---- one-to-one: roles whose iOS evidence is the unified role ----
-  ...TWINS.map((t): UnificationRule => ({ id: `u.twin.${t.slice(4)}`, target: t, from: [twinOf(t)], condition: "always", preserved: ["the iOS evidence on the L3 twin"], ceiling: 1, exact: true })),
+  ...PLATFORM_IDS.flatMap((p) => TWINS.map((t): UnificationRule => ({ id: `u.twin.${p}.${t.slice(4)}`, target: t, from: [twinOf(t, p)], condition: "always", preserved: [`the ${p} evidence on the L3 twin`], ceiling: 1, exact: true }))),
 ];
 
 /**

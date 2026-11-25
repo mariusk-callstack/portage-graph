@@ -19,12 +19,12 @@ const target = (id: string, name: string, productType: string, parent = "build.t
 export const L0_CONCEPTS: Concept[] = [
   // ---- files and folders -----------------------------------------------------------------------------
   {
-    id: "fs.directory", layer: "L0.filesystem", scope: "ios", name: "Directory", definition: "A folder in the workspace.",
+    id: "fs.directory", layer: "L0.filesystem", scope: "core", name: "Directory", definition: "A folder in the workspace.",
     appliesTo: ["directory"], parents: [], detection: [{ method: "filesystem", reliability: "exact", how: "directory entry" }],
     classifiers: ["ios.fs.files"], examples: ["Packages/Env/Sources/Env/"],
   },
   {
-    id: "fs.file", layer: "L0.filesystem", scope: "ios", name: "File", definition: "A file in the workspace that the analysis read or recorded.",
+    id: "fs.file", layer: "L0.filesystem", scope: "core", name: "File", definition: "A file in the workspace that the analysis read or recorded.",
     appliesTo: ["file"], parents: [], detection: [{ method: "filesystem", reliability: "exact", how: "file entry" }],
     classifiers: ["ios.fs.files"], examples: [],
   },
@@ -63,7 +63,7 @@ export const L0_CONCEPTS: Concept[] = [
   fs("fs.manifest.cocoapods", "CocoaPods manifest", "A Podfile or podspec.", "Podfile *.podspec *.podspec.json", { parents: ["fs.manifest"] }),
   fs("fs.manifest.xcscheme", "Scheme", "An Xcode scheme.", ".xcscheme", { parents: ["fs.manifest"] }),
   {
-    id: "fs.generated", layer: "L0.filesystem", scope: "ios", name: "Generated source",
+    id: "fs.generated", layer: "L0.filesystem", scope: "core", name: "Generated source",
     definition: "Source produced by a generator (Apollo, SwiftGen, R.swift, Sourcery, protobuf, mocks generator) rather than written by hand.",
     appliesTo: ["file"], parents: [],
     detection: [
@@ -74,7 +74,7 @@ export const L0_CONCEPTS: Concept[] = [
     notes: "Generated code is not migrated by hand; its edges are real but its roles are not the engineer's design.",
   },
   {
-    id: "fs.test-source", layer: "L0.filesystem", scope: "ios", name: "Test source",
+    id: "fs.test-source", layer: "L0.filesystem", scope: "core", name: "Test source",
     definition: "A source file compiled only into test bundles, or (when no target claims it) living in a test folder or named *Tests / *Spec.",
     appliesTo: ["file"], parents: [],
     detection: [
@@ -84,7 +84,7 @@ export const L0_CONCEPTS: Concept[] = [
     classifiers: ["ios.fs.test-paths"], examples: ["KsApi/KsApiTests/...Tests.swift"],
   },
   {
-    id: "fs.vendored", layer: "L0.filesystem", scope: "ios", name: "Vendored third-party source",
+    id: "fs.vendored", layer: "L0.filesystem", scope: "core", name: "Vendored third-party source",
     definition: "Third-party source checked into the repository (Pods/, Carthage/Checkouts, vendor/, third_party/).",
     appliesTo: ["file", "directory"], parents: [],
     detection: [{ method: "filesystem", reliability: "high", how: "path segment Pods/, Carthage/, Vendor(ed)?/, third[_-]?party/, External/" }],
@@ -93,7 +93,7 @@ export const L0_CONCEPTS: Concept[] = [
 
   // ---- projects, targets, modules ---------------------------------------------------------------------
   {
-    id: "build.project", layer: "L0.filesystem", scope: "ios", name: "Project", definition: "A unit that declares targets: an Xcode project, a Swift package or a podspec.",
+    id: "build.project", layer: "L0.filesystem", scope: "core", name: "Project", definition: "A unit that declares targets: an Xcode project, a Swift package or a podspec.",
     appliesTo: ["project"], parents: [], detection: [{ method: "manifest", reliability: "exact", how: "project.pbxproj / Package.swift / podspec present" }],
     classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [],
   },
@@ -108,7 +108,7 @@ export const L0_CONCEPTS: Concept[] = [
     classifiers: ["ios.manifest.swiftpm"], examples: ["IceCubes Packages/Env"],
   },
   {
-    id: "build.target", layer: "L0.filesystem", scope: "ios", name: "Target", definition: "A buildable unit that compiles sources into a product.",
+    id: "build.target", layer: "L0.filesystem", scope: "core", name: "Target", definition: "A buildable unit that compiles sources into a product.",
     appliesTo: ["target"], parents: [], detection: [{ method: "manifest", reliability: "exact", how: "PBXNativeTarget or Package.swift .target/.executableTarget/.testTarget/.macro/.plugin" }],
     classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: [],
   },
@@ -144,12 +144,12 @@ export const L0_CONCEPTS: Concept[] = [
   { id: "build.target.package.macro", layer: "L0.filesystem", scope: "ios", name: "Package macro target", definition: "A Swift macro implementation target.", appliesTo: ["target"], parents: ["build.target.package"], detection: [{ method: "manifest", reliability: "exact", how: ".macro(...)" }], classifiers: ["ios.manifest.swiftpm"], examples: [] },
   { id: "build.target.package.plugin", layer: "L0.filesystem", scope: "ios", name: "Package plugin target", definition: "A SwiftPM build or command plugin.", appliesTo: ["target"], parents: ["build.target.package"], detection: [{ method: "manifest", reliability: "exact", how: ".plugin(...)" }], classifiers: ["ios.manifest.swiftpm"], examples: [] },
   {
-    id: "build.module", layer: "L0.filesystem", scope: "ios", name: "Module", definition: "A Swift or Clang module produced by a target: the name `import` uses and the namespace of its symbols.",
+    id: "build.module", layer: "L0.filesystem", scope: "core", name: "Module", definition: "A Swift or Clang module produced by a target: the name `import` uses and the namespace of its symbols.",
     appliesTo: ["module"], parents: [], detection: [{ method: "manifest", reliability: "exact", how: "PRODUCT_MODULE_NAME, else the target name with non-identifier characters as _" }],
     classifiers: ["ios.manifest.xcodeproj", "ios.manifest.swiftpm"], examples: ["module:Env"],
   },
   {
-    id: "build.external-module", layer: "L0.filesystem", scope: "ios", name: "External module", definition: "A module imported but not built from workspace sources: an Apple SDK framework or a fetched dependency.",
+    id: "build.external-module", layer: "L0.filesystem", scope: "core", name: "External module", definition: "A module imported but not built from workspace sources: an Apple SDK framework or a fetched dependency.",
     appliesTo: ["external"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "an `import X` with no workspace target producing X" }],
     classifiers: ["ios.manifest.xcodeproj"], examples: ["SwiftUI", "Alamofire"],
   },
@@ -166,26 +166,26 @@ export const L0_CONCEPTS: Concept[] = [
 
   // ---- workspace-level deliverable kind ----------------------------------------------------------------
   {
-    id: "build.kind.app", layer: "L0.filesystem", scope: "ios", name: "App project", definition: "The workspace ships one or more apps and publishes no library.",
+    id: "build.kind.app", layer: "L0.filesystem", scope: "core", name: "App project", definition: "The workspace ships one or more apps and publishes no library.",
     appliesTo: ["workspace"], parents: [], excludes: ["build.kind.sdk", "build.kind.app-and-sdk", "build.kind.tooling"],
     detection: [{ method: "manifest", reliability: "high", how: "a shipped application target; no podspec, XCFramework script or root package library product" }],
     classifiers: ["ios.project.kind"], examples: ["IceCubes", "Kickstarter"],
     notes: "Decides how a migration is planned: an app goes feature by feature; an SDK goes by its public API.",
   },
   {
-    id: "build.kind.sdk", layer: "L0.filesystem", scope: "ios", name: "SDK project", definition: "The workspace ships libraries (package products, frameworks, pods, XCFrameworks); apps in it are samples.",
+    id: "build.kind.sdk", layer: "L0.filesystem", scope: "core", name: "SDK project", definition: "The workspace ships libraries (package products, frameworks, pods, XCFrameworks); apps in it are samples.",
     appliesTo: ["workspace"], parents: [], excludes: ["build.kind.app", "build.kind.app-and-sdk", "build.kind.tooling"],
     detection: [{ method: "manifest", reliability: "high", how: "shipped library deliverables and no shipped app (sample apps excluded)" }],
     classifiers: ["ios.project.kind"], examples: ["Alamofire", "SDWebImage"],
   },
   {
-    id: "build.kind.app-and-sdk", layer: "L0.filesystem", scope: "ios", name: "App and SDK project", definition: "The workspace ships both an app and a published library.",
+    id: "build.kind.app-and-sdk", layer: "L0.filesystem", scope: "core", name: "App and SDK project", definition: "The workspace ships both an app and a published library.",
     appliesTo: ["workspace"], parents: [], excludes: ["build.kind.app", "build.kind.sdk", "build.kind.tooling"],
     detection: [{ method: "manifest", reliability: "medium", how: "both a shipped app and a published library" }],
     classifiers: ["ios.project.kind"], examples: [],
   },
   {
-    id: "build.kind.tooling", layer: "L0.filesystem", scope: "ios", name: "Tooling project", definition: "The workspace ships only macros, plugins or command-line tools.",
+    id: "build.kind.tooling", layer: "L0.filesystem", scope: "core", name: "Tooling project", definition: "The workspace ships only macros, plugins or command-line tools.",
     appliesTo: ["workspace"], parents: [], excludes: ["build.kind.app", "build.kind.sdk", "build.kind.app-and-sdk"],
     detection: [{ method: "manifest", reliability: "high", how: "only macro / plugin / tool products" }],
     classifiers: ["ios.project.kind"], examples: [],

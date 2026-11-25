@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONCEPTS, RELATIONSHIPS, conceptAncestors, excludes, relationshipAncestors, unifiedRelationship, validateOntology } from "../src/ontology/index.js";
+import { CONCEPTS, RELATIONSHIPS, checkUnificationRule, conceptAncestors, excludes, relationshipAncestors, sees, unifiedRelationship, validateOntology } from "../src/ontology/index.js";
 
 describe("ontology", () => {
   it("validates without errors", () => {
@@ -36,3 +36,28 @@ describe("ontology", () => {
     expect(RELATIONSHIPS.length).toBeGreaterThan(60);
   });
 });
+
+describe("ontology: room for more platforms", () => {
+  it("core vocabulary is shared, platform vocabulary stays with its platform, unified only builds on unified", () => {
+    expect(sees("ios", "core")).toBe(true);
+    expect(sees("core", "ios")).toBe(false);
+    expect(sees("unified", "ios")).toBe(false);
+    expect(sees("ios", "unified")).toBe(false);
+    expect(sees("ios", "unified", true)).toBe(true); // a platform relationship refines a unified one
+    expect(RELATIONSHIPS.find((r) => r.id === "lang.calls")?.scope).toBe("core");
+    expect(CONCEPTS.find((c) => c.id === "fs.file")?.scope).toBe("core");
+    expect(CONCEPTS.find((c) => c.id === "build.project.xcode")?.scope).toBe("ios");
+  });
+  it("a UI construct is not by itself a screen: screens, navigators and routes need usage evidence", () => {
+    const bad = checkUnificationRule({ id: "u.bad", target: "app.screen", from: ["ios.swiftui.view"], condition: "always", preserved: [], ceiling: 0.9 });
+    expect(bad.join(" ")).toMatch(/usage evidence/);
+    expect(checkUnificationRule({ id: "u.ok", target: "app.screen", from: ["ios.arch.screen.swiftui-destination"], condition: "always", preserved: [], ceiling: 0.9 })).toEqual([]);
+  });
+  it("a unification rule reads one platform's evidence, never core or unified vocabulary", () => {
+    expect(checkUnificationRule({ id: "u.mixed", target: "app.component", from: ["ios.swiftui.view", "fs.file"], condition: "always", preserved: [], ceiling: 0.9 }).join(" ")).toMatch(/exactly one platform/);
+  });
+  it("unified UI roles admit the artifacts other platforms use (a function component, a route file)", () => {
+    for (const id of ["app.screen", "app.component", "app.route"]) expect(CONCEPTS.find((c) => c.id === id)?.appliesTo).toEqual(expect.arrayContaining(["type", "function", "file"]));
+  });
+});
+

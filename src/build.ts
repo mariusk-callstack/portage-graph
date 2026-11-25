@@ -1,33 +1,42 @@
-// The build pipeline: extract → classify (claims) → reconcile (findings) → validate → materialise → snapshot.
+// The build pipeline: detect platforms → extract (each pack, one node registry) → classify (claims) → unify →
+// reconcile (findings) → validate → materialise → snapshot.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
-import { runClassifiers, type Classifier } from "./classifiers/contract.js";
-import { OccurrenceIndex } from "./ios/occurrence.js";
+import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
-import { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
-import { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
+import type { IosOptions } from "./ios/extract.js";
 import { factKey, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
-import type { NodeRegistry } from "./model/nodes.js";
+import { NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
-import { CACHE_VERSION, emptyCache, type ExtractCache } from "./ios/extract.js";
 import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import type { PlatformId } from "./ontology/types.js";
+import { bindFacts, type PlatformPack } from "./platform/pack.js";
+import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
 import { ClaimStore } from "./reconcile/store.js";
+import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
+
+/** Incremental caches by platform pack (each pack's own shape and version). */
+export type BuildCache = Partial<Record<PlatformId, unknown>>;
+const CACHE_FILE = (root: string) => join(root, ".portage", "cache", "build.v8.gz");
 
 /** An engineer's decision (.portage/decisions.json). */
 export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string }
 
-export interface BuildOptions extends Omit<IosOptions, "cache"> {
+export interface BuildOptions extends Omit<IosOptions, "cache" | "nodes"> {
   /** Incremental builds: an in-memory cache (kept by a long-running process), `true` for the one persisted in
    *  <root>/.portage/cache, or off (default). The graph is the same either way. */
-  cache?: ExtractCache | boolean;
+  cache?: BuildCache | boolean;
+  /** Platforms to analyse; detected from the workspace when omitted (see platform/registry.ts). */
+  platforms?: PlatformId[];
   /** Where to write the snapshot (default <root>/.portage/graph). `false` = do not write. */
   out?: string | false;
   decisions?: Decision[];
-  /** Extra classifiers (plugins): reconciled with the built-ins as independent claim sources. */
-  classifiers?: Classifier<IosFacts>[];
+  /** Extra classifiers (plugins): reconciled with the built-ins as independent claim sources. They read the facts of
+   *  every active pack, by platform id. */
+  classifiers?: Classifier<PackFacts>[];
   /** Built-in classifiers to switch off by id. */
   disable?: string[];
 }
@@ -38,36 +47,52 @@ export interface BuildResult {
   graph: WorkspaceGraph;
   store: ClaimStore;
   nodes: NodeRegistry;
-  facts: IosFacts;
+  /** The facts each active pack read, by platform. */
+  facts: PackFacts;
+  /** The active packs, bases first. */
+  packs: PlatformPack[];
   header: SnapshotHeader;
   escalations: Escalation[];
   files?: { graphFile: string; claimsFile: string };
   timings: Record<string, number>;
 }
 
-/** Facts whose disputes are worth a model's or an engineer's time: the ones that decide migration seams. */
-const IMPORTANT = new Set(["app.screen", "app.component", "app.navigator", "app.state.holder.view-model", "app.state.holder.store", "app.navigation.coordinator", "app.service", "app.data.repository", "app.data.model", "app.navigates-to", "ios.arch.screen", "lang.inherits", "lang.conforms"]);
+/** Facts whose disputes are worth a model's or an engineer's time: the ones that decide migration seams (packs add their own). */
+const IMPORTANT = ["app.screen", "app.component", "app.navigator", "app.state.holder.view-model", "app.state.holder.store", "app.navigation.coordinator", "app.service", "app.data.repository", "app.data.model", "app.navigates-to", "lang.inherits", "lang.conforms"];
 
 export async function build(rootArg: string, opts: BuildOptions = {}): Promise<BuildResult> {
   const root = resolve(rootArg);
   const log = opts.log ?? (() => {});
   const issues = validateOntology().filter((i) => i.severity === "error");
   if (issues.length) throw new Error(`ontology invalid: ${issues.map((i) => `${i.where}: ${i.message}`).join("; ")}`);
+  const packIssues = validatePacks();
+  if (packIssues.length) throw new Error(`platform packs invalid: ${packIssues.join("; ")}`);
+  const detection = opts.platforms ? undefined : detectPlatforms(root);
+  for (const u of detection?.unsupported ?? []) log(`platform ${u.name} detected (${u.evidence}) but not supported yet: not analysed`);
+  const ids = opts.platforms ?? detection!.packs.map((d) => d.pack);
+  if (!ids.length) throw new Error(`no supported platform found in ${root}${detection?.unsupported.length ? ` (recognised but not supported: ${detection.unsupported.map((u) => u.name).join(", ")})` : ""}; supported: ${PACKS.map((p) => p.name).join("; ")}`);
+  const packs = resolvePacks(ids);
+  log(`platforms: ${packs.map((p) => p.id).join(", ")}${detection ? ` (${detection.packs.map((d) => `${d.pack}: ${d.evidence.slice(0, 2).join(", ")}`).join("; ")})` : ""}`);
+
   const t0 = performance.now();
-  const cacheFile = join(root, ".portage", "cache", "extract.v8.gz");
-  let cache: ExtractCache | undefined = typeof opts.cache === "object" ? opts.cache : undefined;
-  if (opts.cache === true) cache = loadCache(root);
-  const { cache: _drop, ...rest } = opts;
-  void _drop;
-  const { facts, nodes } = await extractIos(root, { ...rest, ...(cache ? { cache } : {}) });
-  if (opts.cache === true && cache) { try { mkdirSync(join(root, ".portage", "cache"), { recursive: true }); ensureGitignore(root); writeFileSync(cacheFile, gzipSync(v8.serialize(cache), { level: 1 })); } catch (e) { log(`cache not saved: ${(e as Error).message}`); } }
+  const cache: BuildCache | undefined = typeof opts.cache === "object" ? opts.cache : opts.cache === true ? loadCache(root) : undefined;
+  const nodes = new NodeRegistry();
+  const facts: PackFacts = new Map();
+  const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, ...options } = opts;
+  void _drop; void _extra; void _p; void _d; void _o; void _x;
+  for (const p of packs) {
+    if (!p.extract) { facts.set(p.id, facts.get(p.extends![0]!)); continue; } // an extension reads its base's facts
+    if (cache && p.cache && !cache[p.id]) cache[p.id] = p.cache.empty();
+    facts.set(p.id, await p.extract(root, { nodes, ...(cache?.[p.id] ? { cache: cache[p.id] } : {}), log, options: options as Record<string, unknown> }));
+  }
+  if (opts.cache === true && cache) { try { mkdirSync(join(root, ".portage", "cache"), { recursive: true }); ensureGitignore(root); writeFileSync(CACHE_FILE(root), gzipSync(v8.serialize(cache), { level: 1 })); } catch (e) { log(`cache not saved: ${(e as Error).message}`); } }
   const tExtract = performance.now() - t0;
 
   const store = new ClaimStore();
   const decisions = opts.decisions ?? loadDecisions(root);
-  const human: Classifier<IosFacts> = {
+  const human: Classifier<PackFacts> = {
     id: "human.assert",
-    after: IOS_CLASSIFIERS.map((c) => c.id),
+    after: [...packs.flatMap((p) => p.classifiers.map((c) => c.id)), "unify.labels", "unify.reach"],
     run(ctx) {
       for (const d of decisions) {
         if (!nodes.has(d.subject)) { log(`decision skipped (unknown node ${d.subject})`); continue; }
@@ -78,7 +103,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
     },
   };
   const domains = loadDomains(root);
-  const domainClassifier: Classifier<IosFacts> = {
+  const domainClassifier: Classifier<PackFacts> = {
     id: "model.domain",
     after: ["unify.labels"],
     run(ctx) {
@@ -89,10 +114,12 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
     },
   };
   const disabled = new Set(opts.disable ?? []);
-  const classifiers = [...IOS_CLASSIFIERS.filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : [])];
+  const own = packs.flatMap((p) => p.classifiers.filter((c) => !disabled.has(c.id)).map((c) => bindFacts(c, facts.get(p.id)))) as Classifier<PackFacts>[];
+  const classifiers = [...own, ...unifyClassifiers(packs).filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : [])];
   const t1 = performance.now();
-  const occurrences = new OccurrenceIndex(facts.files.values());
-  const run = await runClassifiers(classifiers, facts, nodes, store, log, (file, line, col) => occurrences.at(file, line, col));
+  const lookups = packs.flatMap((p) => (p.occurrence ? [p.occurrence(facts.get(p.id))] : [])) as OccurrenceLookup[];
+  const occurrence: OccurrenceLookup = (file, line, col) => { for (const l of lookups) { const o = l(file, line, col); if (o) return o; } return undefined; };
+  const run = await runClassifiers(classifiers, facts, nodes, store, log, occurrence);
   const tClassify = performance.now() - t1;
 
   const t2 = performance.now();
@@ -102,20 +129,22 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
     if (!(f.fact.kind === "label" ? isConcept(id) : isRelationship(id))) throw new Error(`undeclared ${f.fact.kind} ${id}`);
   }
   const graph = materialise(nodes, findings, store);
-  const escalations: Escalation[] = findings.filter((f) => (f.status === "disputed" || f.status === "conditional") && IMPORTANT.has(f.fact.kind === "label" ? f.fact.label : unifiedRelationship(f.fact.type) ?? f.fact.type))
+  const important = new Set([...IMPORTANT, ...packs.flatMap((p) => p.important ?? [])]);
+  const escalations: Escalation[] = findings.filter((f) => (f.status === "disputed" || f.status === "conditional") && important.has(f.fact.kind === "label" ? f.fact.label : unifiedRelationship(f.fact.type) ?? f.fact.type))
     .map((f) => ({ key: f.key, status: f.status, fact: f.fact as LabelFact | EdgeFact, confidence: f.confidence, reason: f.reason, claims: store.claimsFor(f.key).map((c) => ({ classifier: c.classifier, polarity: c.polarity, confidence: c.confidence })) }));
   const tMaterialise = performance.now() - t2;
 
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
-    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, platform: "ios",
-    stats: { ...stats, projectKind: facts.kind.primary, index: facts.index ? { source: facts.index.source, files: facts.index.files, occurrences: facts.index.occurrences, staleFiles: facts.index.staleFiles.length, mangledNamesDemangled: facts.index.demangled.size } : null, classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, extractTimingsMs: facts.timings },
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, platforms: packs.map((p) => p.id),
+    ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
+    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
   if (out && !opts.out) ensureGitignore(root);
   const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
-  return { graph, store, nodes, facts, header, escalations, ...(files ? { files } : {}), timings };
+  return { graph, store, nodes, facts, packs, header, escalations, ...(files ? { files } : {}), timings };
 }
 
 /** .portage/ holds working files only: make sure it is never committed. */
@@ -124,10 +153,12 @@ function ensureGitignore(root: string) {
   if (!existsSync(gi)) { mkdirSync(join(root, ".portage"), { recursive: true }); writeFileSync(gi, "# portage-graph working files (index build, graph snapshots): never committed\n*\n"); }
 }
 
-/** The incremental cache persisted by CLI builds (empty when there is none or it is from another version). */
-export function loadCache(root: string): ExtractCache {
-  try { const c = v8.deserialize(gunzipSync(readFileSync(join(root, ".portage", "cache", "extract.v8.gz")))) as ExtractCache; if (c.version === CACHE_VERSION) return c; } catch { /* none yet, or unreadable */ }
-  return emptyCache();
+/** The incremental caches persisted by CLI builds; a pack's entry is dropped when it is from another version. */
+export function loadCache(root: string): BuildCache {
+  let c: BuildCache = {};
+  try { c = v8.deserialize(gunzipSync(readFileSync(CACHE_FILE(root)))) as BuildCache; } catch { return {}; }
+  for (const p of PACKS) { const e = c[p.id] as { version?: number } | undefined; if (e && (!p.cache || e.version !== p.cache.version)) delete c[p.id]; }
+  return c;
 }
 
 /** A domain classification recorded by an agent or an engineer (.portage/domains.json). */

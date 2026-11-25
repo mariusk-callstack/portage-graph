@@ -1,6 +1,6 @@
 # portage-graph
 
-A knowledge graph of an **iOS** workspace, built for migration work. It produces a typed property multigraph of files, targets, modules, types and members, in which:
+A knowledge graph of a mobile workspace, built for migration work. **iOS is the only platform supported today**; the library is organised in platform packs so others (React Native, Expo, Android) can be added without touching the graph model, the claim store or the unified layer (see [Platforms](#platforms)). It produces a typed property multigraph of files, targets, modules, types and members, in which:
 - every node carries several labels at once, on five semantic layers (filesystem, language, framework, iOS architecture, unified application semantics);
 - every artifact is classified in six dimensions, each classification with its own confidence, basis and source (confidence belongs to the classification, not the node): **physical** (`fs:SwiftSource`, `fs:ImageSet`), **language** (`swift:Struct`), **framework** (`swiftui:View`, `uikit:LifecycleMethod`), **architectural** (`ios:ShownViewController`, unified `Screen`), **domain** (`domain:Profile`, recorded by an agent or an engineer with its confidence) and **behavioral** (deferred: reads as unknown until it has an analyzer);
 - labels form a DAG, not a tree: a label may have several parents (a `Screen` is a UI element and a navigation destination), and roles that can co-occur never exclude each other (a store that is also a service, an entity that is its own data source, a controller shown as a screen and embedded as a component); only alternatives of one kind exclude each other, and the validator requires them to be siblings;
@@ -63,13 +63,25 @@ graph.neighbors(id, { types: ["app.navigates-to"], depth: 2 });
 store.claimsFor(findingKey);                                  // provenance behind any finding
 ```
 
+## Platforms
+
+A build detects which platforms the workspace holds (`portage-graph detect`) and runs one **platform pack** per platform (`src/platform/`). A pack brings detection, an extractor that adds nodes to the shared registry, classifiers over its facts, the hooks the shared unification needs, control-flow facts for `occurs`, and how to prepare a compiler index. Everything else is shared.
+
+- **Vocabulary has a scope.** `core` is the platform-neutral source vocabulary every platform shares (files, directories, targets, modules, `lang.calls`, `lang.inherits` …). A platform id (`ios`) marks that platform's concepts (`swift:Struct`, `swiftui:View`, Xcode targets). `unified` is the application layer. The validator lets a platform build only on core, itself and platforms it extends, and makes each unification rule read exactly one platform's evidence.
+- **A UI construct is not a screen by itself.** A SwiftUI View or a Compose `@Composable` is a component until usage evidence (navigated to, presented, hosting) makes it a screen. The validator rejects a rule that maps a framework kind straight to a screen, navigator or route.
+- **Packs extend, not duplicate.** An extension pack (Expo over React Native) declares `extends`, reads its base's facts and adds labels to its base's nodes; its concepts may refine its base's. Several packs can be active at once (a React Native app with native iOS code) and add to one graph.
+- **Unsupported platforms are reported, not half-analysed.** React Native, Expo, Android and Flutter are recognised; a build that finds only those stops with that message, and one that also finds iOS says what it skipped.
+- **Adding a platform** means: its id in `PLATFORM_IDS` (and `PLATFORM_EXTENDS`), its concepts and relationships with that scope (its L3 twins from `platformTwins(...)`), its unification rules, and a pack in `src/platform/registry.ts`.
+
 ## Layout
 
 ```
 src/ontology/     concepts (L0–L4), relationships, unification rules, registry + validator
 src/classifiers/  classifier catalog and contract (runtime-enforced), scheduler
 src/reconcile/    claim store, reconciliation policy, calibration, ontology constraints
-src/ios/          project reader, framework table, symbol table + resolver, extraction, iOS classifiers
+src/platform/     platform pack interface, registry, detection, pack composition (extends)
+src/unify/        shared unification engine (rules → unified labels; platforms supply rule conditions)
+src/ios/          the iOS pack: project reader, framework table, symbol table + resolver, extraction, prepare, iOS classifiers
 src/graph/        Graphology-backed WorkspaceGraph with label/kind indexes, typed traversal, NDJSON snapshots
 src/build.ts      pipeline;  src/cli/main.ts  CLI;  src/docs/render.ts  catalog generator
 swift/            swiftsyntax-extract (scope-aware syntax facts), indexstore-extract (compiler index reader)

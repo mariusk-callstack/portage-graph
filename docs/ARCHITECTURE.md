@@ -338,7 +338,14 @@ Specified with its full tables in [ONTOLOGY.md § Unification](ONTOLOGY.md#unifi
 
 - **New concept or relationship.** Add it to `src/ontology/` with a definition, detection routes, valid endpoints and classifiers. `npm test` validates. `portage-graph docs` regenerates the catalogs.
 - **New framework.** Add rows to `src/ios/frameworks.ts` (external type → module, kind, concepts, supertypes). App-private UI frameworks belong in a user table, not built in.
-- **New classifier.** Add a catalog entry (group, method, inputs, completeness, limitations), list it on the concepts and relationships it may emit, and implement `Classifier<IosFacts>`. Pass it in `BuildOptions.classifiers` for a plugin. It is reconciled with the built-ins and never overrides them silently.
+- **New classifier.** Add a catalog entry (group, method, inputs, completeness, limitations), list it on the concepts and relationships it may emit, and implement `Classifier<IosFacts>` in the pack. A plugin passed in `BuildOptions.classifiers` reads every active pack's facts by platform id. It is reconciled with the built-ins and never overrides them silently.
+- **New platform.** Add its id to `PLATFORM_IDS` (and to `PLATFORM_EXTENDS` if it builds on another platform's graph, as Expo does on React Native), then:
+  - its concepts and relationships, with that scope, building on `core` vocabulary;
+  - its L3 twins, from `platformTwins(...)`;
+  - its unification rules, whose screen, navigator and route rules read L3 usage evidence only;
+  - a `PlatformPack` (`src/platform/pack.ts`) providing detection, an extractor that adds to the shared node registry, classifiers, unification hooks, occurrence spans and prepare.
+
+  The validator and `validatePacks()` check that the pieces agree. Graph construction, reconciliation, unification, views, snapshots, the CLI and the MCP server need no change.
 
 ---
 

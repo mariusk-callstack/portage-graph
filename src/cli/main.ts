@@ -8,7 +8,8 @@ import { existsSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
-import { prepareIndex } from "../ios/prepare.js";
+import { detectPlatforms, resolvePacks } from "../platform/registry.js";
+import type { PlatformId } from "../ontology/types.js";
 import { select } from "./select.js";
 import { readSnapshot } from "../graph/snapshot.js";
 import type { MaterialNode } from "../graph/workspace-graph.js";
@@ -22,13 +23,14 @@ const json = bool("json") || !process.stdout.isTTY;
 const out = (v: unknown, text: () => string) => process.stdout.write(json ? JSON.stringify(v, null, 1) + "\n" : text() + "\n");
 const fail = (code: number, msg: string): never => { process.stderr.write(msg + "\n"); process.exit(code); };
 
-const USAGE = `portage-graph — iOS workspace knowledge graph
+const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; detected per workspace)
 
+  detect [--root <dir>]                                 which platforms the workspace holds (and recognised ones not supported yet)
   prepare --root <dir> [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into <dir>/.portage/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
-  build --root <dir> [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
+  build --root <dir> [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
                                                        read-only: never runs the project's build; uses the index prepare recorded
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
@@ -59,10 +61,14 @@ async function main() {
   switch (cmd) {
     case "prepare": {
       const root = resolve(flag("root") ?? fail(2, "prepare needs --root"));
-      const r = await prepareIndex(root, {
+      const det = detectPlatforms(root);
+      for (const u of det.unsupported) process.stderr.write(`platform ${u.name} detected (${u.evidence}) but not supported yet\n`);
+      const packs = resolvePacks(flag("platform") ? [flag("platform") as PlatformId] : det.packs.map((d) => d.pack)).filter((p) => p.prepare);
+      if (!packs.length) fail(2, `nothing to prepare in ${root}: no supported platform with a compiler index found`);
+      const options = {
         ...(flag("scheme") ? { scheme: flag("scheme")! } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("project") ? { project: flag("project")! } : {}),
         ...(flag("configuration") ? { configuration: flag("configuration")! } : {}), trustMacros: bool("trust-macros"), prune: bool("prune"),
-        ...(flag("stall-minutes") ? { stallMinutes: Number(flag("stall-minutes")) } : {}), log: (m) => process.stderr.write(m + "\n"),
+        ...(flag("stall-minutes") ? { stallMinutes: Number(flag("stall-minutes")) } : {}), log: (m: string) => process.stderr.write(m + "\n"),
         // a picker only in an interactive terminal; pipes, CI and agents get the automatic choice (or --scheme)
         ...(process.stdin.isTTY && process.stderr.isTTY && !bool("yes") ? {
           chooseScheme: async (cands: { name: string; files: number; targets: string[] }[], auto: string, total: number) => {
@@ -71,22 +77,29 @@ async function main() {
             catch { fail(130, "prepare cancelled"); return auto; }
           },
         } : {}),
-      });
-      const rec = r.record;
-      out(r, () => [
-        `${rec.status === "ok" ? "index built" : "build failed"}: ${rec.scheme} (${rec.container}, ${rec.action}), ${rec.durationSeconds} s`,
-        rec.store ? `store: ${rec.store}${rec.status === "ok" ? "" : " (partial: files the build compiled before failing)"}` : "no index store",
-        ...rec.errors.map((e) => `  ${e}`), ...rec.notes.map((n) => `note: ${n}`),
-        ...(rec.projectChanged.length ? [`warning: the build changed ${rec.projectChanged.length} file(s) in the project: ${rec.projectChanged.slice(0, 3).join(", ")}`] : []),
-        `record: ${r.recordPath}`, `log: ${r.log}`,
-      ].join("\n"));
-      if (rec.status !== "ok" && !rec.store) process.exit(1);
+      };
+      const results: { platform: string; ok: boolean; result: unknown }[] = [];
+      let usable = true;
+      for (const p of packs) {
+        const r = await p.prepare!(root, options);
+        results.push({ platform: p.id, ok: r.ok, result: r.result });
+        if (!r.ok && !r.partial) usable = false;
+        if (!json) process.stdout.write(`${packs.length > 1 ? `[${p.id}] ` : ""}${r.lines.join("\n")}\n`);
+      }
+      if (json) process.stdout.write(JSON.stringify(results.length === 1 ? results[0]!.result : results, null, 1) + "\n");
+      if (!usable) process.exit(1);
+      return;
+    }
+    case "detect": {
+      const root = resolve(flag("root") ?? ".");
+      const det = detectPlatforms(root);
+      out(det, () => [...det.packs.map((d) => `${d.pack}: ${d.evidence.join(", ")}`), ...det.unsupported.map((u) => `${u.id} (not supported yet): ${u.evidence}`), ...(det.packs.length || det.unsupported.length ? [] : ["no platform recognised"])].join("\n"));
       return;
     }
     case "build": {
       const root = flag("root") ?? fail(2, "build needs --root");
       const disable = flag("disable")?.split(",");
-      const r = await build(root, { cache: !bool("no-cache"), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
+      const r = await build(root, { cache: !bool("no-cache"), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       return;

@@ -1,7 +1,7 @@
 // The classifier catalog: every classifier the library implements or proposes, as data. What a classifier EMITS is
 // not repeated here: it is computed from the ontology (each concept and relationship names its classifiers), so the
 // two catalogs cannot drift. `validateOntology()` checks both directions.
-import type { Layer, Method, Reliability } from "../ontology/types.js";
+import type { Layer, Method, Reliability, Scope } from "../ontology/types.js";
 
 export type Strategy = "manifest" | "filesystem" | "AST" | "index" | "LSP" | "text" | "framework-rules" | "graph-structure" | "heuristic" | "LLM" | "human" | "hybrid";
 
@@ -10,7 +10,7 @@ export interface ClassifierSpec {
   name: string;
   purpose: string;
   layers: Layer[];
-  scope: "ios" | "unified";
+  scope: Scope;
   /** Node labels, relationships, or both. */
   target: "node" | "edge" | "both";
   method: Method;

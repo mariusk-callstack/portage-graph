@@ -5,7 +5,6 @@ import { conformanceRule, frameworkAttributes, frameworkMembers, frameworkSupert
 import { indexReferences, indexRelations, indexMacros, indexSymbols, macroExpansion, objcDecls, syntaxDecls, syntaxReferences, syntaxSupertypes } from "./language.js";
 import { fsFiles, fsGenerated, fsTests, manifestPlist, manifestSwiftpm, manifestXcode, projectKind, resourceContents } from "./structure.js";
 import { deeplinks, injection, swiftuiComposition, swiftuiNavigation, swiftuiState, tcaRules, uikitComposition, uikitNavigation } from "./ui.js";
-import { unifyLabels, unifyReach } from "./unify.js";
 import { dynamicReferences } from "./dynamic.js";
 
 /** The built-in iOS classifiers. Order is decided by `after` (topological), not by this list. */
@@ -15,5 +14,4 @@ export const IOS_CLASSIFIERS: Classifier<IosFacts>[] = [
   frameworkSupertypes, frameworkAttributes, frameworkMembers, interfaceBuilder,
   swiftuiComposition, swiftuiNavigation, swiftuiState, uikitComposition, uikitNavigation, injection, tcaRules, deeplinks,
   containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles, dependencies, reach, errors,
-  unifyLabels, unifyReach,
 ];

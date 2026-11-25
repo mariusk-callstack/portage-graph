@@ -9,20 +9,35 @@
  */
 export type Layer =
   | "L0.filesystem" // files, folders, resources, build structure (projects, targets, packages, modules)
-  | "L1.language" //   Swift / Objective-C declarations and language-level facts (inheritance, conformance, calls)
-  | "L2.framework" //  Apple and third-party framework constructs (SwiftUI, UIKit, Combine, SwiftData, TCA, ...)
-  | "L3.architecture" // iOS-specific architectural interpretation (a pushed view controller, an owned view model)
+  | "L1.language" //   language declarations and language-level facts (Swift, Objective-C; later TypeScript, Kotlin)
+  | "L2.framework" //  framework constructs (SwiftUI, UIKit, Combine, SwiftData, TCA; later React Native, Compose)
+  | "L3.architecture" // a platform's architectural reading of its own evidence (a pushed view controller, an owned view model)
   | "L4.application"; // unified, platform-independent application semantics (screen, navigates-to)
 
 export const LAYERS: readonly Layer[] = ["L0.filesystem", "L1.language", "L2.framework", "L3.architecture", "L4.application"];
 
 /**
- * Where a concept is defined. `ios` = meaningful only for iOS projects (includes Swift and Objective-C language
- * concepts, which this library only meets in iOS code). `unified` = platform-independent; another platform's
- * analyzer may emit it from its own evidence. This library is iOS-only, so unified concepts are documented with
- * their iOS derivation, and are designed to admit other platforms later without change.
+ * Platforms with an ontology and an analyzer (a platform pack, src/platform). Only iOS today; adding a platform adds
+ * its id here, its concepts and relationships (scope = its id), its unification rules and a pack.
  */
-export type Scope = "ios" | "unified";
+export type PlatformId = "ios";
+export const PLATFORM_IDS: readonly PlatformId[] = ["ios"];
+/**
+ * Platforms that build on another one's graph instead of duplicating it (Expo extends React Native: its routes are
+ * labels on React Native's files and components). An extension's concepts may refine its base's; its pack reuses the
+ * base's facts. iOS extends nothing.
+ */
+export const PLATFORM_EXTENDS: Record<PlatformId, readonly PlatformId[]> = { ios: [] };
+
+/**
+ * Where a concept or relationship is defined:
+ * - `core`: platform-neutral source vocabulary every platform shares (files, directories, targets, modules, and the
+ *   language relationships declares / calls / instantiates / inherits ...), so a TypeScript call and a Swift call are
+ *   the same `lang.calls`;
+ * - a platform id: meaningful only on that platform (Swift and Objective-C concepts, SwiftUI, UIKit, Xcode targets);
+ * - `unified`: platform-independent application semantics, produced only by unification from platform concepts.
+ */
+export type Scope = "core" | PlatformId | "unified";
 
 /** Structural kinds of graph nodes. A kind is identity-level (what the node *is* as an artifact); labels are interpretation. */
 export type ArtifactKind =

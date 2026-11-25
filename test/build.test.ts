@@ -1,6 +1,7 @@
 import { resolve } from "node:path";
 import { beforeAll, describe, expect, it } from "vitest";
-import { build, type BuildResult } from "../src/build.js";
+import { build, type BuildCache, type BuildResult } from "../src/build.js";
+import type { ExtractCache } from "../src/ios/extract.js";
 import { RELATIONSHIPS } from "../src/ontology/index.js";
 
 const ROOT = resolve(__dirname, "fixtures/MiniApp");
@@ -12,6 +13,10 @@ const edge = (from: string, type: string, to: string) => r.store.edges(type, { f
 describe("end to end on a fixture app (syntax only)", () => {
   beforeAll(async () => { r = await build(ROOT, { out: false }); }, 300_000);
 
+  it("the workspace's platform is detected and recorded", () => {
+    expect(r.header.platforms).toEqual(["ios"]);
+    expect(r.packs.map((p) => p.id)).toEqual(["ios"]);
+  });
   it("project kind and structure", () => {
     // a SwiftPM executable package is tooling by its manifest (iOS apps ship from an app target / .iOSApplication product)
     expect(r.store.hasLabel("workspace:.", "build.kind.tooling")).toBe(true);
@@ -182,15 +187,15 @@ describe("incremental builds", () => {
     const { tmpdir } = await import("node:os");
     const dir = mkdtempSync(`${tmpdir()}/pg-inc-`);
     cpSync(ROOT, dir, { recursive: true });
-    const { emptyCache } = await import("../src/ios/extract.js");
-    const cache = emptyCache();
+    const cache: BuildCache = {};
     const lines = (g: BuildResult["graph"]) => [...g.nodes().map((n) => JSON.stringify(n)), ...g.edges().map((e) => JSON.stringify(e))].sort();
     try {
       await build(dir, { out: false, cache });
       appendFileSync(`${dir}/Sources/MiniApp/Feed.swift`, "\nstruct AddedLaterView: View { var body: some View { RowView(item: Item(id: 1, title: \"x\")) } }\n");
       const inc = await build(dir, { out: false, cache });
-      expect(cache.last).toMatchObject({ parsed: 1, index: "none" });
-      expect(cache.last!.reusedSyntax).toBeGreaterThan(5);
+      const ios = cache.ios as ExtractCache;
+      expect(ios.last).toMatchObject({ parsed: 1, index: "none" });
+      expect(ios.last!.reusedSyntax).toBeGreaterThan(5);
       const fresh = await build(dir, { out: false });
       expect(lines(inc.graph)).toEqual(lines(fresh.graph));
       expect(inc.graph.node("t:MiniApp/AddedLaterView")).toBeDefined();

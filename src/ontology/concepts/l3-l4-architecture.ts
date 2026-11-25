@@ -12,7 +12,7 @@
 // L4: unified application semantics. Platform-independent; derived only by unification classifiers (`unify.*`) from
 // L2/L3 findings or from graph structure (see `unification.ts`). Every unified label keeps provenance to the platform
 // findings it came from.
-import type { Concept, Detection } from "../types.js";
+import type { Concept, Detection, PlatformId } from "../types.js";
 
 type C = Omit<Concept, "layer" | "scope" | "appliesTo"> & Partial<Pick<Concept, "appliesTo">>;
 const arch = (c: C): Concept => ({ layer: "L3.architecture", scope: "ios", appliesTo: ["type"], ...c });
@@ -137,11 +137,11 @@ export const L3_CONCEPTS: Concept[] = [
 export const L4_CONCEPTS: Concept[] = [
   // ---- UI ---------------------------------------------------------------------------------------------------
   app({
-    id: "app.ui", name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog.",
+    id: "app.ui", appliesTo: ["type", "function", "file"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog.",
     parents: [], detection: [D("any platform UI construct")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.screen", name: "Screen",
+    id: "app.screen", appliesTo: ["type", "function", "file"], name: "Screen",
     definition: "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root. Being a view or a view controller is not enough.",
     parents: ["app.ui", "app.navigation-destination"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("from ios.arch.screen.* (any route)")], classifiers: ["unify.labels"],
@@ -149,22 +149,22 @@ export const L4_CONCEPTS: Concept[] = [
     notes: "If an artifact is used both as a screen and inside another screen, it is a screen (screen takes precedence over component).",
   }),
   app({
-    id: "app.component", name: "Component",
+    id: "app.component", appliesTo: ["type", "function", "file"], name: "Component",
     definition: "A reusable UI piece composed into screens and never itself shown as a screen.",
     parents: ["app.ui"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence")], classifiers: ["unify.labels"],
     examples: ["StatusRowView", "ProjectCardView"],
   }),
   app({
-    id: "app.navigator", name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
+    id: "app.navigator", appliesTo: ["type", "function", "file"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.dialog"], detection: [D("from ios.arch.container.*")], classifiers: ["unify.labels"], examples: [],
   }),
-  app({ id: "app.navigator.stack", name: "Stack navigator", definition: "Push / pop navigation.", parents: ["app.navigator"], detection: [D("from ios.arch.container.navigation-stack")], classifiers: ["unify.labels"], examples: [] }),
-  app({ id: "app.navigator.tabs", name: "Tab navigator", definition: "Sibling screens switched by tabs.", parents: ["app.navigator"], detection: [D("from ios.arch.container.tabs")], classifiers: ["unify.labels"], examples: ["AppView (TabView)"] }),
-  app({ id: "app.navigator.split", name: "Split navigator", definition: "Master / detail columns.", parents: ["app.navigator"], detection: [D("from ios.arch.container.split")], classifiers: ["unify.labels"], examples: [] }),
-  app({ id: "app.navigator.pager", name: "Pager", definition: "Swipeable pages.", parents: ["app.navigator"], detection: [D("from ios.arch.container.pager")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.stack", appliesTo: ["type", "function", "file"], name: "Stack navigator", definition: "Push / pop navigation.", parents: ["app.navigator"], detection: [D("from ios.arch.container.navigation-stack")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.tabs", appliesTo: ["type", "function", "file"], name: "Tab navigator", definition: "Sibling screens switched by tabs.", parents: ["app.navigator"], detection: [D("from ios.arch.container.tabs")], classifiers: ["unify.labels"], examples: ["AppView (TabView)"] }),
+  app({ id: "app.navigator.split", appliesTo: ["type", "function", "file"], name: "Split navigator", definition: "Master / detail columns.", parents: ["app.navigator"], detection: [D("from ios.arch.container.split")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.pager", appliesTo: ["type", "function", "file"], name: "Pager", definition: "Swipeable pages.", parents: ["app.navigator"], detection: [D("from ios.arch.container.pager")], classifiers: ["unify.labels"], examples: [] }),
   app({
-    id: "app.dialog", name: "Dialog", definition: "A transient window over a screen that is not a screen: an alert, action sheet or confirmation dialog type.",
+    id: "app.dialog", appliesTo: ["type", "function", "file"], name: "Dialog", definition: "A transient window over a screen that is not a screen: an alert, action sheet or confirmation dialog type.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator"], detection: [D("from ios.uikit.view-controller.alert")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
@@ -178,7 +178,7 @@ export const L4_CONCEPTS: Concept[] = [
     parents: [], detection: [D("from ios.arch.coordinator / ios.arch.router")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.route", name: "Route", definition: "A value that names a destination (route enum, path value, deep-link target).",
+    id: "app.route", appliesTo: ["type", "function", "file"], name: "Route", definition: "A value that names a destination (route enum, path value, deep-link target).",
     parents: [], detection: [D("from ios.arch.route")], classifiers: ["unify.labels"], examples: [],
   }),
 
@@ -233,8 +233,8 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.entry.lifecycle", name: "Lifecycle delegate", definition: "An app or scene lifecycle delegate.", parents: ["app.entry"], detection: [D("from ios.uikit.app-delegate / ios.uikit.scene-delegate")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.entry.extension", name: "Extension entry", definition: "The principal class or @main type of an app extension (widget bundle, share extension, notification service).", parents: ["app.entry"], detection: [D("from ios.extension.principal / ios.widgetkit.widget-bundle")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.entry.intent", name: "Intent entry", definition: "An App Intent the system can invoke.", parents: ["app.entry"], detection: [D("from ios.appintents.intent")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
-  app({ id: "app.root-view", name: "Root view", definition: "The first UI a scene shows.", parents: [], detection: [S("target of a scene-root edge")], classifiers: ["unify.reach"], examples: [] }),
-  app({ id: "app.navigation-destination", name: "Navigation destination", definition: "Something the user can be taken to: every screen (by IS-A), and any other target of a navigation edge.", parents: [], detection: [S("in-degree of app.navigates-to > 0")], classifiers: ["unify.reach"], examples: [] }),
+  app({ id: "app.root-view", appliesTo: ["type", "function", "file"], name: "Root view", definition: "The first UI a scene shows.", parents: [], detection: [S("target of a scene-root edge")], classifiers: ["unify.reach"], examples: [] }),
+  app({ id: "app.navigation-destination", appliesTo: ["type", "function", "file"], name: "Navigation destination", definition: "Something the user can be taken to: every screen (by IS-A), and any other target of a navigation edge.", parents: [], detection: [S("in-degree of app.navigates-to > 0")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.deeplink-handler", name: "Deep-link handler", definition: "Code that receives an opened URL or user activity.", parents: [], appliesTo: ["type", "function"], detection: [S("source of app.handles-deeplink")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.test-only", name: "Test-only", definition: "Reachable only from test code.", parents: [], appliesTo: ["type", "file"], detection: [S("all incoming references come from test code")], classifiers: ["unify.reach"], examples: [] }),
   app({
@@ -248,17 +248,29 @@ export const L4_CONCEPTS: Concept[] = [
 export const TWINS = ["app.service", "app.service.use-case", "app.data.repository", "app.data.source", "app.data.source.api", "app.data.source.database", "app.data.source.key-value", "app.data.source.file", "app.data.model", "app.data.model.dto", "app.di.container", "app.test", "app.test.mock", "app.data.model.error", "app.test-only", "app.unreachable"];
 /** Twins whose iOS evidence comes from a classifier the unified concept does not list. */
 const TWIN_CLASSIFIERS: Record<string, string[]> = { "app.data.model.error": ["ios.arch.errors"], "app.test-only": ["ios.arch.reach"], "app.unreachable": ["ios.arch.reach"] };
-export const twinOf = (unified: string) => `ios.arch.${unified.slice(4)}`;
+/** A platform's L3 twin of a unified role: `<platform>.arch.<role>`. */
+export const twinOf = (unified: string, platform: PlatformId = "ios") => `${platform}.arch.${unified.slice(4)}`;
+/**
+ * Generate a platform's twins of the TWINS roles, each with that platform's classifiers. A new platform calls this
+ * with its own classifier ids; the unified concepts are not touched (they are fed by every platform's twins).
+ */
+export function platformTwins(platform: PlatformId, platformName: string, classifiersOf: (unified: Concept) => string[]): Concept[] {
+  return TWINS.map((id) => {
+    const u = L4_CONCEPTS.find((c) => c.id === id)!;
+    return {
+      ...u, id: twinOf(id, platform), layer: "L3.architecture", scope: platform, name: `${u.name} (${platformName} evidence)`,
+      parents: u.parents.filter((p) => TWINS.includes(p)).map((p) => twinOf(p, platform)), excludes: undefined, classifiers: classifiersOf(u),
+      detection: id === "app.test" ? [S("declared in test code (test target or test folder)")] : id === "app.data.model.error" ? [R("conforms to Error; not UI, not a service, not test code")] : u.detection.filter((d) => d.method !== "derived"),
+    };
+  });
+}
+// iOS: the twins carry the evidence classifiers the unified concepts used to list
+const IOS_TWIN_CLASSIFIERS = new Map(TWINS.map((id) => { const u = L4_CONCEPTS.find((c) => c.id === id)!; return [id, TWIN_CLASSIFIERS[id] ?? u.classifiers.filter((k) => !k.startsWith("unify."))]; }));
+L3_CONCEPTS.push(...platformTwins("ios", "iOS", (u) => IOS_TWIN_CLASSIFIERS.get(u.id)!));
 for (const id of TWINS) {
   const u = L4_CONCEPTS.find((c) => c.id === id)!;
-  const own = TWIN_CLASSIFIERS[id] ?? u.classifiers.filter((k) => !k.startsWith("unify."));
-  L3_CONCEPTS.push({
-    ...u, id: twinOf(id), layer: "L3.architecture", scope: "ios", name: `${u.name} (iOS evidence)`,
-    parents: u.parents.filter((p) => TWINS.includes(p)).map(twinOf), excludes: undefined, classifiers: own,
-    detection: id === "app.test" ? [S("declared in test code (test target or test folder)")] : id === "app.data.model.error" ? [R("conforms to Error; not UI, not a service, not test code")] : u.detection.filter((d) => d.method !== "derived"),
-  });
   u.classifiers = ["unify.labels", ...u.classifiers.filter((k) => k.startsWith("unify.") && k !== "unify.labels" && !TWIN_CLASSIFIERS[id])];
-  u.detection = [D(`from ${twinOf(id)}`), ...u.detection.filter((d) => d.method === "derived")];
+  u.detection = [D(`from the platform twin (<platform>.arch.${id.slice(4)})`), ...u.detection.filter((d) => d.method === "derived")];
 }
 for (const c of L4_CONCEPTS) c.classifiers = c.classifiers.filter((k) => k.startsWith("unify."));
 

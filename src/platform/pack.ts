@@ -1,0 +1,72 @@
+// A platform pack: everything one platform contributes to a build. The graph model, the claim store, reconciliation,
+// the unified layer and the views are shared; a pack brings how to recognise its workspaces, how to read them into
+// facts, the classifiers that turn those facts into its own vocabulary (its ontology lives in src/ontology with scope =
+// its id), the hooks the shared unification needs, and how to prepare a compiler index.
+//
+// Packs compose. A workspace can hold several (a React Native app with native iOS and Android code), all adding to one
+// node registry and one claim store. A pack can extend another instead of duplicating it (Expo extends React Native):
+// it reads its base's facts and adds labels to its base's nodes, and has no extractor of its own.
+import type { Classifier, ClassifierContext, OccurrenceLookup } from "../classifiers/contract.js";
+import type { NodeRegistry } from "../model/nodes.js";
+import type { PlatformId, UnificationRule } from "../ontology/types.js";
+
+export interface PackDetection {
+  pack: PlatformId;
+  /** Why: the files or settings that identify the platform (Signal.xcworkspace, 1,868 .swift files). */
+  evidence: string[];
+}
+
+export interface ExtractContext<C> {
+  /** The build's node registry: every pack adds to the same graph. */
+  nodes: NodeRegistry;
+  /** This pack's incremental cache, when the build keeps one. */
+  cache?: C;
+  log: (m: string) => void;
+  /** Build options; a pack reads the ones it knows (iOS: indexStore, useRecordedIndex, exclude). */
+  options: Record<string, unknown>;
+}
+
+/** What the shared unification asks of a platform for its own rules. */
+export interface UnifyHooks<F> {
+  /** The extra condition of one of this platform's rules (the `condition` text of the rule, as code). */
+  condition?(ctx: ClassifierContext<F>, rule: UnificationRule, node: string): boolean;
+  /** Unified reach labels that need this platform's facts (navigation destinations, root views). */
+  reach?(ctx: ClassifierContext<F>): void;
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export interface PlatformPack<F = any, C = any> {
+  id: PlatformId;
+  name: string;
+  /** Packs whose facts this one reads (they are activated with it and run first). */
+  extends?: PlatformId[];
+  /** Is this platform present in the workspace? */
+  detect(root: string): PackDetection | undefined;
+  /** Read the workspace into facts, adding its nodes to the shared registry. An extension omits it. */
+  extract?(root: string, ctx: ExtractContext<C>): Promise<F>;
+  /** Classifiers over this pack's facts (an extension's run over its base's facts). */
+  classifiers: Classifier<F>[];
+  /** Control-flow facts for evidence sites in this pack's files. */
+  occurrence?(facts: F): OccurrenceLookup;
+  unify?: UnifyHooks<F>;
+  /** Labels and relationships of this platform whose disputes are worth escalating. */
+  important?: string[];
+  /** A short status for tools (index coverage and the like). */
+  status?(facts: F): Record<string, unknown>;
+  /** Snapshot statistics (project kind, index, extraction timings). */
+  stats?(facts: F): Record<string, unknown>;
+  /**
+   * Build the compiler index this platform's extractor reads (iOS: xcodebuild with indexing). Runs the project's own
+   * build, so only on request. Options are the pack's own (iOS: scheme, workspace, project, configuration ...).
+   */
+  prepare?(root: string, options: Record<string, unknown>): Promise<PrepareOutcome>;
+  /** Incremental cache: a version (bumped when the cached shape changes) and an empty cache. */
+  cache?: { version: number; empty(): C };
+}
+
+export interface PrepareOutcome { ok: boolean; /** usable facts even when not ok (a partial index) */ partial: boolean; lines: string[]; result: unknown }
+
+/** A pack's classifier, bound to the facts it reads (the store and nodes are shared by all packs). */
+export function bindFacts<F>(c: Classifier<F>, facts: F): Classifier<unknown> {
+  return { id: c.id, ...(c.after ? { after: c.after } : {}), run: (ctx) => c.run({ ...(ctx as ClassifierContext<F>), facts }) };
+}

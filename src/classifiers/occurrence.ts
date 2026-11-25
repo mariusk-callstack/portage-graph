@@ -1,7 +1,11 @@
-// Where code runs only sometimes. The Swift extractor reports spans of conditionally executed code per file (see
-// CondSpans in swiftsyntax-extract); this answers, for one evidence site, whether it runs every time its enclosing code
-// runs. Static analysis can only ever say "may" or "whenever the enclosing code runs": it never proves a run-time event.
-import type { SFile } from "./syntax/types.js";
+// Where code runs only sometimes. A platform's syntax extractor reports spans of conditionally executed code per file
+// (for Swift: CondSpans in swiftsyntax-extract) in one language-neutral format; this answers, for one evidence site,
+// whether it runs every time its enclosing code runs. Static analysis can only ever say "may" or "whenever the
+// enclosing code runs": it never proves a run-time event.
+
+/** One file's spans by kind: [startLine, startCol, endLine, endCol, flags]; flags bit 0 = starts at the line's first
+ *  token, bit 1 = ends at its last token. */
+export interface SpanFile { file: string; failed?: boolean; cs?: Record<string, number[][]> }
 
 /** Span kinds after which nothing can be decided (the closure may run any number of times, including never). */
 const UNDECIDABLE = new Set(["closure", "callback"]);
@@ -12,7 +16,7 @@ type Span = [kind: string, sl: number, sc: number, el: number, ec: number, flags
 export class OccurrenceIndex {
   private byFile = new Map<string, Span[]>();
   private byLine = new Map<string, Map<number, Span[]>>();
-  constructor(files: Iterable<SFile>) {
+  constructor(files: Iterable<SpanFile>) {
     for (const f of files) {
       if (f.failed || !f.cs) continue;
       const spans: Span[] = [];

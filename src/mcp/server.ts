@@ -6,9 +6,8 @@
 import { watch, type FSWatcher } from "node:fs";
 import { relative } from "node:path";
 import { createInterface } from "node:readline";
-import { build, loadCache, loadDomains, saveDomains, type BuildOptions, type BuildResult } from "../build.js";
+import { build, loadCache, loadDomains, saveDomains, type BuildCache, type BuildOptions, type BuildResult } from "../build.js";
 import type { GraphView, MaterialEdge, MaterialNode, WorkspaceGraph } from "../graph/workspace-graph.js";
-import type { ExtractCache } from "../ios/extract.js";
 import { CONCEPTS, DIMENSIONS, dimensionOf, GRAPH_OF_LAYER, labelDisplay, labelId, ONTOLOGY_VERSION, RELATIONSHIPS } from "../ontology/index.js";
 
 export const PROTOCOL_VERSION = "2025-06-18";
@@ -19,7 +18,7 @@ interface Tool { name: string; description: string; inputSchema: object; run(arg
 /** The graph a server answers from, rebuilt incrementally when the workspace changes. */
 export class LiveGraph {
   private result?: BuildResult;
-  private cache: ExtractCache;
+  private cache: BuildCache;
   private building?: Promise<BuildResult>;
   private dirty = new Set<string>();
   private watcher?: FSWatcher;
@@ -59,7 +58,8 @@ export class LiveGraph {
   /** Something the build reads changed outside the watched sources (a recorded classification): rebuild on next query. */
   invalidate(what: string) { this.dirty.add(what); }
   get stale(): string[] { return [...this.dirty].sort(); }
-  get lastReuse() { return this.cache.last; }
+  /** What the last build reused, per platform pack. */
+  get lastReuse() { return Object.fromEntries(Object.entries(this.cache).map(([k, c]) => [k, (c as { last?: unknown }).last])); }
 }
 
 // ------------------------------------------------------------------------------------------------- answers
@@ -102,7 +102,7 @@ export function createTools(live: LiveGraph): Tool[] {
     {
       name: "status", description: "Which workspace is loaded, its revision, size, what the last build reused, and files changed since (the next query rebuilds them).",
       inputSchema: { type: "object", properties: {} },
-      run: async () => { const r = await live.current(); return { root: live.root, revision: live.revision, builtAt: r.header.createdAt, ontology: ONTOLOGY_VERSION, nodes: r.graph.order, edges: r.graph.size, reused: live.lastReuse, staleSince: live.stale, index: r.facts.index ? { files: r.facts.index.files, staleFiles: r.facts.index.staleFiles.length } : "none (syntax only)" }; },
+      run: async () => { const r = await live.current(); return { root: live.root, revision: live.revision, builtAt: r.header.createdAt, ontology: ONTOLOGY_VERSION, nodes: r.graph.order, edges: r.graph.size, reused: live.lastReuse, staleSince: live.stale, platforms: Object.fromEntries(r.packs.map((p) => [p.id, p.status?.(r.facts.get(p.id)) ?? {}])) }; },
     },
     {
       name: "rebuild", description: "Rebuild now (incremental: changed files re-parsed, an unchanged index reused). Normally not needed: queries rebuild after changes.",

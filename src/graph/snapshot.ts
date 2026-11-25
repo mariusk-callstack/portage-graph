@@ -1,13 +1,14 @@
 // Canonical NDJSON snapshots: one object per line (a single JSON document fails at ~500k nodes in V8), sorted keys and
 // a stable order so the same graph gives the same bytes. graph.ndjson holds the header, nodes and edges; claims.ndjson
 // holds every claim with its evidence (the provenance behind each finding).
+import type { PlatformId } from "../ontology/types.js";
 import { createReadStream, mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Claim } from "../model/claims.js";
 import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./workspace-graph.js";
 
-export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; platform: "ios"; stats: Record<string, unknown> }
+export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
 
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;

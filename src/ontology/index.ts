@@ -7,7 +7,7 @@ import { L2_CONCEPTS } from "./concepts/l2-framework.js";
 import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
 import { RELATIONSHIPS } from "./relationships.js";
 import { displayOfConcept, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
-import { ARTIFACT_KINDS, LAYERS, type ArtifactKind, type Concept, type Dimension, type Layer, type RelationshipType } from "./types.js";
+import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
 import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
 export * from "./types.js";
@@ -122,6 +122,37 @@ export function layerOfConcept(id: string): Layer | undefined {
   return conceptById.get(id)?.layer;
 }
 
+/** Roles that are about how a UI construct is used, never what it is (see the unification check). */
+const USAGE_ROLES = ["app.navigation-destination", "app.navigator", "app.route"];
+
+/**
+ * Which vocabulary a scope may build on. Core builds on core; a platform on core, itself and the platforms it extends
+ * (transitively); unified on unified. Relationships of a platform may also refine unified ones (`toUnified`).
+ */
+export function sees(from: Scope, to: Scope, toUnified = false): boolean {
+  if (from === "unified" || from === "core") return to === from;
+  if (to === "core" || to === from) return true;
+  if (to === "unified") return toUnified;
+  const ext = new Set<PlatformId>(), stack = [...PLATFORM_EXTENDS[from]];
+  while (stack.length) { const p = stack.pop()!; if (!ext.has(p)) { ext.add(p); stack.push(...PLATFORM_EXTENDS[p]); } }
+  return ext.has(to as PlatformId);
+}
+
+/** The platform whose evidence a unification rule reads. */
+export function platformOfRule(u: UnificationRule): PlatformId { return conceptById.get(u.from[0]!)!.scope as PlatformId; }
+
+/** Platform-independence checks on one unification rule (exported so the checks themselves can be tested). */
+export function checkUnificationRule(u: UnificationRule): string[] {
+  const out: string[] = [];
+  const err = (_: string, m: string) => out.push(m);
+  const scopes = new Set(u.from.map((f) => conceptById.get(f)?.scope));
+  if (scopes.size !== 1 || [...scopes].some((x) => x === "core" || x === "unified")) err(u.id, `reads concepts of ${[...scopes].join(", ")}: a rule unifies the evidence of exactly one platform`);
+  // a UI construct (a SwiftUI View, a Compose @Composable) is not by itself a screen, navigator or route: those come
+  // only from a platform's architectural reading of how the construct is used (navigated to, presented, hosting)
+  if (USAGE_ROLES.some((r) => conceptAncestors(u.target).includes(r))) for (const f of u.from) if (conceptById.get(f) && conceptById.get(f)!.layer !== "L3.architecture") err(u.id, `${u.target} from ${f} (${conceptById.get(f)!.layer}): screens, navigators and routes need usage evidence (an L3 concept), never a framework kind alone`);
+  return out;
+}
+
 export interface OntologyIssue { severity: "error" | "warning"; where: string; message: string }
 
 /** Structural validation of the whole ontology + classifier catalog. Errors make a build refuse to publish. */
@@ -138,7 +169,8 @@ export function validateOntology(): OntologyIssue[] {
     if (!LAYERS.includes(c.layer)) err(c.id, `unknown layer ${c.layer}`);
     if (c.scope === "unified" && !c.id.startsWith("app.") && !c.id.startsWith("domain.")) err(c.id, "unified concepts live in the app.* (or domain.*) namespace");
     if (c.dimension && DIMENSIONS.find((d) => d.id === c.dimension)?.deferred) err(c.id, `dimension ${c.dimension} is deferred: no concepts until it has an analyzer`);
-    if (c.scope === "ios" && c.id.startsWith("app.")) err(c.id, "app.* is reserved for unified concepts");
+    if (c.scope !== "unified" && c.id.startsWith("app.")) err(c.id, "app.* is reserved for unified concepts");
+    for (const p of c.parents) { const ps = conceptById.get(p)?.scope; if (ps && !sees(c.scope, ps)) err(c.id, `parent ${p} is ${ps} vocabulary, which ${c.scope} concepts cannot refine`); }
     if (c.scope === "unified" && c.layer !== "L4.application") err(c.id, "unified concepts are L4");
     if (c.layer === "L4.application" && dimensionOf(c.id) === "architectural" && c.classifiers.some((k) => !k.startsWith("unify."))) err(c.id, "unified architectural concepts are only derived (unify.* classifiers)");
     if (!c.definition || c.definition.length < 10) err(c.id, "missing definition");
@@ -190,7 +222,9 @@ export function validateOntology(): OntologyIssue[] {
       const pl = relById.get(r.parent)?.layer;
       if (pl && r.scope === "unified" && relById.get(r.parent)?.scope !== "unified") err(r.id, "a unified relationship cannot refine a platform one");
     }
+    if (r.parent && relById.has(r.parent) && !sees(r.scope, relById.get(r.parent)!.scope, true)) err(r.id, `parent ${r.parent} is ${relById.get(r.parent)!.scope} vocabulary, which ${r.scope} relationships cannot refine`);
     for (const end of [r.source, r.target]) {
+      for (const l of end.expectLabels ?? []) { const ls = conceptById.get(l)?.scope; if (ls && !sees(r.scope, ls, true)) err(r.id, `endpoint expects ${l}, ${ls} vocabulary`); }
       if (!end.kinds.length) err(r.id, "endpoint with no kinds");
       for (const k of end.kinds) if (!kinds.has(k)) err(r.id, `unknown artifact kind ${k}`);
       for (const l of end.expectLabels ?? []) if (!conceptById.has(l)) err(r.id, `endpoint expects unknown label ${l}`);
@@ -218,6 +252,7 @@ export function validateOntology(): OntologyIssue[] {
 
   for (const u of UNIFICATION_RULES) for (const f of u.from) if (conceptById.has(f) && GRAPH_OF_LAYER[conceptById.get(f)!.layer] !== "platform") err(u.id, `reads ${f} from the ${GRAPH_OF_LAYER[conceptById.get(f)!.layer]} graph: the unified graph is fed by the platform graph only`);
   for (const u of UNIFICATION_RULES) {
+    for (const m of checkUnificationRule(u)) err(u.id, m);
     if (!conceptById.has(u.target)) err(u.id, `unknown target ${u.target}`);
     else if (conceptById.get(u.target)!.scope !== "unified") err(u.id, `target ${u.target} is not unified`);
     for (const f of u.from) if (!conceptById.has(f)) err(u.id, `unknown source concept ${f}`);
@@ -232,6 +267,7 @@ export function validateOntology(): OntologyIssue[] {
 
   for (const k of CLASSIFIERS) {
     const em = emissionsOf(k.id);
+    if (k.scope !== "unified") for (const id of [...em.labels, ...em.relationships]) { const sc = conceptById.get(id)?.scope ?? relById.get(id)?.scope; if (sc && !sees(k.scope, sc)) err(k.id, `a ${k.scope} classifier emits ${id} (${sc} vocabulary)`); }
     if (k.status === "implemented" && !em.labels.length && !em.relationships.length && !["human.assert"].includes(k.id)) warn(k.id, "implemented classifier emits nothing in the ontology");
     if (k.target === "node" && em.relationships.length) warn(k.id, "declared node-only but emits relationships");
     if (k.target === "edge" && em.labels.length) warn(k.id, "declared edge-only but emits labels");
