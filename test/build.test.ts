@@ -158,3 +158,25 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);
   });
 });
+
+describe("incremental builds", () => {
+  it("an edited file gives the graph a fresh build gives; unchanged files are reused", async () => {
+    const { cpSync, mkdtempSync, appendFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const dir = mkdtempSync(`${tmpdir()}/pg-inc-`);
+    cpSync(ROOT, dir, { recursive: true });
+    const { emptyCache } = await import("../src/ios/extract.js");
+    const cache = emptyCache();
+    const lines = (g: BuildResult["graph"]) => [...g.nodes().map((n) => JSON.stringify(n)), ...g.edges().map((e) => JSON.stringify(e))].sort();
+    try {
+      await build(dir, { out: false, cache });
+      appendFileSync(`${dir}/Sources/MiniApp/Feed.swift`, "\nstruct AddedLaterView: View { var body: some View { RowView(item: Item(id: 1, title: \"x\")) } }\n");
+      const inc = await build(dir, { out: false, cache });
+      expect(cache.last).toMatchObject({ parsed: 1, index: "none" });
+      expect(cache.last!.reusedSyntax).toBeGreaterThan(5);
+      const fresh = await build(dir, { out: false });
+      expect(lines(inc.graph)).toEqual(lines(fresh.graph));
+      expect(inc.graph.node("t:MiniApp/AddedLaterView")).toBeDefined();
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 300_000);
+});

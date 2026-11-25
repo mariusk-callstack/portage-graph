@@ -11,6 +11,10 @@ import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
 import { readIb, type IbDoc } from "./resources/ib.js";
 import { readResourceContents, type ResourceContents } from "./resources/contents.js";
+import { createHash } from "node:crypto";
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join } from "node:path";
+import v8 from "node:v8";
 import { expandMacros } from "./macros.js";
 import { SymbolTable } from "./symbols.js";
 import { parseSwift } from "./syntax/run.js";
@@ -24,7 +28,34 @@ export interface IosOptions {
   /** Skip paths matching (relative to root). */
   exclude?: RegExp;
   log?: (m: string) => void;
+  /** Reuse work from an earlier build (incremental): unchanged files are not re-parsed and an unchanged index store is
+   *  not re-read. The cache is updated in place. The result is the same as a build without it. */
+  cache?: ExtractCache;
 }
+
+/**
+ * What an incremental build reuses. Syntax per file, keyed by a hash of its contents; the index as read for a store
+ * fingerprint (the units folder's entries, sizes and times), with the content hash each file had when it was read: a
+ * file edited since then has its index data dropped (stale), as for an index recorded by `prepare`. Values are kept
+ * serialized so a build can never see another build's mutations.
+ */
+export interface ExtractCache {
+  version: number;
+  syntax: Map<string, { hash: string; data: Buffer }>;
+  index?: { key: string; hashes: Map<string, string>; data: Buffer };
+  /** What the last build reused (for logs and tests). */
+  last?: { parsed: number; reusedSyntax: number; index: "read" | "reused" | "none"; stale: number };
+}
+export const CACHE_VERSION = 1;
+export const emptyCache = (): ExtractCache => ({ version: CACHE_VERSION, syntax: new Map() });
+
+function storeFingerprint(store: string): string {
+  const units = join(store, "v5", "units");
+  let n = 0, size = 0, latest = 0;
+  try { for (const e of readdirSync(units)) { const s = statSync(join(units, e)); n++; size += s.size; latest = Math.max(latest, s.mtimeMs); } } catch { return `${store}|none`; }
+  return `${store}|${n}|${size}|${Math.round(latest)}`;
+}
+const hashFile = (root: string, f: string) => { try { return createHash("sha1").update(readFileSync(join(root, f))).digest("hex"); } catch { return "missing"; } };
 
 export interface IosFacts {
   root: string;
@@ -60,7 +91,23 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   t0 = performance.now();
   const isManifest = (f: string) => /(^|\/)Package(@swift-[\d.]+)?\.swift$/.test(f);
   const swiftFiles = project.files.filter((f) => f.endsWith(".swift") && !isManifest(f));
-  const files = await parseSwift(root, swiftFiles, log);
+  const cache = opts.cache;
+  const hashes = new Map(swiftFiles.map((f) => [f, hashFile(root, f)]));
+  let files: Map<string, SFile>;
+  const last: NonNullable<ExtractCache["last"]> = { parsed: 0, reusedSyntax: 0, index: "none", stale: 0 };
+  if (cache) {
+    const todo = swiftFiles.filter((f) => cache.syntax.get(f)?.hash !== hashes.get(f));
+    const parsed = todo.length ? await parseSwift(root, todo, log) : new Map<string, SFile>();
+    files = new Map();
+    for (const f of swiftFiles) {
+      const p = parsed.get(f);
+      if (p) { cache.syntax.set(f, { hash: hashes.get(f)!, data: v8.serialize(p) }); files.set(f, p); }
+      else if (!todo.includes(f)) files.set(f, v8.deserialize(cache.syntax.get(f)!.data) as SFile);
+    }
+    for (const f of [...cache.syntax.keys()]) if (!hashes.has(f)) cache.syntax.delete(f);
+    last.parsed = todo.length; last.reusedSyntax = swiftFiles.length - todo.length;
+    log(`syntax: ${todo.length} file(s) parsed, ${last.reusedSyntax} reused`);
+  } else files = await parseSwift(root, swiftFiles, log);
   timings.syntax = Math.round(performance.now() - t0);
 
   t0 = performance.now();
@@ -89,8 +136,20 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
     if (!store) log(`index: no DataStore under ${storeArg}; continuing with syntax only`);
     else {
       t0 = performance.now();
-      const byFile = await readIndex(store, root, swiftFiles.map((f) => `${root}/${f}`), log);
+      let byFile: Map<string, IOcc[]>;
+      const key = cache ? storeFingerprint(store) : "";
+      if (cache?.index?.key === key) {
+        byFile = v8.deserialize(cache.index.data) as Map<string, IOcc[]>;
+        // edited since the index was read: its index data no longer describes the file
+        for (const f of byFile.keys()) if (cache.index.hashes.get(f) !== hashes.get(f)) stale.add(f);
+        last.index = "reused";
+        log(`index: reused (store unchanged)${stale.size ? `; ${stale.size} edited file(s) left to syntax` : ""}`);
+      } else {
+        byFile = await readIndex(store, root, swiftFiles.map((f) => `${root}/${f}`), log);
+        if (cache) { cache.index = { key, hashes: new Map(hashes), data: v8.serialize(byFile) }; last.index = "read"; }
+      }
       for (const f of stale) byFile.delete(f);
+      last.stale = stale.size;
       sym.attachIndex(byFile);
       let n = 0;
       for (const o of byFile.values()) n += o.length;
@@ -121,6 +180,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const generatedFiles = new Set<string>();
   for (const [f, s] of files) if (GEN_PATH.test(f) || GEN_HEAD.test(s.head)) generatedFiles.add(f);
 
+  if (cache) cache.last = last;
   const facts: IosFacts = { root, project, kind, files, objc, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
   const nodes = createNodes(facts);
   return { facts, nodes };

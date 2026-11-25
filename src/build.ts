@@ -8,14 +8,20 @@ import { IOS_CLASSIFIERS } from "./ios/classifiers/index.js";
 import { extractIos, type IosFacts, type IosOptions } from "./ios/extract.js";
 import { factKey, type EdgeFact, type Finding, type LabelFact } from "./model/claims.js";
 import type { NodeRegistry } from "./model/nodes.js";
+import v8 from "node:v8";
+import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
+import { CACHE_VERSION, emptyCache, type ExtractCache } from "./ios/extract.js";
 import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import { ClaimStore } from "./reconcile/store.js";
 
 /** An engineer's decision (.portage/decisions.json). */
 export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string }
 
-export interface BuildOptions extends IosOptions {
+export interface BuildOptions extends Omit<IosOptions, "cache"> {
+  /** Incremental builds: an in-memory cache (kept by a long-running process), `true` for the one persisted in
+   *  <root>/.portage/cache, or off (default). The graph is the same either way. */
+  cache?: ExtractCache | boolean;
   /** Where to write the snapshot (default <root>/.portage/graph). `false` = do not write. */
   out?: string | false;
   decisions?: Decision[];
@@ -47,7 +53,16 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const issues = validateOntology().filter((i) => i.severity === "error");
   if (issues.length) throw new Error(`ontology invalid: ${issues.map((i) => `${i.where}: ${i.message}`).join("; ")}`);
   const t0 = performance.now();
-  const { facts, nodes } = await extractIos(root, opts);
+  const cacheFile = join(root, ".portage", "cache", "extract.v8.gz");
+  let cache: ExtractCache | undefined = typeof opts.cache === "object" ? opts.cache : undefined;
+  if (opts.cache === true) {
+    try { const c = v8.deserialize(gunzipSync(readFileSync(cacheFile))) as ExtractCache; if (c.version === CACHE_VERSION) cache = c; } catch { /* none yet, or unreadable: start over */ }
+    cache ??= emptyCache();
+  }
+  const { cache: _drop, ...rest } = opts;
+  void _drop;
+  const { facts, nodes } = await extractIos(root, { ...rest, ...(cache ? { cache } : {}) });
+  if (opts.cache === true && cache) { try { mkdirSync(join(root, ".portage", "cache"), { recursive: true }); ensureGitignore(root); writeFileSync(cacheFile, gzipSync(v8.serialize(cache), { level: 1 })); } catch (e) { log(`cache not saved: ${(e as Error).message}`); } }
   const tExtract = performance.now() - t0;
 
   const store = new ClaimStore();
