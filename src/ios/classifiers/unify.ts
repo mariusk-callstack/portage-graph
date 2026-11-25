@@ -76,7 +76,7 @@ export const unifyLabels: Classifier<IosFacts> = {
 
 export const unifyReach: Classifier<IosFacts> = {
   id: "unify.reach",
-  after: ["unify.labels", "ios.arch.flow"],
+  after: ["unify.labels", "ios.arch.flow", "ios.arch.dependencies"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;

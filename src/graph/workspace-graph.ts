@@ -127,7 +127,8 @@ export class WorkspaceGraph {
    * One logical graph. Nodes keep only that view's labels. `source` keeps every node and the L0/L1 edges; `platform`
    * keeps nodes with a platform label and the L2/L3 edges between kept nodes; `application` keeps nodes with a unified
    * label and the edges between two of them that are unified (L4) or platform edges refining a unified type, read as
-   * that type. Source edges never enter the application view directly: source feeds platform, platform feeds unified.
+   * that type; a member endpoint reads as its type (`liftedFrom` keeps the original). Source edges never enter the
+   * application view directly: source feeds platform, platform feeds unified.
    */
   view(name: GraphView): WorkspaceGraph {
     const layers = new Set(VIEW_LAYERS[name]);
@@ -137,15 +138,30 @@ export class WorkspaceGraph {
       if (name !== "source" && !labels.length) continue;
       v.addNode({ ...n, labels });
     }
-    for (const e of this.edges()) {
-      if (!v.g.hasNode(e.source) || !v.g.hasNode(e.target)) continue;
-      const layer = layerOfRelationship(e.type);
-      if (name === "application") {
-        if (layer !== "L4.application" && layer !== "L2.framework" && layer !== "L3.architecture") continue;
-        const unified = layer === "L4.application" ? e.type : relationshipAncestors(e.type).find((t) => layerOfRelationship(t) === "L4.application");
-        if (unified) v.addEdge(unified === e.type ? e : { ...e, unified });
-      } else if (layer && layers.has(layer)) v.addEdge(e);
+    if (name !== "application") {
+      for (const e of this.edges()) {
+        const layer = layerOfRelationship(e.type);
+        if (layer && layers.has(layer) && v.g.hasNode(e.source) && v.g.hasNode(e.target)) v.addEdge(e);
+      }
+      return v;
     }
+    // application: an endpoint that is a member (a method that pushes, a property that holds) reads as its type
+    const owner = new Map<string, string>();
+    for (const e of this.edges()) if (e.type === "lang.has-member") owner.set(e.target, e.source);
+    const lift = (id: string) => { let x: string | undefined = id; for (let i = 0; x && !v.g.hasNode(x) && i < 4; i++) x = owner.get(x); return x && v.g.hasNode(x) ? x : undefined; };
+    const kept = new Map<string, MaterialEdge>();
+    for (const e of this.edges()) {
+      const layer = layerOfRelationship(e.type);
+      if (layer !== "L4.application" && layer !== "L2.framework" && layer !== "L3.architecture") continue;
+      const unified = layer === "L4.application" ? e.type : relationshipAncestors(e.type).find((t) => layerOfRelationship(t) === "L4.application");
+      const s = lift(e.source), t = lift(e.target);
+      if (!unified || !s || !t || s === t) continue;
+      const moved = s !== e.source || t !== e.target;
+      const x: MaterialEdge = moved ? { ...e, id: `${e.type}|${s}|${t}`, source: s, target: t, unified, attrs: { ...(e.attrs ?? {}), liftedFrom: `${e.source} -> ${e.target}` } } : unified === e.type ? e : { ...e, unified };
+      const prev = kept.get(x.id);
+      if (!prev || (TRUSTED.has(x.status) && !TRUSTED.has(prev.status)) || (TRUSTED.has(x.status) === TRUSTED.has(prev.status) && x.confidence > prev.confidence)) kept.set(x.id, x);
+    }
+    for (const e of kept.values()) v.addEdge(e);
     return v;
   }
 

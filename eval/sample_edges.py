@@ -7,7 +7,7 @@ ROOTS = {"countries": "../research/ios-apps/clean-architecture-swiftui", "icecub
 if len(sys.argv) > 3: ROOTS = {a: ROOTS[a] for a in sys.argv[3].split(",")}  # optional app list
 GROUPS = {
   "navigation": {"ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.ib.segue"},
-  "navigation-flow": {"app.navigates-to"},
+  "navigation-flow": {"app.navigates-to", "ios.arch.navigates-via-call"},
   "renders": {"ios.swiftui.body-child", "ios.uikit.add-subview", "ios.uikit.add-child", "ios.uikit.registers-cell", "ios.swiftui.hosts-root-view", "ios.swiftui.wraps-uikit"},
   "hosts": {"ios.swiftui.tab", "ios.swiftui.stack-root", "ios.swiftui.scene-root", "ios.uikit.root", "ios.ib.embed"},
   "state": {"ios.swiftui.owns-state-object", "ios.swiftui.state-observable", "ios.swiftui.observes-object", "ios.uikit.holds-view-model", "ios.swiftui.environment-type", "ios.swiftui.reads-environment-object", "ios.swiftui.provides-environment", "ios.init-injection"},

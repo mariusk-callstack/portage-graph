@@ -1,6 +1,6 @@
 import type { Classifier } from "../../classifiers/contract.js";
 import type { IosFacts } from "../extract.js";
-import { containers, coordinators, dataRoles, diContainers, flow, namingRoles, screens, services, stateHolders, tests } from "./architecture.js";
+import { containers, coordinators, dataRoles, dependencies, diContainers, flow, namingRoles, screens, services, stateHolders, tests } from "./architecture.js";
 import { conformanceRule, frameworkAttributes, frameworkSupertypes, interfaceBuilder } from "./framework.js";
 import { indexReferences, indexRelations, indexMacros, indexSymbols, macroExpansion, objcDecls, syntaxDecls, syntaxReferences, syntaxSupertypes } from "./language.js";
 import { fsFiles, fsGenerated, fsTests, manifestPlist, manifestSwiftpm, manifestXcode, projectKind } from "./structure.js";
@@ -13,6 +13,6 @@ export const IOS_CLASSIFIERS: Classifier<IosFacts>[] = [
   syntaxDecls, macroExpansion, indexMacros, indexSymbols, objcDecls, syntaxSupertypes, indexRelations, syntaxReferences, indexReferences, conformanceRule,
   frameworkSupertypes, frameworkAttributes, interfaceBuilder,
   swiftuiComposition, swiftuiNavigation, swiftuiState, uikitComposition, uikitNavigation, injection, tcaRules, deeplinks,
-  containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles,
+  containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles, dependencies,
   unifyLabels, unifyReach,
 ];

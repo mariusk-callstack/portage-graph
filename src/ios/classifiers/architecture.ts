@@ -4,6 +4,7 @@
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { EdgeFact, Finding } from "../../model/claims.js";
 import type { IosFacts } from "../extract.js";
+import { layerOfConcept, RELATIONSHIPS } from "../../ontology/index.js";
 import { DATA_API } from "../frameworks.js";
 import { parseTypeText, type TypeSym } from "../symbols.js";
 import { findMember, localBinding } from "./language.js";
@@ -85,8 +86,8 @@ export const screens: Classifier<IosFacts> = {
     }
     // 2. UIKit: shown controllers
     for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
-    for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
-    for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "app.navigates-to" && isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
+    for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "ios.arch.navigates-via-call" && isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
+    for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "ios.arch.navigates-via-call" && isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     // storyboard: segue / embed targets and initial scenes → their classes
     const classOf = (rid: string) => ctx.edges("ios.ib.custom-class", { from: rid }).map(obj).find((x) => sym.isProjectType(x));
     for (const type of ["ios.ib.segue", "ios.ib.embed"]) for (const f of ctx.edges(type)) {
@@ -259,11 +260,52 @@ export const flow: Classifier<IosFacts> = {
           for (const nav of navs) {
             const target = obj(nav);
             if (target === owner) continue;
-            ctx.edge(owner, "app.navigates-to", target, hops === 1 ? 0.75 : 0.65, [ev(ctx.nodes.get(id)?.file, ctx.nodes.get(id)?.line, `calls ${ctx.nodes.get(fn)?.name} which ${typ(nav).split(".").pop()}es`, `${hops} hop(s)`)], { derivedFrom: [nav.key], attrs: { via: "flow", presentation: String(nav.attrs?.presentation ?? "push"), hops } });
+            ctx.edge(owner, "ios.arch.navigates-via-call", target, hops === 1 ? 0.75 : 0.65, [ev(ctx.nodes.get(id)?.file, ctx.nodes.get(id)?.line, `calls ${ctx.nodes.get(fn)?.name} which ${typ(nav).split(".").pop()}es`, `${hops} hop(s)`)], { derivedFrom: [nav.key], attrs: { via: "flow", presentation: String(nav.attrs?.presentation ?? "push"), hops } });
           }
         } else if (hops < 2) for (const c of callers.get(id) ?? []) frontier.push({ id: c, hops: hops + 1 });
       }
     }
+  },
+};
+
+/** Platform role: a trusted framework (L2) or iOS architecture (L3) label. */
+const PLATFORM_LAYERS = new Set(["L2.framework", "L3.architecture"]);
+const SPECIFIC = ["lang.calls", "lang.instantiates"];
+const REFERS = ["lang.references", "lang.reads", "lang.writes"];
+
+export const dependencies: Classifier<IosFacts> = {
+  id: "ios.arch.dependencies",
+  after: ["ios.arch.flow", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.di.injection", "ios.tca.rules", "ios.deeplink.rules", "ios.ib.storyboard", "swift.index.references", "swift.syntax.references"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? (m.owner ? ownerOf(m.owner) ?? m.owner : undefined) : sym.isProjectType(id) ? id : undefined; };
+    const roleCache = new Map<string, boolean>();
+    const hasRole = (id: string) => roleCache.get(id) ?? roleCache.set(id, ctx.labels(id).some((f) => PLATFORM_LAYERS.has(layerOfConcept((f.fact as { label: string }).label) ?? "L0.filesystem"))).get(id)!;
+    // platform edges already linking two types (members rolled up): those say more than a call
+    const linked = new Set<string>();
+    for (const r of RELATIONSHIPS) if (PLATFORM_LAYERS.has(r.layer) && r.id !== "ios.arch.calls" && r.id !== "ios.arch.uses") for (const f of ctx.edges(r.id)) {
+      const s = ownerOf(subj(f)), o = ownerOf(obj(f));
+      if (s && o) linked.add(`${s}>${o}`);
+    }
+    const emit = (types: string[], rel: string, done: Set<string>) => {
+      const best = new Map<string, { s: string; o: string; conf: number; ev: Finding[] }>();
+      for (const t of types) for (const f of ctx.edges(t)) {
+        const s = ownerOf(subj(f)), o = ownerOf(obj(f));
+        if (!s || !o || s === o) continue;
+        const key = `${s}>${o}`;
+        if (linked.has(key) || done.has(key) || !hasRole(s) || !hasRole(o)) continue;
+        const b = best.get(key) ?? best.set(key, { s, o, conf: 0, ev: [] }).get(key)!;
+        b.conf = Math.max(b.conf, f.confidence);
+        if (b.ev.length < 3) b.ev.push(f);
+      }
+      for (const [key, b] of best) {
+        done.add(key);
+        ctx.edge(b.s, rel, b.o, b.conf, b.ev.map((f) => { const n = ctx.nodes.get(subj(f)); return ev(n?.file, n?.line, `${typ(f)} ${ctx.nodes.get(obj(f))?.name ?? ""}`.trim()); }), { derivedFrom: b.ev.map((f) => f.key) });
+      }
+    };
+    const done = new Set<string>();
+    emit(SPECIFIC, "ios.arch.calls", done);
+    emit(REFERS, "ios.arch.uses", done);
   },
 };
 

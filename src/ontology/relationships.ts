@@ -47,7 +47,7 @@ export const RELATIONSHIPS: RelationshipType[] = [
     definition: "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).",
     parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui", "app.navigation.coordinator"), target: KL(["type", "resource", "external"], "app.screen"),
     attrs: { presentation: "push | modal | sheet | full-screen | popover | detail | replace | segue | link", conditional: "true", via: "flow (through calls)" },
-    classifiers: ["unify.relationships", "ios.arch.flow"], examples: [], multi: true,
+    classifiers: ["unify.relationships"], examples: [], multi: true,
     notes: "A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.",
   }),
   l4({
@@ -156,6 +156,9 @@ export const RELATIONSHIPS: RelationshipType[] = [
   l2({ id: "ios.uikit.open-url-delegate", name: "openURL delegate", definition: "App / scene delegate A implements application(_:open:options:) / scene(_:openURLContexts:) / continue userActivity.", parent: "app.handles-deeplink", source: K("type", "function"), target: K("type", "external", "target"), classifiers: ["ios.deeplink.rules"], examples: [] }),
 
   // =========================== L3 iOS architecture ===========================
+  l3({ id: "ios.arch.navigates-via-call", name: "navigates through a call", definition: "UI type A calls a function (of a coordinator, router or helper, up to two call hops away) that pushes or presents screen B.", parent: "app.navigates-to", source: KL(["type"], "app.ui"), target: KL(["type", "resource", "external"], "app.screen"), attrs: { via: "flow", hops: "1 | 2" }, classifiers: ["ios.arch.flow"], examples: [], multi: true }),
+  l3({ id: "ios.arch.calls", name: "role calls role", definition: "Code of project type A (methods, initializers, properties, members rolled up) calls or constructs project type B, and both carry a platform role (a framework construct or an iOS architectural role). The platform reading of source-level calls; only where no more specific platform edge links A to B.", parent: "app.calls", source: K("type"), target: K("type"), classifiers: ["ios.arch.dependencies"], examples: ["a view model calls a repository"] }),
+  l3({ id: "ios.arch.uses", name: "role uses role", definition: "Code of project type A references project type B (a property type, an annotation, a read or write) without calling it, and both carry a platform role. Only where no call or more specific platform edge links A to B.", parent: "app.depends-on", source: K("type"), target: K("type"), classifiers: ["ios.arch.dependencies"], examples: ["a screen holds a service"] }),
   l3({ id: "ios.arch.coordinator-starts", name: "coordinator starts", definition: "Coordinator A creates and starts child coordinator B.", parent: "app.depends-on", source: KL(["type"], "ios.arch.coordinator"), target: KL(["type"], "ios.arch.coordinator"), classifiers: ["ios.arch.coordinators"], examples: [], proposed: true }),
 ];
 

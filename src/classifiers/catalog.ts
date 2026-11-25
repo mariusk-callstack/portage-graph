@@ -224,8 +224,14 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["A coordinator that only delegates to child coordinators, with no push of its own, is seen only by name."], status: "implemented",
   },
   {
+    id: "ios.arch.dependencies", name: "Dependencies between roles", purpose: "Read the source graph's calls and references at type level (members roll up to their type) and keep those between two project types that both carry a platform role, as ios.arch.calls / ios.arch.uses, so the unified graph gets them through the platform layer.",
+    layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "lang.instantiates", "lang.references", "lang.reads", "lang.writes"] },
+    strategy: "graph-structure", alternatives: [], reliability: "high",
+    limitations: ["Only as complete as the source graph's resolved references (index or syntax resolution)."], status: "implemented",
+  },
+  {
     id: "ios.arch.flow", name: "Navigation through calls", purpose: "Derive app.navigates-to from a UI type to the screen that a function it calls pushes / presents (one or two call hops, through coordinators and helpers).",
-    layers: ["L3.architecture", "L4.application"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "app.navigates-to"] },
+    layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "app.navigates-to"] },
     strategy: "graph-structure", alternatives: [], reliability: "medium",
     limitations: ["Needs resolved calls (index); with syntax only, calls are matched by name and argument labels."], status: "implemented",
   },

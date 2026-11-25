@@ -143,6 +143,7 @@ export function validateOntology(): OntologyIssue[] {
   for (const r of RELATIONSHIPS) {
     if (rseen.has(r.id)) err(r.id, "duplicate relationship id");
     rseen.add(r.id);
+    if (r.layer === "L4.application" && r.classifiers.some((k) => !k.startsWith("unify."))) err(r.id, "unified relationships are only derived (unify.* classifiers)");
     if (r.scope === "unified" && !r.id.startsWith("app.")) err(r.id, "unified relationships live in the app.* namespace");
     if (r.parent && !relById.has(r.parent)) err(r.id, `unknown parent ${r.parent}`);
     if (r.parent) {

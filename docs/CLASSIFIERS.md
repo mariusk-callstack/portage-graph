@@ -38,7 +38,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.arch.containers`](#iosarchcontainers) | L3 | node | rule | structure | implemented | 4 labels, 0 relationships |
 | [`ios.arch.state-holders`](#iosarchstate-holders) | L3 | node | structure | structure | implemented | 4 labels, 0 relationships |
 | [`ios.arch.coordinators`](#iosarchcoordinators) | L3 | both | structure | structure | implemented | 3 labels, 1 relationships |
-| [`ios.arch.flow`](#iosarchflow) | L3, L4 | edge | derived | structure | implemented | 0 labels, 1 relationships |
+| [`ios.arch.dependencies`](#iosarchdependencies) | L3 | edge | derived | structure | implemented | 0 labels, 2 relationships |
+| [`ios.arch.flow`](#iosarchflow) | L3 | edge | derived | structure | implemented | 0 labels, 1 relationships |
 | [`ios.arch.data`](#iosarchdata) | L3 | node | structure | structure | implemented | 9 labels, 0 relationships |
 | [`ios.arch.services`](#iosarchservices) | L3 | node | structure | structure | implemented | 2 labels, 0 relationships |
 | [`ios.arch.di`](#iosarchdi) | L3 | node | structure | structure | implemented | 1 labels, 0 relationships |
@@ -417,16 +418,27 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Emits labels: `ios.arch.coordinator`, `ios.arch.router`, `ios.arch.route`
 - Emits relationships: `ios.arch.coordinator-starts`°
 
+## ios.arch.dependencies
+
+**Dependencies between roles** — Read the source graph's calls and references at type level (members roll up to their type) and keep those between two project types that both carry a platform role, as ios.arch.calls / ios.arch.uses, so the unified graph gets them through the platform layer.
+
+- Layers: L3.architecture; scope ios; target edge; status **implemented**
+- Method: derived; correlation group: `structure`; expected reliability: high
+- Inputs — facts: —; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`, `lang.reads`, `lang.writes`
+- Strategy: graph-structure. Alternatives: —
+- Limitations: Only as complete as the source graph's resolved references (index or syntax resolution).
+- Emits relationships: `ios.arch.calls`°, `ios.arch.uses`°
+
 ## ios.arch.flow
 
 **Navigation through calls** — Derive app.navigates-to from a UI type to the screen that a function it calls pushes / presents (one or two call hops, through coordinators and helpers).
 
-- Layers: L3.architecture, L4.application; scope ios; target edge; status **implemented**
+- Layers: L3.architecture; scope ios; target edge; status **implemented**
 - Method: derived; correlation group: `structure`; expected reliability: medium
 - Inputs — facts: —; labels: —; relationships: `lang.calls`, `app.navigates-to`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Needs resolved calls (index); with syntax only, calls are matched by name and argument labels.
-- Emits relationships: `app.navigates-to`
+- Emits relationships: `ios.arch.navigates-via-call`°
 
 ## ios.arch.data
 

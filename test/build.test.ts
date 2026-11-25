@@ -55,6 +55,8 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(plat.edges().every((e) => layerOf(e.type) === "L2.framework" || layerOf(e.type) === "L3.architecture")).toBe(true);
     expect(app.node(id("SettingsScreenController"))?.labels.map((l) => l.label)).toContain("app.screen");
     expect(app.edges().some((e) => e.source === id("SettingsScreenController") && (e.unified ?? e.type) === "app.navigates-to")).toBe(true);
+    expect(app.edges().filter((e) => e.type === "ios.arch.calls" || e.type === "ios.arch.uses").every((e) => r.graph.node(e.source)!.kind === "type" && r.graph.node(e.target)!.kind === "type")).toBe(true);
+    expect(app.edges().every((e) => app.node(e.source) && app.node(e.target))).toBe(true);
     expect(r.graph.node(id("SettingsScreenController"))!.labels.length).toBeGreaterThan(app.node(id("SettingsScreenController"))!.labels.length); // one store: the view filters, it does not copy
   });
   it("value flow: weakly typed locals, makers and shadowed names", () => {

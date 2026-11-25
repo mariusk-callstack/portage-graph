@@ -5,7 +5,7 @@ import json, os, re, sys, collections
 app, graph = sys.argv[1], sys.argv[2]
 root = json.loads(open(graph).readline())["h"]["root"]
 NAV = re.compile(r"\.(pushViewController|present|show|showDetailViewController|setViewControllers)\(\s*([^,)]*)")
-types = {"ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.uikit.present-dialog", "app.navigates-to", "app.presents-dialog", "ios.uikit.root"}
+types = {"ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.uikit.present-dialog", "app.navigates-to", "ios.arch.navigates-via-call", "app.presents-dialog", "ios.uikit.root"}
 hit = set()
 NAVT = types | {"ios.swiftui.navigation-link", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-destination"}
 for line in open(graph.replace("graph.ndjson", "claims.ndjson")):

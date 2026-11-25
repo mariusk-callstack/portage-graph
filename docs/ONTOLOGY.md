@@ -23,7 +23,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 63 | 10 |
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 34 | 14 |
 | `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 77 | 36 |
-| `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 31 | 1 |
+| `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 31 | 4 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 40 | 13 |
 
 **Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.
@@ -42,8 +42,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 ## Summary
 
 - 245 concepts: 162 emitted directly, 20 through their refinements, 1 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
-- 74 relationship types: 52 emitted directly, 11 through refinements.
-- 38 unification rules, 38 relationship mappings, 46 classifiers (see CLASSIFIERS.md).
+- 77 relationship types: 52 emitted directly, 11 through refinements.
+- 38 unification rules, 38 relationship mappings, 47 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
 
@@ -398,6 +398,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 | Relationship | Name | Definition | Refines | Source → target (expected labels) | Unified | Classifiers | Status |
 |---|---|---|---|---|---|---|---|
+| `ios.arch.navigates-via-call` | navigates through a call | UI type A calls a function (of a coordinator, router or helper, up to two call hops away) that pushes or presents screen B.<br>attrs: via = flow; hops = 1 \| 2 | `app.navigates-to` | type (app.ui) → type/resource/external (app.screen) | `app.navigates-to` | `ios.arch.flow` | defined (not present in the evaluation apps) |
+| `ios.arch.calls` | role calls role | Code of project type A (methods, initializers, properties, members rolled up) calls or constructs project type B, and both carry a platform role (a framework construct or an iOS architectural role). The platform reading of source-level calls; only where no more specific platform edge links A to B.<br>e.g. `a view model calls a repository` | `app.calls` | type → type | `app.calls` | `ios.arch.dependencies` | defined (not present in the evaluation apps) |
+| `ios.arch.uses` | role uses role | Code of project type A references project type B (a property type, an annotation, a read or write) without calling it, and both carry a platform role. Only where no call or more specific platform edge links A to B.<br>e.g. `a screen holds a service` | `app.depends-on` | type → type | `app.depends-on` | `ios.arch.dependencies` | defined (not present in the evaluation apps) |
 | `ios.arch.coordinator-starts` | coordinator starts | Coordinator A creates and starts child coordinator B. | `app.depends-on` | type (ios.arch.coordinator) → type (ios.arch.coordinator) | `app.depends-on` | `ios.arch.coordinators` | proposed |
 
 ### L4 — Unified application semantics
@@ -408,7 +411,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `app.extends` | specializes | A is a specialization of B: subclassing or protocol conformance. A type-system dependency.<br>*Extending a type with a Swift extension is NOT specialization: `swift.extends-type` has no unified parent.* | `app.depends-on` | type → type/external | (unified) | `unify.relationships` | emitted via refinements |
 | `app.calls` | calls | Code in A invokes behaviour defined by B. | `app.depends-on` | type/function/property/file → function/type/external | (unified) | `unify.relationships` | emitted via refinements |
 | `app.renders` | renders | A's user interface includes B's user interface (composition, embedding, hosting across UI toolkits).<br>attrs: conditional = true when inside if / switch / optional binding; bridge = uikit→swiftui or swiftui→uikit; via = body \| builder \| subview \| child \| cell \| root-view | `app.depends-on` | type/function/property/file (app.ui) → type/external/resource (app.ui) | (unified) | `unify.relationships` | emitted via refinements |
-| `app.navigates-to` | navigates to | Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).<br>attrs: presentation = push \| modal \| sheet \| full-screen \| popover \| detail \| replace \| segue \| link; conditional = true; via = flow (through calls)<br>*A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.* | `app.depends-on` | type/function/property/file/resource (app.ui, app.navigation.coordinator) → type/resource/external (app.screen) | (unified) | `unify.relationships`, `ios.arch.flow` | emitted (icecubes 225, kickstarter 15) |
+| `app.navigates-to` | navigates to | Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).<br>attrs: presentation = push \| modal \| sheet \| full-screen \| popover \| detail \| replace \| segue \| link; conditional = true; via = flow (through calls)<br>*A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.* | `app.depends-on` | type/function/property/file/resource (app.ui, app.navigation.coordinator) → type/resource/external (app.screen) | (unified) | `unify.relationships` | emitted (icecubes 225, kickstarter 15) |
 | `app.presents-dialog` | presents dialog | A shows transient dialog B (alert, confirmation, action sheet) over itself. | `app.depends-on` | type/function/property/file → type/external (app.dialog) | (unified) | `unify.relationships` | emitted via refinements |
 | `app.hosts` | hosts | Container or scene A holds screen B as a root, tab or column.<br>attrs: slot = root \| tab \| column \| scene-root | `app.depends-on` | type/function/property/target/file/resource (app.navigator, app.entry) → type/external/resource (app.screen, app.navigator) | (unified) | `unify.relationships` | emitted via refinements |
 | `app.owns-state` | owns state | A creates and owns the lifetime of state holder B. | `app.depends-on` | type/property (app.ui) → type (app.state.holder) | (unified) | `unify.relationships` | emitted via refinements |
@@ -693,6 +696,7 @@ A query for a parent type matches every refinement below it.
 
 - `app.depends-on` — depends on
   - `app.calls` — calls
+    - `ios.arch.calls` — role calls role
     - `lang.calls` — calls function
     - `lang.instantiates` — instantiates
   - `app.extends` — specializes
@@ -711,6 +715,7 @@ A query for a parent type matches every refinement below it.
     - `ios.swiftui.reads-environment-object` — reads @EnvironmentObject
     - `ios.tca.dependency` — @Dependency
   - `app.navigates-to` — navigates to
+    - `ios.arch.navigates-via-call` — navigates through a call
     - `ios.ib.segue` — storyboard segue
     - `ios.swiftui.full-screen-cover` — fullScreenCover
     - `ios.swiftui.navigation-destination` — navigationDestination
@@ -742,6 +747,7 @@ A query for a parent type matches every refinement below it.
   - `build.depends-on` — target depends on
     - `build.embeds` — embeds
   - `ios.arch.coordinator-starts` — coordinator starts
+  - `ios.arch.uses` — role uses role
   - `ios.tca.scope` — TCA scope
   - `lang.imports` — imports
   - `lang.overrides` — overrides
@@ -885,11 +891,11 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 
 | Unified type | Refinements (level) |
 |---|---|
-| `app.depends-on` | `build.depends-on` (L0), `build.embeds` (L0), `build.principal-class` (L0), `lang.inherits` (L1), `lang.conforms` (L1), `lang.overrides` (L1), `lang.references` (L1), `lang.instantiates` (L1), `lang.calls` (L1), `lang.reads` (L1), `lang.writes` (L1), `lang.has-type` (L1), `lang.imports` (L1), `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.arch.coordinator-starts` (L3) |
+| `app.depends-on` | `build.depends-on` (L0), `build.embeds` (L0), `build.principal-class` (L0), `lang.inherits` (L1), `lang.conforms` (L1), `lang.overrides` (L1), `lang.references` (L1), `lang.instantiates` (L1), `lang.calls` (L1), `lang.reads` (L1), `lang.writes` (L1), `lang.has-type` (L1), `lang.imports` (L1), `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.coordinator-starts` (L3) |
 | `app.extends` | `lang.inherits` (L1), `lang.conforms` (L1) |
-| `app.calls` | `lang.instantiates` (L1), `lang.calls` (L1) |
+| `app.calls` | `lang.instantiates` (L1), `lang.calls` (L1), `ios.arch.calls` (L3) |
 | `app.renders` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2) |
-| `app.navigates-to` | `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.ib.segue` (L2) |
+| `app.navigates-to` | `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.ib.segue` (L2), `ios.arch.navigates-via-call` (L3) |
 | `app.presents-dialog` | `ios.uikit.present-dialog` (L2) |
 | `app.hosts` | `build.principal-class` (L0), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.ib.embed` (L2) |
 | `app.owns-state` | `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.uikit.holds-view-model` (L2) |
