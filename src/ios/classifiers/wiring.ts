@@ -82,7 +82,7 @@ export const delegateWiring: Classifier<IosFacts> = {
     }
     // 2. Objective-C `self.tableView.delegate = self;` / `[x setDelegate:self]`
     const objcClass = new Map<string, string>();
-    for (const t of sym.types) if (t.language === "objc" && t.declKind !== "protocol" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
+    for (const t of sym.types) if (t.language === "objc" && t.declKind === "class" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
     for (const s of facts.objcDelegates ?? []) {
       const del = objcClass.get(s.owner);
       if (!del || !s.objectType) continue;

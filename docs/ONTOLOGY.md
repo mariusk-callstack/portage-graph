@@ -21,7 +21,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | Layer | Meaning | Concepts | Relationship types |
 |---|---|---|---|
 | `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 71 | 12 |
-| `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 37 | 19 |
+| `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 41 | 19 |
 | `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 53 |
 | `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 41 | 21 |
@@ -41,7 +41,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 264 concepts: 162 emitted directly, 20 through their refinements, 0 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 268 concepts: 162 emitted directly, 20 through their refinements, 0 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
 - 110 relationship types: 52 emitted directly, 12 through refinements.
 - 40 unification rules, 33 relationship mappings, 60 classifiers (see CLASSIFIERS.md).
 
@@ -161,6 +161,10 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `objc.category` | Objective-C category | A category or class extension @interface X (Name) adding members or conformances to X.<br>*Conformances declared in a class extension `@interface X ()` belong to X itself and are inherited by its subclasses.* | type | `objc.type` | text/high: @interface Name (Category) | `objc.text.decls` | defined (not present in the evaluation apps) |
 | `objc.protocol` | Objective-C protocol | An @protocol declaration. | type | `objc.type` | text/high: @protocol Name <...> | `objc.text.decls` | defined (not present in the evaluation apps) |
 | `objc.method` | Objective-C method | A - or + method a project class, protocol or category declares or implements.<br>e.g. `-[SeafAppDelegate enterAccount:]` | function | — | index/exact: clang index definition of an instance / class method (c:objc(cs)X(im)sel) | `objc.index.references` | defined (not present in the evaluation apps) |
+| `objc.enum` | Enum | An NS_ENUM / NS_OPTIONS / C enum declared in project Objective-C or C code.<br>e.g. `typedef NS_ENUM(NSInteger, SeafTabIndex)` | type | `objc.type` | text/high: typedef NS_ENUM(T, Name), typedef enum {…} Name;, enum Name { | `objc.text.decls` | defined (not present in the evaluation apps) |
+| `objc.struct` | Struct | A C struct declared in project Objective-C or C code. | type | `objc.type` | text/high: typedef struct {…} Name;, struct Name { | `objc.text.decls` | defined (not present in the evaluation apps) |
+| `objc.enum-case` | Enum constant | A constant of a project enum. | enum-case | — | index/exact: clang index definition of an enum constant (c:@E@Enum@Case) | `objc.index.references` | defined (not present in the evaluation apps) |
+| `objc.function` | C function | A C function defined in project Objective-C or C code (including static functions). | function | — | index/exact: clang index definition of a function (c:@F@name) | `objc.index.references` | defined (not present in the evaluation apps) |
 | `objc.property` | Objective-C property | An @property of a project class, protocol or category; its getter and setter are the property.<br>e.g. `@property UITabBarController *tabbarController` | property | — | index/exact: clang index declaration of an instance / class property (c:objc(cs)X(py)name) | `objc.index.references` | defined (not present in the evaluation apps) |
 | `swift.dynamic-reference` | Dynamic reference | Code that reaches a class, selector, key, nib or resource by a name at runtime (NSClassFromString, NSSelectorFromString, perform / responds(to:) without #selector, value(forKey:), Mirror, UINib(nibName:), UIImage(named:), Image("…"), NSLocalizedString). Attributes: `kind`, `name` when it is a literal, `resolved` whether the literal names something in the workspace. An unresolved one is an explicit unknown: the target is not guessed.<br>e.g. `NSClassFromString(className)`, `UIImage(named: "logo")`, `NotificationCenter.default.post(name: name, object: nil)` | type, function, property, file | — | syntax/exact: call sites of runtime-name APIs; literal arguments matched to declarations and resources | `swift.dynamic-references`, `ios.notifications` | defined (not present in the evaluation apps) |
 | `swift.unresolved` | Unresolved symbol | A type the compiler resolved to a workspace module that no workspace file declares: code generated at build time outside the root (asset symbols, credentials, protobufs into DerivedSources). Attributes `reason`, `uses`. Needs an index; names inside #if clauses are not counted.<br>e.g. `ApiCredentials (generated into DerivedSources)` | external | — | index/exact: an indexed file names the type and the index has no workspace declaration for it | `swift.dynamic-references` | defined (not present in the evaluation apps) |
@@ -363,7 +367,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `lang.loads-resource` | `LOADS_RESOURCE` | behavior | loads resource | Code in A loads resource B by a literal name: an asset (UIImage(named:), Image("…"), Color("…")), a localized key (NSLocalizedString, String(localized:)), a nib (UINib(nibName:)). | `lang.depends-on` | type/function/property/file → resource/file | none —  | `swift.dynamic-references` | defined (not present in the evaluation apps) |
 | `lang.references-by-name` | `REFERENCES_BY_NAME` | behavior | references by name | Code in A names project type B in a string that the runtime resolves (NSClassFromString("B")). | `lang.depends-on` | type/function/property/file → type | none —  | `swift.dynamic-references` | defined (not present in the evaluation apps) |
 | `lang.specializes` | `SPECIALIZES` | type-system | specializes (type system) | Type A subclasses or conforms to B. | `lang.depends-on` | type → type/external | none —  | `swift.index.relations`, `swift.syntax.supertypes`, `objc.text.decls`, `objc.index.references` | emitted via refinements |
-| `lang.declares` | `DECLARES` | structural | declares | File A contains the declaration of B (a type, top-level function or global). | — | file → type/function/property/enum-case | none — physical location of a declaration | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros` | emitted (countries 174, icecubes 891, kickstarter 6310) |
+| `lang.declares` | `DECLARES` | structural | declares | File A contains the declaration of B (a type, top-level function or global). | — | file → type/function/property/enum-case | none — physical location of a declaration | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros`, `objc.index.references` | emitted (countries 174, icecubes 891, kickstarter 6310) |
 | `lang.has-member` | `HAS_MEMBER` | structural | has member | Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension. | — | type → type/function/property/enum-case | none — structural containment | `swift.syntax.decls`, `objc.text.decls`, `swift.macro.expansion`, `swift.index.macros`, `objc.index.references` | emitted (countries 866, icecubes 6165, kickstarter 34309) |
 | `swift.extends-type` | `swift:` | structural | extends (Swift extension) | File A contains an `extension B` that adds members or conformances to type B.<br>e.g. `extension AppView: Sendable` | — | file → type/external | none — adding members to a type is not specialization; the conformances it adds are separate lang.conforms edges | `swift.syntax.decls` | emitted (countries 43, icecubes 135, kickstarter 709) |
 | `swift.expands-to` | `swift:` | structural | expands to | The macro on declaration (or file) A generates declaration B at compile time (attribute `macro`).<br>attrs: macro = the macro name<br>e.g. `@Entry var isCompact → __Key_isCompact` | — | type/property/function/file → type/property/function | none — compile-time code generation: the generated code has no application meaning of its own; its conformances and references are ordinary edges | `swift.macro.expansion`, `swift.index.macros` | emitted (countries 326, icecubes 864, kickstarter 132) |
@@ -553,12 +557,16 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 **L1 — Language (Swift, Objective-C)**
 
+- `objc.enum-case`
+- `objc.function`
 - `objc.method`
 - `objc.property`
 - `objc.type`
   - `objc.category`
   - `objc.class`
+  - `objc.enum`
   - `objc.protocol`
+  - `objc.struct`
 - `swift.codable`
   - `swift.codable.decodable`
   - `swift.codable.encodable`

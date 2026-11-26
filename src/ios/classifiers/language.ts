@@ -111,8 +111,8 @@ export const objcDecls: Classifier<IosFacts> = {
     const { sym } = ctx.facts;
     for (const t of sym.types) {
       if (t.language !== "objc") continue;
-      const e = [ev(t.file, t.line, t.declKind === "protocol" ? "@protocol" : "@interface")];
-      ctx.label(t.id, t.declKind === "protocol" ? "objc.protocol" : "objc.class", 0.95, e);
+      const e = [ev(t.file, t.line, t.declKind === "protocol" ? "@protocol" : t.declKind === "class" ? "@interface" : t.declKind)];
+      ctx.label(t.id, t.declKind === "protocol" ? "objc.protocol" : t.declKind === "enum" ? "objc.enum" : t.declKind === "struct" ? "objc.struct" : "objc.class", 0.95, e);
       ctx.edge(ids.file(t.file), "lang.declares", t.id, 0.95, e);
       t.inherits.forEach((s, i) => {
         const r = sym.resolveName(s.text, undefined, s.file, -1);

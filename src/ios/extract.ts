@@ -254,7 +254,7 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
     });
   }
   for (const m of sym.objcMembers) {
-    nodes.add({ id: m.id, kind: m.kind === "var" ? "property" : "function", name: m.name, qname: `${m.ownerQ}.${m.name}`, module: m.module, file: m.file, line: m.line, endLine: m.endLine, language: "objc", declKind: m.kind });
+    nodes.add({ id: m.id, kind: m.kind === "var" ? "property" : m.kind === "case" ? "enum-case" : "function", name: m.name, qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.line, endLine: m.endLine, language: "objc", declKind: m.kind });
   }
   for (const g of [...sym.generated, ...sym.indexGenerated]) {
     nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { "swift.generated": true, "swift.macro": g.macro, "swift.origin": g.origin ?? "table", ...(g.how ? { "swift.how": g.how } : {}) } });

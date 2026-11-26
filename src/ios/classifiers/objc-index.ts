@@ -80,9 +80,10 @@ export const objcIndexReferences: Classifier<IosFacts> = {
     const { index, sym } = ctx.facts;
     if (!index) return;
     for (const m of sym.objcMembers) {
-      const e = [ev(m.file, m.line, m.kind === "var" ? "@property (index)" : "method (index)", m.name)];
-      ctx.label(m.id, m.kind === "var" ? "objc.property" : "objc.method", 1, e, { complete: true });
+      const e = [ev(m.file, m.line, m.kind === "var" ? "@property (index)" : m.kind === "case" ? "enum constant (index)" : m.c ? "C function (index)" : "method (index)", m.name)];
+      ctx.label(m.id, m.kind === "var" ? "objc.property" : m.kind === "case" ? "objc.enum-case" : m.c ? "objc.function" : "objc.method", 1, e, { complete: true });
       if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e, { complete: true });
+      if (m.c) ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e, { complete: true });
     }
     // class / category extension usr → class usr, for protocols a category adopts
     const extOf = new Map<string, string>();
@@ -146,8 +147,13 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           const node = sym.nodeOfUsr(o.usr);
           if (!node || node === src || ctx.nodes.get(node)?.kind !== "property") continue;
           ctx.edge(src, has(o.roles, ROLE.write) ? "lang.writes" : "lang.reads", node, 1, at, { complete: true });
-        } else if (o.kind === "function" && has(o.roles, ROLE.call) && IO_FUNCTIONS[o.name]) {
-          ctx.edge(src, "lang.calls", ensureExternal(ctx.nodes, sym, sym.externalId(o.name, IO_FUNCTIONS[o.name], "function")), 1, at, { complete: true });
+        } else if (o.kind === "function" && has(o.roles, ROLE.call)) {
+          const node = sym.nodeOfUsr(o.usr);
+          if (node && node !== src && ctx.nodes.get(node)?.kind === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true });
+          else if (!node && IO_FUNCTIONS[o.name]) ctx.edge(src, "lang.calls", ensureExternal(ctx.nodes, sym, sym.externalId(o.name, IO_FUNCTIONS[o.name], "function")), 1, at, { complete: true });
+        } else if (o.kind === "enumConstant") {
+          const node = sym.nodeOfUsr(o.usr);
+          if (node && ctx.nodes.get(node)?.kind === "enum-case") ctx.edge(src, "lang.reads", node, 1, at, { complete: true });
         }
       }
     }

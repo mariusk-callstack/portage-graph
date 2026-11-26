@@ -88,7 +88,7 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
 }
 
 /** An Objective-C method or property, from the compiler index (clang records .m / .mm / .h in the same store). */
-export interface ObjcMemberSym { id: string; kind: "func" | "var"; name: string; static: boolean; owner?: string; ownerQ: string; module: string; file: string; line: number; endLine: number; usr: string }
+export interface ObjcMemberSym { id: string; kind: "func" | "var" | "case"; name: string; static: boolean; /** a C function (no class) */ c?: boolean; owner?: string; ownerQ: string; module: string; file: string; line: number; endLine: number; usr: string }
 const OBJC_MEMBER_USR = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)\((im|cm|py|cpy)\)(.+)$/;
 const OBJC_MEMBER_KINDS = new Set(["instanceMethod", "classMethod", "instanceProperty", "classProperty"]);
 
@@ -165,7 +165,7 @@ export class SymbolTable {
       if (o.kind === "category") continue;
       const module = this.moduleOf(o.file);
       pending.push({
-        id: "", name: o.name, q: o.name, module, file: o.file, line: o.line, endLine: o.line, declKind: o.kind === "protocol" ? "protocol" : "class", language: "objc",
+        id: "", name: o.name, q: o.name, module, file: o.file, line: o.line, endLine: o.line, declKind: o.kind, language: "objc",
         attrs: [], mods: [], inherits: [...(o.superclass ? [o.superclass] : []), ...o.protocols].map((text) => ({ text, file: o.file, line: o.line, viaExtension: false })), members: [], parts: [],
       });
     }
@@ -414,6 +414,33 @@ export class SymbolTable {
         for (const r of o.rels) if (has(r.roles, ROLE.containedBy) || has(r.roles, ROLE.calledBy)) { const k2 = `${file}|${r.usr}`; extent.set(k2, Math.max(extent.get(k2) ?? 0, o.line)); }
       }
     }
+    // enum constants (`c:@E@Mode@ModeFast`) and C functions (`c:@F@name`, static `c:file.m@F@name`) the project defines
+    const cDefs = new Map<string, { o: IOcc; file: string }>();
+    for (const [file, occs] of byFile) for (const o of occs) {
+      if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit)) continue;
+      if ((o.kind === "enumConstant" && /^c:@EA?@\w+@\w+$/.test(o.usr)) || (o.kind === "function" && /^c:(?:[^@]*)@F@\w+$/.test(o.usr))) if (!cDefs.has(o.usr)) cDefs.set(o.usr, { o, file });
+    }
+    for (const [usr, { o, file }] of cDefs) {
+      let id: string, sym: ObjcMemberSym;
+      if (o.kind === "enumConstant") {
+        const m = /^c:@(EA?)@(\w+)@\w+$/.exec(usr)!;
+        const owner = this.cTypeOfUsr(`c:@${m[1]}@${m[2]}`);
+        const ot = owner ? this.typeById.get(owner) : undefined;
+        if (!ot) continue;
+        id = ids.enumCase(ot.module, ot.q, o.name);
+        sym = { id, kind: "case", name: o.name, static: true, owner: ot.id, ownerQ: ot.q, module: ot.module, file, line: o.line, endLine: o.line, usr };
+      } else {
+        const module = this.moduleOf(file);
+        id = ids.func(module, undefined, o.name);
+        if (this.memberById.has(id) && this.memberById.get(id)!.file !== file) id = `${id}@${file}`;
+        sym = { id, kind: "func", name: o.name, static: true, c: true, ownerQ: "", module, file, line: o.line, endLine: Math.max(o.line, extent.get(`${file}|${usr}`) ?? o.line), usr };
+      }
+      if (!this.memberById.has(id)) {
+        this.objcMembers.push(sym);
+        this.memberById.set(id, { id, kind: sym.kind, name: sym.name, ...(sym.owner ? { owner: sym.owner } : {}), ...(sym.ownerQ ? { ownerQ: sym.ownerQ } : {}), module: sym.module, file, decl: { i: -1, k: sym.kind, n: sym.name, q: sym.ownerQ ? `${sym.ownerQ}.${sym.name}` : sym.name, p: -1, l: sym.line, el: sym.endLine } });
+      }
+      if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
+    }
     const byOwnerName = new Map<string, string>(); // "ownerUsrPart|property" → property node
     for (const [usr, { o, file }] of found) {
       const m = OBJC_MEMBER_USR.exec(usr)!;
@@ -459,13 +486,26 @@ export class SymbolTable {
    */
   objcRuntimeType(usr: string): string | undefined {
     const m = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)$/.exec(usr);
-    if (!m) return undefined;
+    if (!m) return this.cTypeOfUsr(usr);
     if (!this.objcByName) {
       this.objcByName = new Map();
       for (const t of this.types) if (t.language === "objc" && (t.declKind === "class" || t.declKind === "protocol")) (this.objcByName.get(t.name) ?? this.objcByName.set(t.name, []).get(t.name)!).push(t.id);
     }
     const ids = this.objcByName.get(m[2]!) ?? [];
     return ids.length === 1 ? ids[0] : undefined;
+  }
+  private cByName?: Map<string, string[]>;
+  /** `c:@E@Name` / `c:@EA@Name` (enum), `c:@S@Name` / `c:@SA@Name` (struct), `c:Foo.h@T@Name` (typedef): the project
+   *  Objective-C / C enum or struct of that name, when exactly one has it. */
+  cTypeOfUsr(usr: string): string | undefined {
+    const m = /^c:(?:[^@]*)@(E|EA|S|SA|T)@([A-Za-z_]\w*)$/.exec(usr);
+    if (!m) return undefined;
+    if (!this.cByName) {
+      this.cByName = new Map();
+      for (const t of this.types) if (t.language === "objc" && (t.declKind === "enum" || t.declKind === "struct")) (this.cByName.get(t.name) ?? this.cByName.set(t.name, []).get(t.name)!).push(t.id);
+    }
+    const xs = (this.cByName.get(m[2]!) ?? []).filter((id) => m[1] === "T" || this.typeById.get(id)!.declKind === (m[1]!.startsWith("E") ? "enum" : "struct"));
+    return xs.length === 1 ? xs[0] : undefined;
   }
   /** The node of a project declaration referenced under another target's module spelling of its USR, when unique. */
   usrInOtherModule(usr: string): string | undefined {

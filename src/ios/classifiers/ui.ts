@@ -969,7 +969,7 @@ function objcNavigation(ctx: Ctx) {
   const { sym, objcNav, ib } = ctx.facts;
   if (!objcNav?.length) return;
   const objcClass = new Map<string, string>();
-  for (const t of sym.types) if (t.language === "objc" && t.declKind !== "protocol" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
+  for (const t of sym.types) if (t.language === "objc" && t.declKind === "class" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
   const byStoryboardId = new Map<string, string>();
   for (const d of ib) for (const sc of d.scenes) if (sc.storyboardId && sc.customClass && !byStoryboardId.has(sc.storyboardId)) byStoryboardId.set(sc.storyboardId, sc.customClass);
   const TYPE = { push: "ios.uikit.push", present: "ios.uikit.present", "show-detail": "ios.uikit.show-detail" } as const;

@@ -61,3 +61,39 @@ describe("Objective-C navigation sites", () => {
     ]);
   });
 });
+
+import { readObjc } from "../src/ios/objc/reader.js";
+import { readObjcReferences } from "../src/ios/objc/references.js";
+
+describe("Objective-C enums, structs and lexical references", () => {
+  it("reads NS_ENUM / NS_OPTIONS / typedef enum / struct declarations by their usable names", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objc-"));
+    writeFileSync(join(dir, "T.h"), [
+      "typedef NS_ENUM(NSInteger, SeafMode) { SeafModeA, SeafModeB };",
+      "typedef NS_OPTIONS(NSUInteger, SeafFlags) { SeafFlagX = 1 };",
+      "typedef enum { Red, Green } Color;",
+      "typedef struct _Point3 { float x, y, z; } Point3;",
+      "struct Plain { int a; };",
+      "enum Legacy { LegacyA };",
+    ].join("\n"));
+    const got = readObjc(dir, "T.h").map((d) => `${d.kind}:${d.name}`);
+    expect(got).toEqual(["enum:SeafMode", "enum:SeafFlags", "enum:Color", "struct:Point3", "struct:Plain", "enum:Legacy"]);
+  });
+  it("attributes names and [X alloc] to the method that writes them; strings and comments do not count", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objc-"));
+    writeFileSync(join(dir, "A.m"), [
+      "@implementation Shop",
+      "- (void)open:(NSString *)name with:(Cart *)cart {",
+      "  Store *s = [[Store alloc] init]; // Ignored",
+      '  NSLog(@"Fake %@", name);',
+      "  sqlite3_open(path, &db);",
+      "}",
+      "@end",
+    ].join("\n"));
+    const r = readObjcReferences(dir, "A.m").map((x) => `${x.selector}|${x.name}|${x.alloc ? "alloc" : x.call ? "call" : "ref"}`);
+    expect(r).toContain("open:with:|Cart|ref");
+    expect(r).toContain("open:with:|Store|alloc");
+    expect(r).toContain("open:with:|sqlite3_open|call");
+    expect(r.some((x) => x.includes("Ignored") || x.includes("Fake"))).toBe(false);
+  });
+});

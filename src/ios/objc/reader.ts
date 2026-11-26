@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export interface ObjcDecl { kind: "class" | "category" | "protocol"; name: string; superclass?: string; protocols: string[]; category?: string; file: string; line: number }
+export interface ObjcDecl { kind: "class" | "category" | "protocol" | "enum" | "struct"; name: string; superclass?: string; protocols: string[]; category?: string; file: string; line: number }
 
 const strip = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/\/\/[^\n]*/g, "");
 
@@ -30,6 +30,16 @@ export function readObjc(root: string, file: string): ObjcDecl[] {
     if (/@protocol\s+\w+\s*;/.test(src.slice(m.index, m.index + m[0].length + 2))) continue;
     out.push({ kind: "protocol", name: m[1]!, protocols: protos(m[2]), file, line: lineAt(m.index) });
   }
+  // C / Objective-C enums and structs: NS_ENUM / NS_OPTIONS, `typedef enum {…} Name;`, `enum Name {`, and the struct forms
+  const seen = new Set(out.map((d) => d.name));
+  const add = (kind: "enum" | "struct", name: string | undefined, at: number) => {
+    if (!name || seen.has(name) || !/^[A-Za-z_]\w*$/.test(name)) return;
+    seen.add(name);
+    out.push({ kind, name, protocols: [], file, line: lineAt(at) });
+  };
+  for (const m of src.matchAll(/\bNS_(?:ENUM|OPTIONS|CLOSED_ENUM|ERROR_ENUM)\s*\(\s*[^,()]+,\s*([A-Za-z_]\w*)\s*\)/g)) add("enum", m[1], m.index!);
+  for (const m of src.matchAll(/\btypedef\s+(enum|struct)\s*(?:[A-Za-z_]\w*)?\s*(?::\s*\w+\s*)?\{[^{}]*\}\s*([A-Za-z_]\w*)\s*;/g)) add(m[1] as "enum" | "struct", m[2], m.index!);
+  for (const m of src.matchAll(/(?<!typedef\s+)\b(enum|struct)\s+([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?\{/g)) add(m[1] as "enum" | "struct", m[2], m.index!);
   return out;
 }
 

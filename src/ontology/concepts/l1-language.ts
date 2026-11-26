@@ -132,6 +132,26 @@ export const L1_CONCEPTS: Concept[] = [
     classifiers: ["objc.index.references"], examples: ["-[SeafAppDelegate enterAccount:]"],
   },
   {
+    id: "objc.enum", layer: "L1.language", scope: "ios", name: "Enum", definition: "An NS_ENUM / NS_OPTIONS / C enum declared in project Objective-C or C code.",
+    appliesTo: ["type"], parents: ["objc.type"], detection: [{ method: "text", reliability: "high", how: "typedef NS_ENUM(T, Name), typedef enum {…} Name;, enum Name {" }],
+    classifiers: ["objc.text.decls"], examples: ["typedef NS_ENUM(NSInteger, SeafTabIndex)"],
+  },
+  {
+    id: "objc.struct", layer: "L1.language", scope: "ios", name: "Struct", definition: "A C struct declared in project Objective-C or C code.",
+    appliesTo: ["type"], parents: ["objc.type"], detection: [{ method: "text", reliability: "high", how: "typedef struct {…} Name;, struct Name {" }],
+    classifiers: ["objc.text.decls"], examples: [],
+  },
+  {
+    id: "objc.enum-case", layer: "L1.language", scope: "ios", name: "Enum constant", definition: "A constant of a project enum.",
+    appliesTo: ["enum-case"], parents: [], detection: [{ method: "index", reliability: "exact", how: "clang index definition of an enum constant (c:@E@Enum@Case)" }],
+    classifiers: ["objc.index.references"], examples: [],
+  },
+  {
+    id: "objc.function", layer: "L1.language", scope: "ios", name: "C function", definition: "A C function defined in project Objective-C or C code (including static functions).",
+    appliesTo: ["function"], parents: [], detection: [{ method: "index", reliability: "exact", how: "clang index definition of a function (c:@F@name)" }],
+    classifiers: ["objc.index.references"], examples: [],
+  },
+  {
     id: "objc.property", layer: "L1.language", scope: "ios", name: "Objective-C property", definition: "An @property of a project class, protocol or category; its getter and setter are the property.",
     appliesTo: ["property"], parents: [], detection: [{ method: "index", reliability: "exact", how: "clang index declaration of an instance / class property (c:objc(cs)X(py)name)" }],
     classifiers: ["objc.index.references"], examples: ["@property UITabBarController *tabbarController"],
