@@ -202,10 +202,16 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "AST", alternatives: [{ strategy: "index", note: "constructor references by position" }], reliability: "high", limitations: ["Views created in one function and added in another are linked only through a stored property."], status: "implemented",
   },
   {
-    id: "ios.uikit.navigation", name: "UIKit navigation", purpose: "push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene.",
+    id: "ios.navigation.back", name: "Back navigation", purpose: "Where a screen returns the user: storyboard unwind segues to the controller declaring the unwind action; dismiss(animated:) / popViewController / popToRootViewController (Swift and Objective-C) and SwiftUI's dismiss action to the screens the graph knows show the screen.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "rule", group: "rules", inputs: { facts: ["call sites", "storyboard unwind segues", "Objective-C navigation sites"], labels: ["ios.uikit.view-controller", "ios.swiftui.view"], relationships: ["app.navigates-to", "ios.ib.custom-class"] },
+    strategy: "hybrid", alternatives: [], reliability: "medium",
+    limitations: ["The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge."], status: "implemented",
+  },
+  {
+    id: "ios.uikit.navigation", name: "UIKit navigation", purpose: "push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property, inline navigation controller root); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene; functions that show a controller they are handed resolved at each caller; controllers built from a metatype chosen from data.",
     layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "local bindings", "storyboard segues"], labels: ["ios.uikit.view-controller"], relationships: [] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "the index's type of the argument expression is not stored; a constructor occurrence by position is" }], reliability: "high",
-    limitations: ["Targets passed through parameters are resolved only when the parameter type is a concrete controller class."], status: "implemented",
+    limitations: ["A controller passed through parameters is resolved at the wrapper's callers (three levels); through stored closures it is not."], status: "implemented",
   },
   {
     id: "ios.ui.events", name: "UI event handlers", purpose: "Which method handles a UI element's events: target-action (addTarget / target:action: initializers / #selector), SwiftUI Button(action: method), @IBAction methods.",

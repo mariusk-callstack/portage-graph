@@ -46,13 +46,21 @@ export const RELATIONSHIPS: RelationshipType[] = [
     id: "app.navigates-to", family: "navigation", runtime: true, identity: ["presentation"], name: "navigates to",
     definition: "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).",
     parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui", "app.navigation.coordinator"), target: KL(["type", "function", "file", "resource", "external"], "app.screen"),
-    attrs: { presentation: "push | modal | sheet | full-screen | popover | detail | replace | segue | link", via: "flow (through calls)", presenter: "parameter: the code presents on a controller it was handed, on its caller's behalf" },
+    attrs: { presentation: "push | modal | sheet | full-screen | popover | detail | replace | segue | link", via: "flow (through calls) | parameter of F (a function that shows the controller it is handed) | metatype (a controller class chosen from data) | route value", presenter: "parameter: the code presents on a controller it was handed, on its caller's behalf", recursive: "true: the screen shows a new instance of itself (drill-down)" },
     classifiers: ["unify.relationships"], examples: [],
     notes: "A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.",
   }),
   l4({
     id: "app.presents-dialog", family: "navigation", runtime: true, name: "presents dialog", definition: "A shows transient dialog B (alert, confirmation, action sheet) over itself.",
     parent: "app.depends-on", source: K(...UI_SRC), target: KL(["type", "external"], "app.dialog"), classifiers: ["unify.relationships"], examples: [],
+  }),
+  l4({
+    id: "app.navigates-back", family: "navigation", runtime: true, name: "navigates back to",
+    definition: "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B.",
+    parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui"), target: KL(["type", "resource", "external"], "app.screen"),
+    attrs: { how: "dismiss | pop | pop-to-root | unwind", via: "presenters: B is known to show A" },
+    classifiers: ["unify.relationships"], examples: [],
+    notes: "Where A goes back to is decided at run time by who showed it; B lists the screens the graph knows show A (conditional when there are several).",
   }),
   l4({
     id: "app.hosts", family: "navigation", runtime: true, name: "hosts", definition: "Container or scene A holds screen B as a root, tab or column.",
@@ -178,6 +186,9 @@ export const RELATIONSHIPS: RelationshipType[] = [
   l2({ id: "ios.uikit.show-detail", name: "show detail", definition: "Code in A shows view controller B as split detail (showDetailViewController).", parent: "app.navigates-to", source: K(...CODE), target: KL(["type"], "ios.uikit.view-controller"), attrs: { presentation: "detail" }, classifiers: ["ios.uikit.navigation"], examples: [] }),
   l2({ id: "ios.uikit.present-dialog", name: "present alert", definition: "Code in A presents a UIAlertController (or subclass B).", parent: "app.presents-dialog", source: K(...CODE), target: K("type", "external"), classifiers: ["ios.uikit.navigation"], examples: ["present(UIAlertController(...), animated: true)"] }),
   l2({ id: "ios.ib.segue", onlyWhen: "when the segue is performed", name: "storyboard segue", definition: "Storyboard scene (or its class) A has a segue to scene / class B (kind show, presentation, popover, showDetail, custom, embed excluded).", parent: "app.navigates-to", source: K("resource", "type"), target: K("resource", "type"), attrs: { presentation: "segue", kind: "storyboard segue kind", identifier: "segue identifier", via: "performSegue when started from code" }, classifiers: ["ios.ib.storyboard", "ios.uikit.navigation"], examples: [] }),
+  l2({ id: "ios.ib.unwind", onlyWhen: "when the unwind segue is performed", name: "unwind segue", definition: "Controller A performs a storyboard unwind segue (from code with performSegue(withIdentifier:), or from a control in its scene) that returns to controller B, which declares the unwind action.", parent: "app.navigates-back", source: K("type", "function"), target: K("type"), attrs: { how: "unwind", identifier: "segue identifier", action: "unwind action selector" }, classifiers: ["ios.navigation.back"], examples: ["performSegue(withIdentifier: \"backFromPrint\", sender: self)"] }),
+  l2({ id: "ios.uikit.dismiss", onlyWhen: "when the code runs", name: "dismiss / pop", definition: "Controller A dismisses or pops itself (dismiss(animated:), popViewController, popToRootViewController); B is a controller the graph knows shows A.", parent: "app.navigates-back", source: K(...CODE), target: K("type", "resource"), attrs: { how: "dismiss | pop | pop-to-root" }, classifiers: ["ios.navigation.back"], examples: ["dismiss(animated: true)", "navigationController?.popViewController(animated: true)"] }),
+  l2({ id: "ios.swiftui.dismiss", onlyWhen: "when the code runs", name: "dismiss action", definition: "View A calls its dismiss environment action (@Environment(\\.dismiss), presentationMode.wrappedValue.dismiss()); B is a view the graph knows shows A.", parent: "app.navigates-back", source: K(...CODE), target: K("type"), attrs: { how: "dismiss" }, classifiers: ["ios.navigation.back"], examples: ["@Environment(\\.dismiss) var dismiss; dismiss()"] }),
   l2({ id: "ios.ib.embed", name: "storyboard embed", definition: "Storyboard scene A embeds scene B (embed segue, relationship segue rootViewController / viewControllers).", parent: "app.hosts", source: K("resource", "type"), target: K("resource", "type"), classifiers: ["ios.ib.storyboard"], examples: [] }),
   // state and injection
   l2({ id: "ios.swiftui.owns-state-object", name: "owns @StateObject", definition: "View A owns ObservableObject B through @StateObject.", parent: "app.owns-state", source: KL(["type"], "ios.swiftui.view"), target: KL(["type"], "ios.combine.observable-object"), classifiers: ["ios.swiftui.state"], examples: [] }),

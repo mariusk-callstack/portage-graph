@@ -86,8 +86,9 @@ export const screens: Classifier<IosFacts> = {
     }
     // 2. UIKit: shown controllers
     for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
-    for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "ios.arch.navigates-via-call" && isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
-    for (const f of ctx.edges("app.navigates-to")) if (typ(f) === "ios.arch.navigates-via-call" && isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
+    // (edges() returns one relationship type exactly, so the through-calls edges are asked for by their own type)
+    for (const f of ctx.edges("ios.arch.navigates-via-call")) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
+    for (const f of ctx.edges("ios.arch.navigates-via-call")) if (isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     // storyboard: segue / embed targets and initial scenes → their classes
     const classOf = (rid: string) => ctx.edges("ios.ib.custom-class", { from: rid }).map(obj).find((x) => sym.isProjectType(x));
     for (const type of ["ios.ib.segue", "ios.ib.embed"]) for (const f of ctx.edges(type)) {

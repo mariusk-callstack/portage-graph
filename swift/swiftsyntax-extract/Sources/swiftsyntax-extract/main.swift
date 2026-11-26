@@ -133,6 +133,8 @@ let siteCallees: Set<String> = [
   ".setRoot", ".showViewController", ".pushOrPresent", ".presentViewController", ".rootViewController", "UIAlertController", ".dequeueReusableCell",
   ".dequeueReusableSupplementaryView", ".dequeueReusableHeaderFooterView", ".route", ".navigate", ".open", ".coordinate", ".start", ".presentSheet",
   ".presentFullScreen", "AnyView", ".makeUIViewController", "WindowGroup", ".modelContainer",
+  // back navigation: UIKit dismiss / pop, SwiftUI's dismiss action
+  ".dismiss", ".popViewController", ".popToRootViewController", ".popToViewController",
   // reached by a runtime name (reflection, selectors, key-value coding, nibs) and resources looked up by name
   "NSClassFromString", "NSSelectorFromString", ".perform", ".responds", ".value", ".setValue", "Mirror", "UINib", ".loadNibNamed",
   "UIImage", "UIColor", "Image", "Color", "NSLocalizedString",

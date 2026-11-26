@@ -110,7 +110,8 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       edge: (subject, type, object, confidence, evidence, opts) => {
         if (!isRelationship(type)) throw new ContractViolation(`${k.id}: relationship ${type} is not in the ontology`);
         if (!allowedRels.has(type) && k.id !== "human.assert") throw new ContractViolation(`${k.id}: may not emit ${type}`);
-        if (subject === object && type !== "lang.calls") return; // self-loops carry no information except recursion
+        // self-loops carry no information except recursion: calls, and a screen that pushes a new instance of itself
+        if (subject === object && type !== "lang.calls" && opts?.attrs?.recursive !== "true") return;
         const ids = identityOf(type).filter((a) => opts?.attrs?.[a] !== undefined);
         const variant = ids.map((a) => `${a}=${opts!.attrs![a]}`).join(",");
         emit({ kind: "edge", subject, type, object, ...(variant ? { variant } : {}) }, confidence, evidence, opts);

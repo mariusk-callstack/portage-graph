@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { XMLParser } from "fast-xml-parser";
 
 export interface IbScene { id: string; element: string; customClass?: string; customModule?: string; storyboardId?: string; initial: boolean; line?: number; placeholder?: { storyboard?: string; referencedId?: string } }
-export interface IbSegue { source: string; destination: string; kind: string; identifier?: string; relationship?: string }
+export interface IbSegue { source: string; destination: string; kind: string; identifier?: string; relationship?: string; /** unwind segues: the action selector (`backFromPrint:`) the returning controller declares */ unwindAction?: string }
 /** `<action selector="save:" destination="…" eventType="touchUpInside"/>` inside a control: which control sends what to whom. */
 export interface IbAction { control: string; element: string; title?: string; selector: string; destination: string; event?: string; line?: number }
 /** `<outlet property="saveButton" destination="…"/>` inside an owner (a scene or the File's Owner): property → object. */
@@ -64,6 +64,7 @@ export function readIb(root: string, file: string): IbDoc | undefined {
       const sg: IbSegue = { source: me, destination: node["@destination"] as string, kind: String(node["@kind"] ?? "custom") };
       if (node["@identifier"]) sg.identifier = String(node["@identifier"]);
       if (node["@relationship"]) sg.relationship = String(node["@relationship"]);
+      if (node["@unwindAction"]) sg.unwindAction = String(node["@unwindAction"]);
       out.segues.push(sg);
     }
     for (const [k, v] of Object.entries(node)) {

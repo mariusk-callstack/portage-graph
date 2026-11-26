@@ -23,7 +23,7 @@ describe("Objective-C module imports", () => {
 import { readObjcNavigation } from "../src/ios/objc/navigation.js";
 
 describe("Objective-C navigation sites", () => {
-  it("resolves the shown controller from construction, locals, casts and storyboard ids; skips declarations and categories", () => {
+  it("resolves the shown controller from construction, locals, casts, storyboard ids and Class values; skips declarations; keeps categories and back navigation", () => {
     const dir = mkdtempSync(join(tmpdir(), "objcnav-"));
     writeFileSync(join(dir, "A.m"), [
       "@implementation ListViewController",
@@ -36,17 +36,28 @@ describe("Objective-C navigation sites", () => {
       "  UIViewController *p = [self.storyboard instantiateViewControllerWithIdentifier:@\"Profile\"];",
       "  [self showViewController:p sender:self];",
       "}",
+      "- (void)demos { self.defs = @[@{@\"class\": LineViewController.class}, @{@\"class\": [PieViewController class]}]; }",
+      "- (void)pick:(NSDictionary *)def {",
+      "  Class vcClass = def[@\"class\"];",
+      "  UIViewController *vc = [[vcClass alloc] init];",
+      "  [self.navigationController pushViewController:vc animated:YES];",
+      "}",
+      "- (void)close { [self dismissViewControllerAnimated:YES completion:nil]; [self.navigationController popViewControllerAnimated:YES]; [alert dismissViewControllerAnimated:YES completion:nil]; }",
       "@end",
       "@implementation UIViewController (Helpers)",
       "- (void)show:(UIViewController *)vc { [self presentViewController:vc animated:YES completion:nil]; }",
       "@end",
     ].join("\n"));
-    const sites = readObjcNavigation(dir, "A.m").map((s) => ({ owner: s.owner, kind: s.kind, target: s.target }));
+    const sites = readObjcNavigation(dir, "A.m").map((s) => ({ owner: s.owner, kind: s.kind, target: s.target, ...(s.category ? { category: true } : {}) }));
     expect(sites).toEqual([
       { owner: "ListViewController", kind: "push", target: undefined },
       { owner: "ListViewController", kind: "push", target: { type: "DetailViewController", how: "construction" } },
       { owner: "ListViewController", kind: "present", target: { type: "SettingsViewController", how: "local" } },
       { owner: "ListViewController", kind: "push", target: { storyboardId: "Profile", how: "storyboard-id" } },
+      { owner: "ListViewController", kind: "push", target: { how: "metatype", pool: ["LineViewController", "PieViewController"] } },
+      { owner: "ListViewController", kind: "dismiss", target: undefined },
+      { owner: "ListViewController", kind: "pop", target: undefined },
+      { owner: "UIViewController", kind: "present", target: undefined, category: true },
     ]);
   });
 });

@@ -226,6 +226,22 @@ function argValueType(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym
   return undefined;
 }
 
+/** The type of a presentation closure's parameter: the `for:` route type, or the value type of the `item:` binding. */
+function closureParamType(facts: IosFacts, file: string, s: SSite): TypeSym | undefined {
+  const forT = s.args.find((a) => a.label === "for")?.typeSelf;
+  if (forT) { const r = facts.sym.resolveTypeText(forT, file, s.d); return r && !r.external ? facts.sym.typeById.get(r.id) : undefined; }
+  const item = s.args.find((a) => a.label === "item")?.text.trim();
+  if (!item || !/^\$?[\w.]+$/.test(item)) return undefined;
+  const parts = item.replace(/^\$/, "").split(".").filter((x) => x !== "self");
+  let t: TypeSym | undefined;
+  if (parts.length === 1) { const o = ownerTypeOf(facts, file, s.d); const m = o ? findMember(facts, o, parts[0]!, undefined, ["var"]) : undefined; t = m ? propType(facts, m) : undefined; }
+  else {
+    t = typeOfIdent(facts, file, s.d, parts[0]!, s.l);
+    for (const p of parts.slice(1)) { const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined; t = m ? propType(facts, m) : undefined; }
+  }
+  return t;
+}
+
 /** For views constructed inside a `switch`, the enum case each one is built under: the nearest `case .name` line above it. */
 const sourceLines = new WeakMap<IosFacts, Map<string, string[]>>();
 function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSym; line?: number }[]): Map<string, TypeSym[]> {
@@ -326,6 +342,17 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
             const callee = r.k === "prop" ? resolveProp(facts, file, r) : r.k === "call" || r.k === "mcall" || r.k === "static" ? resolveCall(facts, file, r) : undefined;
             if (callee) for (const o of builderOutputs(ctx, callee)) targets.push({ t: o.type, conf: Math.min(0.85, o.conf), how: `builder ${callee.name}` });
           }
+          // the closure's parameter is the item / route value (`.sheet(item: $state.route) { $0.makeSheet() }`,
+          // `.navigationDestination(for: Route.self) { route in route.view }`): its builder member builds the destination
+          const pt = closureParamType(facts, file, s);
+          if (pt && !targets.length) {
+            const pname = /^\{\s*\(?\s*(\w+)\s*\)?\s+in\b/.exec(s.args.find((a) => a.closure)?.text ?? "")?.[1];
+            for (const r of refs) {
+              if ((r.k !== "mcall" && r.k !== "prop") || (r.q !== "$0" && r.q !== pname)) continue;
+              const m = findMember(facts, pt, r.n, undefined, ["func", "var"]);
+              if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: Math.min(0.8, o.conf), how: `builder ${pt.name}.${m.name}` });
+            }
+          }
           for (const a of s.args) {
             if (!a.ident || a.closure) continue;
             if (!(s.callee === "NavigationStack" ? ["destination"] : ["content", "destination"]).includes(a.label ?? "")) continue;
@@ -355,9 +382,12 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           const rt = facts.sym.resolveTypeText(forType, file, s.d);
           if (rt && !rt.external) (registered.get(rt.id) ?? registered.set(rt.id, []).get(rt.id)!).push({ src, file, targets: kept.filter((x) => x.conf >= 0.6).map((x) => ({ t: x.t, line: x.line })) });
         }
+        // a route builder switching over its cases (`SettingsItem.destinationView`) shows one of its views per value
+        const routed = kept.filter((x) => x.how.startsWith("builder ")).length > 1;
         for (const { t, conf, how } of kept) {
-          if (t.id === src) continue;
-          ctx.edge(src, type, t.id, conf, [ev(file, s, `${s.callee} ${how}`, t.name)], { basis: howBasis(how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
+          // a destination constructing the view itself is a recursive drill-down (a folder pushing a subfolder)
+          if (t.id === src && how !== "destination construction") continue;
+          ctx.edge(src, type, t.id, conf, [ev(file, s, `${s.callee} ${how}`, t.name)], { basis: howBasis(how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}), ...(t.id === src ? { recursive: "true" } : {}) }, ...(routed && how.startsWith("builder ") ? { conditional: "one of several possible targets" } : {}) });
         }
       }
     }
@@ -447,7 +477,12 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
   const { sym } = facts;
   const ok = (id: string | undefined) => (id && accept(id) ? sym.typeById.get(id) : undefined);
   const byName = (name: string) => { const p = parseTypeText(name); if (!p) return undefined; const r = sym.resolveName(p.base, p.qualifier, file, s.d); return r && !r.external ? r.id : undefined; };
-  for (const c of a.ctors ?? []) { const t = ok(byName(c)); if (t) return { t, conf: 0.92, how: "construction" }; }
+  for (const c of a.ctors ?? []) {
+    // `present(UINavigationController(rootViewController: X()))`: the screen is the root it wraps
+    const ia = navRootArg(ctx, file, s, c);
+    if (ia) { const t = argTarget(ctx, file, ia.site, ia.arg, accept); if (t) return { ...t, how: `${c} wrapping ${t.how}` }; }
+    const t = ok(byName(c)); if (t) return { t, conf: 0.92, how: "construction" };
+  }
   if (a.cast) { const t = ok(byName(a.cast)); if (t) return { t, conf: 0.9, how: "cast" }; }
   // `Storyboard.X.instantiate(VC.self)`, `instantiateViewController(...) as! VC`: the type is named in the expression
   for (const m of a.text.matchAll(/([A-Z]\w*)\.self\b/g)) { const t = ok(byName(m[1]!)); if (t) return { t, conf: 0.88, how: `${m[1]}.self` }; }
@@ -514,6 +549,56 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
     if (t) return { t, conf: 0.8, how: `maker ${a.call}` };
   }
   return undefined;
+}
+
+/**
+ * Controllers built from a metatype held in data: the shown value is `<recv>.init()`, where the receiver is a member
+ * (`item.controllerClass`) or a local cast from one (`let c = def.class as! UIViewController.Type`). The candidates are
+ * the `X.self` values passed for that member's label in the same target (`DemoItem(name:, controllerClass: X.self)`).
+ */
+function metatypePool(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id: string) => boolean): TypeSym[] {
+  const facts = ctx.facts;
+  const f = facts.files.get(file)!;
+  let recv: string | undefined;
+  if (a.ident) { const b = localBinding(f, s.d, a.ident, s.l); if (b?.call === "init" && b.callBase) recv = b.callBase; }
+  else recv = /^([\w?!.]+)\.init\(\)$/.exec(a.text.trim())?.[1];
+  if (!recv) return [];
+  let member: string | undefined;
+  const rb = /^[a-z_]\w*$/.test(recv) ? localBinding(f, s.d, recv, s.l) : undefined;
+  if (rb) {
+    if (!/\.Type$/.test(rb.cast ?? rb.t ?? "")) return [];
+    member = /=\s*[\w?!.]*\.(\w+)\s*(?:as[!?]?\s|$)/.exec(sourceLine(facts, file, rb.l))?.[1];
+  } else if (recv.includes(".")) member = recv.replace(/[?!]/g, "").split(".").pop();
+  if (!member) return [];
+  const targets = new Set(facts.project.fileTargets.get(file) ?? []);
+  const out = new Map<string, TypeSym>();
+  for (const [g, gf] of facts.files) {
+    if (targets.size && !(facts.project.fileTargets.get(g) ?? []).some((x) => targets.has(x))) continue;
+    for (const x of gf.sites) for (const y of x.args) {
+      if (y.label !== member || !y.typeSelf) continue;
+      const r = facts.sym.resolveTypeText(y.typeSelf, g, x.d);
+      if (r && !r.external && accept(r.id)) out.set(r.id, facts.sym.typeById.get(r.id)!);
+    }
+  }
+  return out.size <= 40 ? [...out.values()] : [];
+}
+
+function sourceLine(facts: IosFacts, file: string, line: number): string {
+  const cache = sourceLines.get(facts) ?? sourceLines.set(facts, new Map()).get(facts)!;
+  let lines = cache.get(file);
+  if (!lines) { try { lines = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { lines = []; } cache.set(file, lines); }
+  return lines[line - 1] ?? "";
+}
+
+/** The `rootViewController:` argument of a navigation controller constructed inline on the site's line. */
+function navRootArg(ctx: Ctx, file: string, s: SSite, ctor: string): { site: SSite; arg: SArg } | undefined {
+  const facts = ctx.facts;
+  let nav = /^UINavigationController$|NavigationController$/.test(ctor);
+  if (!nav) { const p = parseTypeText(ctor); const r = p ? facts.sym.resolveName(p.base, p.qualifier, file, s.d) : undefined; nav = !!r && !r.external && ctx.hasLabel(r.id, "ios.uikit.view-controller.navigation"); }
+  if (!nav) return undefined;
+  const site = facts.files.get(file)!.sites.find((x) => x !== s && x.d === s.d && x.callee === ctor && x.l === s.l);
+  const arg = site?.args.find((x) => x.label === "rootViewController");
+  return site && arg ? { site, arg } : undefined;
 }
 
 /** The result type of a closure type: `() -> X`, `@escaping (A) -> X?` → `X`. */
@@ -658,19 +743,30 @@ const PRESENT = new Set([".present", ".presentViewController"]);
 
 export const uikitNavigation: Classifier<IosFacts> = {
   id: "ios.uikit.navigation",
-  after: ["ios.rule.framework-supertypes", "swift.index.references"],
+  after: ["ios.rule.framework-supertypes", "swift.index.references", "swift.syntax.references"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     // a pushed / presented hosting controller shows its SwiftUI root view: that view is the target (bridge)
     const accept = (id: string) => isVC(ctx, id) || isView(ctx, id);
     const isAlertArg = (file: string, s: SSite, a: SArg) => {
       if (a.ctors?.includes("UIAlertController") || /UIAlertController/.test(a.text)) return true;
+      // `present(makeAlert(…))`: a maker declared to return an alert (same type or same file)
+      if (a.call && (!a.callBase || a.callBase === "self")) {
+        const owner = ownerTypeOf(facts, file, s.d);
+        const m = owner ? findMember(facts, owner, a.call, undefined, ["func"]) : undefined;
+        const ret = m?.decl.ret ?? facts.files.get(file)!.decls.find((d) => d.k === "func" && d.n === a.call)?.ret;
+        if (ret && /^UIAlertController[?!]?$/.test(ret.trim())) return true;
+      }
       if (!a.ident) return false;
       const b = localBinding(facts.files.get(file)!, s.d, a.ident, s.l);
-      return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
+      if (!b) { const p = facts.files.get(file)!.decls[s.d]?.params?.find((x) => x.n === a.ident); return !!p && /^UIAlertController[?!]?$/.test((p.t ?? "").trim()); }
+      return b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController";
     };
     const sym0 = facts.sym;
     const segueTo = storyboardSegues(ctx);
+    // functions that push / present a controller they were handed (`func show(_ vc: UIViewController) { nav.push(vc) }`):
+    // the destination is whatever their callers pass, resolved at each call site below
+    const wrappers = new Map<string, Wrapper>();
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = siteSource(facts, file, s.d);
       if (s.callee === ".performSegue") { performSegue(ctx, segueTo, file, s, src); continue; }
@@ -682,14 +778,20 @@ export const uikitNavigation: Classifier<IosFacts> = {
         if (recv && f.decls[s.d]?.params?.some((p) => p.n === recv)) attrs = { ...attrs, presenter: "parameter" };
         if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
         const t = argTarget(ctx, file, s, a, accept);
+        if (attrs.via !== "wrapper") for (const c of a.ctors ?? []) { const ia = navRootArg(ctx, file, s, c); if (ia?.arg.ident) recordWrapper(ctx, wrappers, file, s, ia.arg, type, attrs); }
         if (!t) {
           const vs = [...flowTargets(facts, file, s.d, a, accept, s.l)].filter(([id]) => id !== src && !ctx.hasLabel(id, "ios.uikit.view-controller.alert"));
           for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow" }, ...(vs.length > 1 ? { conditional: "one of several possible targets" } : {}) });
           if (vs.length) return;
         }
         if (!t && type !== "ios.uikit.root") {
+          // a controller built from a metatype chosen from data (`def.class.init()`, `item.controllerClass.init()`)
+          const pool = metatypePool(ctx, file, s, a, accept).filter((x) => x.id !== src);
+          for (const x of pool) ctx.edge(src, type, x.id, 0.6, [ev(file, s, `${s.callee} (controller built from a metatype)`, x.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "metatype" }, ...(pool.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+          if (pool.length) return;
           const sys = systemScreen(facts, file, s, a);
           if (sys) ctx.edge(src, type, ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId(sys.name)), Math.min(conf, 0.9), [ev(file, s, `${s.callee} system screen (${sys.how})`, sys.name)], { basis: howBasis(sys.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), sdk: "apple" } });
+          else if (attrs.via !== "wrapper") recordWrapper(ctx, wrappers, file, s, a, type, attrs); // UIKit's own calls only: a verb-guessed project call is a guess already
           return;
         }
         if (!t) return;
@@ -697,10 +799,12 @@ export const uikitNavigation: Classifier<IosFacts> = {
         // presenter is whoever calls that function, so the edge leaves the function and navigation through calls
         // reaches its callers; from the type it would be a self-loop and say nothing
         const fnNode = sourceOf(facts, file, s.d);
-        const from = t.t.id === src ? (fnNode !== src && ctx.nodes.get(fnNode)?.kind === "function" ? fnNode : undefined) : src;
+        // a controller constructing and showing a new instance of its own class is a recursive drill-down
+        const recursive = t.t.id === src && /^construction$|wrapping construction$/.test(t.how);
+        const from = t.t.id === src && !recursive ? (fnNode !== src && ctx.nodes.get(fnNode)?.kind === "function" ? fnNode : undefined) : src;
         if (!from) return;
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
-        ctx.edge(from, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d) } });
+        ctx.edge(from, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(recursive ? { recursive: "true" } : {}) } });
       };
       const unlabeled = s.args.find((a) => !a.label || a.label === "_");
       // `presenter.presentFormSheet(self, …)`: self handed to another object's presenting method is what is shown;
@@ -730,9 +834,79 @@ export const uikitNavigation: Classifier<IosFacts> = {
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
       }
     }
+    wrapperCallers(ctx, wrappers, accept);
     objcNavigation(ctx);
   },
 };
+
+/** A function that shows a controller it was handed: which parameter, and how it shows it. */
+interface Wrapper { member: MemberSym; param: number; label: string | undefined; type: string; attrs: Record<string, string>; file: string; line: number }
+
+/** The shown argument is a parameter of the enclosing function (not a local binding): remember the function as a wrapper. */
+function recordWrapper(ctx: Ctx, wrappers: Map<string, Wrapper>, file: string, s: SSite, a: SArg, type: string, attrs: Record<string, string>) {
+  const f = ctx.facts.files.get(file)!;
+  const d = f.decls[s.d];
+  if (!a.ident || !d || (d.k !== "func" && d.k !== "init") || localBinding(f, s.d, a.ident, s.l)) return;
+  const param = (d.params ?? []).findIndex((p) => p.n === a.ident);
+  if (param < 0) return;
+  const id = sourceOf(ctx.facts, file, s.d);
+  const member = ctx.facts.sym.memberById.get(id);
+  if (!member || wrappers.has(id)) return;
+  const p = d.params![param]!;
+  wrappers.set(id, { member, param, label: p.l === "_" ? undefined : (p.l ?? p.n), type, attrs, file, line: s.l });
+}
+
+/**
+ * Callers of navigation wrappers: the argument passed for the shown parameter, resolved at the call site like any shown
+ * controller, is the destination; the edge leaves the caller. A caller that passes its own parameter on is a wrapper in
+ * turn (three levels at most).
+ */
+function wrapperCallers(ctx: Ctx, wrappers: Map<string, Wrapper>, accept: (id: string) => boolean) {
+  const facts = ctx.facts;
+  if (!wrappers.size) return;
+  // call positions the index attributes to each wrapper (covers receivers the syntax cannot type, `$0.present(x)`)
+  const indexed = new Map<string, Set<string>>();
+  for (const f of ctx.edges("lang.calls")) {
+    const callee = (f.fact as { object: string }).object;
+    if (!wrappers.has(callee)) continue;
+    for (const c of ctx.claimsOf(f.key)) for (const e of c.evidence) if (e.file && e.line) (indexed.get(callee) ?? indexed.set(callee, new Set()).get(callee)!).add(`${e.file}:${e.line}`);
+  }
+  let level = new Map(wrappers);
+  for (let round = 0; round < 3 && level.size; round++) {
+    const next = new Map<string, Wrapper>();
+    const byName = new Map<string, Wrapper[]>();
+    for (const w of level.values()) (byName.get(w.member.name) ?? byName.set(w.member.name, []).get(w.member.name)!).push(w);
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      const ws = byName.get(s.callee.replace(/^\./, ""));
+      if (!ws) continue;
+      for (const w of ws) {
+        if (sourceOf(facts, file, s.d) === w.member.id) continue; // recursion / the wrapper's own overloads
+        const ref = f.refs.find((r) => r.l === s.l && r.n === w.member.name && (r.k === "call" || r.k === "mcall" || r.k === "static"));
+        const calls = (ref && resolveCall(facts, file, ref)?.id === w.member.id) || indexed.get(w.member.id)?.has(`${file}:${s.l}`);
+        if (!calls) continue;
+        const a = w.label ? s.args.find((x) => x.label === w.label) : s.args.filter((x) => !x.label || x.label === "_")[0] ?? (w.param === 0 ? s.args[0] : undefined);
+        if (!a) continue;
+        const src = siteSource(facts, file, s.d);
+        const t = argTarget(ctx, file, s, a, accept);
+        const via = `parameter of ${w.member.ownerQ ? `${w.member.ownerQ}.` : ""}${w.member.name}`;
+        if (t) {
+          if (t.t.id === src) continue;
+          const alert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
+          ctx.edge(src, alert ? "ios.uikit.present-dialog" : w.type, t.t.id, Math.min(0.8, t.conf), [ev(file, s, `${s.callee}(…) (${t.how}), shown by ${w.member.name}`, t.t.name), ev(w.file, w.line, `${w.member.name} shows its parameter`)],
+            { basis: "inference", attrs: { ...w.attrs, via, fn: sourceOf(facts, file, s.d) } });
+          continue;
+        }
+        if (a.ctors?.includes("UIAlertController") || /^UIAlertController[?!]?$/.test((f.decls[s.d]?.params?.find((p) => p.n === a.ident)?.t ?? "").trim()) || (a.ident && localBinding(f, s.d, a.ident, s.l)?.ctor === "UIAlertController")) {
+          ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.8, [ev(file, s, `${s.callee}(…) alert, shown by ${w.member.name}`, a.text)], { basis: "inference", attrs: { via, fn: sourceOf(facts, file, s.d) } });
+          continue;
+        }
+        recordWrapper(ctx, next, file, s, a, w.type, w.attrs);
+      }
+    }
+    for (const k of next.keys()) if (wrappers.has(k)) next.delete(k); else wrappers.set(k, next.get(k)!);
+    level = next;
+  }
+}
 
 /** Storyboard segues by the class of their source scene and identifier, to the class their destination shows. */
 type SegueTarget = { cls: string; kind: string; file: string };
@@ -802,7 +976,10 @@ function objcNavigation(ctx: Ctx) {
   const PRES = { push: "push", present: "modal", "show-detail": "detail" } as const;
   let segues: ReturnType<typeof storyboardSegues> | undefined;
   for (const s of objcNav) {
-    const src = objcClass.get(s.owner);
+    if (s.kind === "dismiss" || s.kind === "pop" || s.kind === "pop-to-root") continue; // back navigation: ios.navigation.back
+    // a category on a project class navigates for that class; one on an SDK class (`@implementation UIViewController
+    // (Extras)`) has no project type, so the site's file is the source (as for Swift code outside any project type)
+    const src = objcClass.get(s.owner) ?? (s.category && ctx.nodes.get(`file:${s.file}`) ? `file:${s.file}` : undefined);
     if (s.kind === "segue") {
       if (!src || !s.segueId) continue;
       segues ??= storyboardSegues(ctx);
@@ -816,16 +993,23 @@ function objcNavigation(ctx: Ctx) {
       continue;
     }
     if (!src || !s.target) continue;
+    if (s.target.how === "metatype") {
+      const ids = (s.target.pool ?? []).map((n) => objcClass.get(n)).filter((x): x is string => !!x && x !== src && isVC(ctx, x));
+      for (const id of ids) ctx.edge(src, TYPE[s.kind], id, 0.6, [ev(s.file, s.line, `${s.selector}: (controller built from a Class value)`, sym.typeById.get(id)?.name)],
+        { basis: "inference", attrs: { presentation: PRES[s.kind], language: "objc", via: "metatype" }, ...(ids.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+      continue;
+    }
     const name = s.target.type ?? (s.target.storyboardId ? byStoryboardId.get(s.target.storyboardId) : undefined);
     if (!name || name === "UIViewController") continue; // the generic base names no destination
     const r = sym.resolveName(name, undefined, s.file, -1);
     const target = r ? (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id) : undefined;
-    if (!target || target === src) continue;
+    const recursive = target === src && s.target.how === "construction";
+    if (!target || (target === src && !recursive)) continue;
     const alert = name === "UIAlertController" || ctx.hasLabel(target, "ios.uikit.view-controller.alert");
     if (!alert && !isVC(ctx, target) && !(r?.external && externalType(name)?.kind !== "protocol" && /ViewController$|Controller$/.test(name))) continue;
     const conf = s.target.how === "construction" ? 0.9 : s.target.how === "storyboard-id" ? 0.85 : 0.8;
     ctx.edge(src, alert ? "ios.uikit.present-dialog" : TYPE[s.kind], target, conf, [ev(s.file, s.line, `${s.selector}: (${s.target.how})`, name)],
-      { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { presentation: alert ? "alert" : PRES[s.kind], language: "objc" } });
+      { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { presentation: alert ? "alert" : PRES[s.kind], language: "objc", ...(recursive ? { recursive: "true" } : {}) } });
   }
 }
 

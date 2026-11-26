@@ -33,6 +33,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.swiftui.state`](#iosswiftuistate) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
+| [`ios.navigation.back`](#iosnavigationback) | L2 | edge | rule | rules | implemented | 0 labels, 3 relationships |
 | [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
 | [`ios.notifications`](#iosnotifications) | L1, L2 | both | syntax | syntax | implemented | 1 labels, 2 relationships |
@@ -54,7 +55,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.naming.roles`](#iosnamingroles) | L3 | node | naming | naming | implemented | 4 labels, 0 relationships |
 | [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 36 labels, 0 relationships |
 | [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 8 labels, 0 relationships |
-| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 18 relationships |
+| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 19 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
 | [`model.domain`](#modeldomain) | L4 | node | model | llm | implemented | 1 labels, 0 relationships |
 | [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
@@ -372,15 +373,26 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Limitations: Views created in one function and added in another are linked only through a stored property.
 - Emits relationships: `ios.uikit.add-subview`, `ios.uikit.add-child`, `ios.uikit.registers-cell`, `ios.swiftui.hosts-root-view`, `ios.swiftui.wraps-uikit`, `ios.uikit.holds-view-model`
 
+## ios.navigation.back
+
+**Back navigation** — Where a screen returns the user: storyboard unwind segues to the controller declaring the unwind action; dismiss(animated:) / popViewController / popToRootViewController (Swift and Objective-C) and SwiftUI's dismiss action to the screens the graph knows show the screen.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: rule; correlation group: `rules`; expected reliability: medium
+- Inputs — facts: call sites, storyboard unwind segues, Objective-C navigation sites; labels: `ios.uikit.view-controller`, `ios.swiftui.view`; relationships: `app.navigates-to`, `ios.ib.custom-class`
+- Strategy: hybrid. Alternatives: —
+- Limitations: The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge.
+- Emits relationships: `ios.ib.unwind`°, `ios.uikit.dismiss`°, `ios.swiftui.dismiss`°
+
 ## ios.uikit.navigation
 
-**UIKit navigation** — push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene.
+**UIKit navigation** — push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property, inline navigation controller root); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene; functions that show a controller they are handed resolved at each caller; controllers built from a metatype chosen from data.
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
 - Inputs — facts: call sites, local bindings, storyboard segues; labels: `ios.uikit.view-controller`; relationships: —
 - Strategy: AST. Alternatives: index (the index's type of the argument expression is not stored; a constructor occurrence by position is)
-- Limitations: Targets passed through parameters are resolved only when the parameter type is a concrete controller class.
+- Limitations: A controller passed through parameters is resolved at the wrapper's callers (three levels); through stored closures it is not.
 - Emits relationships: `ios.uikit.root`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`, `ios.ib.segue`°
 
 ## ios.ui.events
@@ -614,7 +626,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
+- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.navigates-back`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
 
 ## model.roles
 

@@ -6,13 +6,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type ObjcNavKind = "push" | "present" | "show-detail" | "segue";
-export interface ObjcNavTarget { type?: string; storyboardId?: string; how: "construction" | "cast" | "local" | "storyboard-id" }
-export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string }
+export type ObjcNavKind = "push" | "present" | "show-detail" | "segue" | "dismiss" | "pop" | "pop-to-root";
+export interface ObjcNavTarget { type?: string; storyboardId?: string; how: "construction" | "cast" | "local" | "storyboard-id" | "metatype"; /** classes a `Class` variable can hold (how = metatype) */ pool?: string[] }
+export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string; /** in a category (`@implementation X (Extras)`) */ category?: boolean }
 
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/\/\/[^\n]*/g, "");
-const SEND = /\b(pushViewController|presentViewController|presentModalViewController|showViewController|showDetailViewController|performSegueWithIdentifier)\s*:\s*/g;
-const KIND: Record<string, ObjcNavKind> = { pushViewController: "push", showViewController: "push", presentViewController: "present", presentModalViewController: "present", showDetailViewController: "show-detail", performSegueWithIdentifier: "segue" };
+const SEND = /\b(pushViewController|presentViewController|presentModalViewController|showViewController|showDetailViewController|performSegueWithIdentifier|dismissViewControllerAnimated|dismissModalViewControllerAnimated|popViewControllerAnimated|popToRootViewControllerAnimated)\s*:\s*/g;
+const KIND: Record<string, ObjcNavKind> = { pushViewController: "push", showViewController: "push", presentViewController: "present", presentModalViewController: "present", showDetailViewController: "show-detail", performSegueWithIdentifier: "segue", dismissViewControllerAnimated: "dismiss", dismissModalViewControllerAnimated: "dismiss", popViewControllerAnimated: "pop", popToRootViewControllerAnimated: "pop-to-root" };
 
 /** The expression starting at `i`: a balanced [message], a cast followed by an expression, or a dotted identifier. */
 function expressionAt(s: string, i: number): string {
@@ -33,9 +33,19 @@ function expressionAt(s: string, i: number): string {
 }
 
 /** What an expression constructs, casts to or instantiates; locals are followed through `body` (the method text before the site). */
-function resolve(expr: string, body: string, depth = 0): ObjcNavTarget | undefined {
+function resolve(expr: string, body: string, depth = 0, file = ""): ObjcNavTarget | undefined {
   if (depth > 3 || !expr) return undefined;
   const e = expr.trim();
+  // `[[cls alloc] init]` with `Class cls = def[@"class"]`: the classes stored under that key in the file
+  const meta = /^\[\s*\[\s*([a-z_]\w*)\s+alloc\s*\]/.exec(e);
+  if (meta) {
+    const key = new RegExp(`\\bClass\\s+${meta[1]}\\s*=\\s*[\\w.]+\\s*\\[\\s*@"([^"]+)"\\s*\\]`).exec(body)?.[1];
+    if (key) {
+      const pool = new Set<string>();
+      for (const m of file.matchAll(new RegExp(`@"${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}"\\s*:\\s*(?:\\[\\s*([A-Z]\\w*)\\s+class\\s*\\]|([A-Z]\\w*)\\.class\\b)`, "g"))) pool.add((m[1] ?? m[2])!);
+      if (pool.size && pool.size <= 40) return { how: "metatype", pool: [...pool] };
+    }
+  }
   const cast = /^\(\s*([A-Z]\w*)\s*\*\s*\)/.exec(e);
   if (cast) return { type: cast[1]!, how: "cast" };
   const sb = /instantiateViewControllerWithIdentifier\s*:\s*@"([^"]+)"/.exec(e);
@@ -54,7 +64,7 @@ function resolve(expr: string, body: string, depth = 0): ObjcNavTarget | undefin
     // the last declaration or assignment of the local before the site
     const assign = [...body.matchAll(new RegExp(`(?:\\b([A-Z]\\w*)\\s*\\*\\s*)?\\b${ident}\\s*=\\s*`, "g"))].at(-1);
     if (assign) {
-      const r = resolve(expressionAt(body, assign.index! + assign[0].length), body.slice(0, assign.index), depth + 1);
+      const r = resolve(expressionAt(body, assign.index! + assign[0].length), body.slice(0, assign.index), depth + 1, file);
       if (r) return { ...r, how: r.how === "construction" || r.how === "storyboard-id" ? "local" : r.how, ...(r.storyboardId ? { how: "storyboard-id" as const } : {}) };
       if (assign[1] && !/^(UIViewController|id|NSObject)$/.test(assign[1])) return { type: assign[1], how: "local" };
     }
@@ -76,17 +86,24 @@ export function readObjcNavigation(root: string, file: string): ObjcNavSite[] {
     const lineStart = src.lastIndexOf("\n", at) + 1;
     if (/^\s*[-+]\s*\([^)]*\)\s*$/.test(src.slice(lineStart, at))) continue;
     const impl = impls.filter((x) => x.start < at && !ends.some((e) => e > x.start && e < at)).at(-1);
-    if (!impl || impl.category) continue; // a category method navigates for any receiver: no owner to name
+    if (!impl) continue;
     // method body: from the last `- (…)` / `+ (…)` header before the site
     const head = [...src.slice(impl.start, at).matchAll(/^[ \t]*[-+]\s*\(/gm)].at(-1);
     const body = head ? src.slice(impl.start + head.index!, at) : src.slice(impl.start, at);
     const arg = expressionAt(src, at + m[0].length);
-    if (m[1] === "performSegueWithIdentifier") {
-      const id = /^\s*@"([^"\\]+)"/.exec(src.slice(at + m[0].length));
-      if (id) out.push({ owner: impl.name, file, line: lineAt(at), kind: "segue", selector: m[1]!, arg, segueId: id[1]! });
+    if (KIND[m[1]!] === "dismiss" || KIND[m[1]!] === "pop" || KIND[m[1]!] === "pop-to-root") {
+      // `[self dismissViewControllerAnimated:…]`, `[self.navigationController popViewControllerAnimated:…]`: back navigation
+      // of the implementing class (a receiver other than self / its containers dismisses something else)
+      const recv = src.slice(src.lastIndexOf("[", at) + 1, at).trim();
+      if (/^(self|super)(\.(navigationController|presentingViewController|parentViewController))?$|^\[self\s+navigationController\]$/.test(recv)) out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(impl.category ? { category: true } : {}) });
       continue;
     }
-    out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(resolve(arg, body) ? { target: resolve(arg, body)! } : {}) });
+    if (m[1] === "performSegueWithIdentifier") {
+      const id = /^\s*@"([^"\\]+)"/.exec(src.slice(at + m[0].length));
+      if (id) out.push({ owner: impl.name, file, line: lineAt(at), kind: "segue", selector: m[1]!, arg, segueId: id[1]!, ...(impl.category ? { category: true } : {}) });
+      continue;
+    }
+    out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(resolve(arg, body, 0, src) ? { target: resolve(arg, body, 0, src)! } : {}), ...(impl.category ? { category: true } : {}) });
   }
   return out;
 }
