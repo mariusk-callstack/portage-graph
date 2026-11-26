@@ -209,7 +209,20 @@ describe("end to end on a fixture app (syntax only)", () => {
     const has = (type: string, from: string, to: string) => g.edges().some((e) => e.type === type && e.source === from && e.target === to);
     expect(has("ios.uikit.target-action", "p:MiniApp/EventsViewController#saveButton", "f:MiniApp/EventsViewController#save()")).toBe(true);
     expect(has("ios.uikit.target-action", id("EventsViewController"), "f:MiniApp/EventsViewController#done()")).toBe(true);
-    expect(has("ios.ib.action", id("EventsViewController"), "f:MiniApp/EventsViewController#cancel(_:)")).toBe(true);
+    // storyboard / xib actions start at the control: the outlet property that holds it, else the control element
+    expect(has("ios.ib.action", "p:MiniApp/EventsViewController#saveButton", "f:MiniApp/EventsViewController#cancel(_:)")).toBe(true);
+    expect(has("ios.ib.action", "r:Sources/MiniApp/Events.xib#btn-share", "f:MiniApp/EventsViewController#share(_:)")).toBe(true);
+    expect(g.node("r:Sources/MiniApp/Events.xib#btn-share")?.attrs?.["ib.title"]).toBe("Share");
+    expect(has("ios.ib.action", id("EventsViewController"), "f:MiniApp/EventsViewController#archive(_:)")).toBe(true); // wiring not found
+    expect(has("ios.ib.action", id("EventsViewController"), "f:MiniApp/EventsViewController#cancel(_:)")).toBe(false); // wired: no type-level fallback
+    // notification names through a local, a constant, a member with another raw name; a parameter is an explicit unknown
+    const post = (to: string) => has("ios.notification.posts", "f:MiniApp/EventsViewController#announce()", `r:NotificationCenter#${to}`);
+    expect(post("events.local") && post("events.refreshed") && post("profile.reset")).toBe(true);
+    expect(has("ios.notification.observes", "f:MiniApp/EventsViewController#announce()", "r:NotificationCenter#profile.reset")).toBe(true);
+    expect(has("ios.notification.posts", "f:MiniApp/ExpiryWatcher#emit()", "r:NotificationCenter#SJPlaybackProg")).toBe(true); // nested constant
+    expect(has("ios.notification.posts", "f:MiniApp/ExpiryWatcher#emit()", "r:NotificationCenter#AppExpiryDidChange")).toBe(true); // Self.x
+    expect(has("ios.notification.posts", "f:MiniApp/ExpiryWatcher#replay()", "r:NotificationCenter#replay")).toBe(true); // implicit String raw value, multi-line
+    expect(g.node("f:MiniApp/EventsViewController#forward(_:)")?.labels.find((l) => l.label === "swift.dynamic-reference")?.attrs).toMatchObject({ kind: "notification posted", resolved: false });
     expect(has("ios.swiftui.button-action", id("EventsView"), "f:MiniApp/EventsView#save()")).toBe(true);
     expect(has("ios.notification.posts", "f:MiniApp/EventsViewController#save()", "r:NotificationCenter#didSaveProfile")).toBe(true);
     expect(has("ios.notification.observes", "f:MiniApp/EventsViewController#viewDidLoad()", "r:NotificationCenter#didSaveProfile")).toBe(true);

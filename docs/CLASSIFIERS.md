@@ -35,7 +35,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
 | [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
-| [`ios.notifications`](#iosnotifications) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
+| [`ios.notifications`](#iosnotifications) | L1, L2 | both | syntax | syntax | implemented | 1 labels, 2 relationships |
 | [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.tca.rules`](#iostcarules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.deeplink.rules`](#iosdeeplinkrules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
@@ -391,18 +391,19 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Method: syntax; correlation group: `syntax`; expected reliability: high
 - Inputs — facts: call sites, declarations; labels: `ios.uikit.view-controller`, `ios.uikit.view`, `ios.swiftui.view`; relationships: —
 - Strategy: AST. Alternatives: index (the index records the selector's method reference at the #selector site)
-- Limitations: Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge. Storyboard action wiring to a specific control is not resolved; the @IBAction is attributed to its owner.
+- Limitations: Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge. Storyboard / xib actions start at the control that sends them (the outlet property holding it, or the control element); an @IBAction whose wiring is not found is attributed to its owner, and an action sent to the First Responder has no static receiver.
 - Emits relationships: `ios.uikit.target-action`°, `ios.swiftui.button-action`°, `ios.ib.action`°
 
 ## ios.notifications
 
-**Notifications** — NotificationCenter events: who posts and who observes each notification name.
+**Notifications** — NotificationCenter events: who posts and who observes each notification name (its raw name, through constants, locals and properties); a name known only at run time is marked as a dynamic reference.
 
-- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Layers: L1.language, L2.framework; scope ios; target both; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: medium
 - Inputs — facts: call sites; labels: —; relationships: —
 - Strategy: AST. Alternatives: —
-- Limitations: A name computed at run time is unknown and recorded as such. Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace.
+- Limitations: A name computed at run time or passed in as a parameter is unknown and recorded as such (swift:DynamicReference). Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace.
+- Emits labels: `swift.dynamic-reference`°
 - Emits relationships: `ios.notification.posts`°, `ios.notification.observes`°
 
 ## ios.di.injection

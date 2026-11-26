@@ -6,7 +6,7 @@ import { ids } from "../../model/nodes.js";
 import type { IosFacts } from "../extract.js";
 import type { MemberSym, TypeSym } from "../symbols.js";
 import type { SArg, SSite } from "../syntax/types.js";
-import { attrNames, findMember, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
+import { attrNames, findMember, localBinding, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -40,13 +40,46 @@ export const uiEvents: Classifier<IosFacts> = {
       if (a.ident) return typeOfIdent(facts, file, s.d, a.ident, s.l);
       return undefined;
     };
+    // storyboard / xib actions: the control that sends the event, the method that receives it
+    const findClass = (name: string | undefined) => (name ? sym.types.find((t) => t.name === name && t.declKind === "class") ?? sym.types.find((t) => t.name === name) : undefined);
+    const wired = new Set<string>();
+    for (const doc of facts.ib) {
+      const classOf = new Map<string, string>(); // IB object id → its custom class
+      for (const s of doc.scenes) if (s.customClass) classOf.set(s.id, s.customClass);
+      for (const v of doc.customViews) classOf.set(v.id, v.customClass);
+      for (const p of doc.placeholders) if (p.customClass) classOf.set(p.id, p.customClass);
+      const firstResponder = new Set(doc.placeholders.filter((p) => p.role === "IBFirstResponder").map((p) => p.id));
+      for (const a of doc.actions) {
+        if (firstResponder.has(a.destination)) continue; // sent up the responder chain: the receiver is decided at run time
+        const owner = findClass(classOf.get(a.destination));
+        if (!owner) continue;
+        // `save:` → save(_:); `didTapWithSender:` → didTap(sender:); `cancel` → cancel()
+        const sel = a.selector.replace(/:$/, "");
+        const base = sel.split(":")[0]!;
+        const withArg = /^(\w+?)With([A-Z]\w*)$/.exec(base);
+        const m = findMember(facts, owner, base, a.selector.includes(":") ? "_:" : "", ["func"]) ?? findMember(facts, owner, base, undefined, ["func"])
+          ?? (withArg ? findMember(facts, owner, withArg[1]!, `${withArg[2]![0]!.toLowerCase()}${withArg[2]!.slice(1)}:`, ["func"]) : undefined);
+        if (!m) continue;
+        // the control: the outlet property that holds it, else the control element itself
+        const outlet = doc.outlets.find((o) => o.destination === a.control && findClass(classOf.get(o.owner)));
+        const outletOwner = outlet ? findClass(classOf.get(outlet.owner)) : undefined;
+        const prop = outlet && outletOwner ? findMember(facts, outletOwner, outlet.property, undefined, ["var"]) : undefined;
+        let source = prop?.id;
+        if (!source) {
+          source = ids.resource(doc.file, a.control);
+          if (!ctx.nodes.has(source)) ctx.nodes.add({ id: source, kind: "resource", name: a.title ?? `${a.element} ${a.control}`, file: doc.file, attrs: { "ib.element": a.element, ...(a.title ? { "ib.title": a.title } : {}) } });
+        }
+        wired.add(m.id);
+        ctx.edge(source, "ios.ib.action", m.id, 0.97, [ev(doc.file, undefined, `<${a.element}${a.title ? ` "${a.title}"` : ""}> action ${a.selector}${a.event ? ` on ${a.event}` : ""}`, owner.name)]);
+      }
+    }
     for (const [file, f] of facts.files) {
-      // @IBAction methods: the type's interface sends events to them
+      // @IBAction methods not found wired in any storyboard / xib: the type's interface sends events to them
       for (const d of f.decls) {
         if (d.k !== "func" || !attrNames(d).has("IBAction")) continue;
         const m = sym.declNode.get(`${file}#${d.i}`);
         const member = m ? sym.memberById.get(m) : undefined;
-        if (member?.owner && isUIType(member.owner)) ctx.edge(member.owner, "ios.ib.action", member.id, 0.95, [ev(file, d.l, "@IBAction", d.n)]);
+        if (member?.owner && isUIType(member.owner) && !wired.has(member.id)) ctx.edge(member.owner, "ios.ib.action", member.id, 0.9, [ev(file, d.l, "@IBAction (wiring not found in a storyboard or xib)", d.n)]);
       }
       for (const s of f.sites) {
         const owner = ownerTypeOf(facts, file, s.d);
@@ -104,6 +137,89 @@ export const notifications: Classifier<IosFacts> = {
   after: ["swift.syntax.decls"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
+    const { sym } = facts;
+    // At run time a notification is its raw name. Names declared as constants resolve to it: members of
+    // `extension Notification.Name` / `extension NSNotification`, constants of project types (`WMFNSNotification.x =
+    // Notification.Name(WMFNotificationName.x.rawValue)`), string raw values of enum cases, locals and properties.
+    type Decl = { iv: string; file: string; d: number; l: number };
+    const extMember = new Map<string, Decl>(); // `Notification.Name.didLogin`, `NSNotification.didLogin` → its initializer
+    for (const [file, f] of facts.files) for (const d of f.decls) {
+      if ((d.k !== "var" && d.k !== "case") || !d.iv) continue;
+      const parent = d.p >= 0 ? f.decls[d.p] : undefined;
+      if (parent?.k === "extension") extMember.set(`${parent.n.replace(/^Foundation\./, "")}.${d.n}`, { iv: d.iv, file, d: d.i, l: d.l });
+    }
+    const unquote = (t: string) => /^"([^"\\]*)"$/.exec(t.trim())?.[1];
+    // the declaration a qualified name `T.m` means: a member of a project type, or of a project extension of any type
+    const qualifiedDecl = (base0: string, m: string, file: string, d: number): Decl | undefined => {
+      const self = /^Self(\.|$)/.test(base0) ? ownerTypeOf(facts, file, d) : undefined; // `Self.x`: the enclosing type
+      const base = self ? base0.replace(/^Self/, self.q) : base0;
+      const r = self && base === self.q ? { id: self.id, external: false } : sym.resolveTypeText(base, file, d);
+      const ty = r && !r.external ? sym.typeById.get(r.id) : undefined;
+      const declOf = (mem: MemberSym | undefined): Decl | undefined => (mem?.decl.iv ? { iv: mem.decl.iv, file: mem.file, d: mem.decl.i, l: mem.decl.l } : undefined);
+      const direct = declOf(ty ? findMember(facts, ty, m, undefined, ["var", "case"]) : undefined);
+      if (direct) return direct;
+      const ext = extMember.get(`${base.replace(/^Foundation\./, "")}.${m}`);
+      if (ext) return ext;
+      // declared in a module the call site does not resolve it from: the one project type of that qualified name with the member
+      const cands = sym.types.filter((t) => t.q === base || t.q.endsWith(`.${base}`)).map((t) => declOf(findMember(facts, t, m, undefined, ["var", "case"]))).filter((x): x is Decl => !!x);
+      return cands.length === 1 ? cands[0] : cands.length > 1 && cands.every((c) => c.iv === cands[0]!.iv) ? cands[0] : undefined;
+    };
+    const identDecl = (ident: string, file: string, d: number, line: number): Decl | undefined => {
+      const b = localBinding(facts.files.get(file)!, d, ident, line);
+      if (b?.v) return { iv: b.v, file, d, l: b.l };
+      const owner = ownerTypeOf(facts, file, d);
+      const m = owner ? findMember(facts, owner, ident, undefined, ["var"]) : undefined;
+      return m?.decl.iv ? { iv: m.decl.iv, file: m.file, d: m.decl.i, l: m.decl.l } : undefined;
+    };
+    /** The string an expression has: a literal, a constant, an enum case's raw value (`X.y.rawValue`). */
+    const stringOf = (text: string, file: string, d: number, line: number, depth = 0): string | undefined => {
+      const t = text.trim().replace(/\.rawValue$/, "");
+      const lit = unquote(t);
+      if (lit !== undefined) return lit;
+      if (depth > 4) return undefined;
+      const q = /^([A-Z][\w.]*)\.([a-zA-Z_]\w*)$/.exec(t);
+      const decl = q ? qualifiedDecl(q[1]!, q[2]!, file, d) : /^(?:self\.)?[a-zA-Z_]\w*$/.test(t) ? identDecl(t.replace(/^self\./, ""), file, d, line) : undefined;
+      if (decl) return stringOf(decl.iv, decl.file, decl.d, decl.l, depth + 1);
+      // a case of a String enum without an explicit raw value: its raw value is its name
+      if (q && /\.rawValue$/.test(text.trim())) {
+        const r = sym.resolveTypeText(q[1]!, file, d);
+        const cands = (r && !r.external ? [sym.typeById.get(r.id)!] : sym.types.filter((x) => x.q === q[1] || x.q.endsWith(`.${q[1]}`))).filter((x) => x?.declKind === "enum" && x.inherits.some((i) => /^(Swift\.)?String$/.test(i.text)));
+        if (cands.some((x) => findMember(facts, x, q[2]!, undefined, ["case"]))) return q[2]!;
+      }
+      return undefined;
+    };
+    /** The notification an expression names. */
+    const resolveText = (text: string, file: string, d: number, line: number, depth = 0): { name: string; system: boolean } | undefined => {
+      const t = text.replace(/\s+/g, " ").replace(/\(\s+/g, "(").replace(/,?\s*\)$/, ")").trim();
+      // a Notification object built in place: its name
+      const object = /^(?:Notification|\.init)\(\s*name:\s*([^,)]+)/.exec(t.replace(/\s+/g, " "));
+      if (object) return resolveText(object[1]!, file, d, line, depth + 1);
+      const built = /^(?:(?:Notification|NSNotification)\.Name|\.init)\(\s*(?:rawValue:\s*)?(.+?)\s*\)$/.exec(t);
+      if (built) {
+        const raw = stringOf(built[1]!, file, d, line, depth);
+        if (raw !== undefined) return { name: raw, system: false };
+        // built from a global string constant declared outside Swift (an Objective-C `NSString *const`): named by it
+        return /^[A-Z]\w+$/.test(built[1]!.trim()) && !identDecl(built[1]!.trim(), file, d, line) ? { name: built[1]!.trim(), system: false } : undefined;
+      }
+      if (depth > 4) return undefined;
+      const member = /^(?:((?:Notification|NSNotification)\.Name|NSNotification|Notification))?\.([a-zA-Z_]\w*)$/.exec(t);
+      if (member) {
+        const decl = extMember.get(`${member[1] ?? "Notification.Name"}.${member[2]}`) ?? extMember.get(`NSNotification.Name.${member[2]}`) ?? extMember.get(`Notification.Name.${member[2]}`);
+        if (decl) return resolveText(decl.iv, decl.file, decl.d, decl.l, depth + 1) ?? { name: member[2]!, system: false };
+        if (!member[1] || /Name$/.test(member[1])) return { name: member[2]!, system: false }; // a Notification.Name member declared outside the workspace
+      }
+      const sys = notificationName(t);
+      if (sys && sys.system) return sys;
+      const q = /^([A-Z][\w.]*)\.([a-zA-Z_]\w*)$/.exec(t);
+      if (q) { const decl = qualifiedDecl(q[1]!, q[2]!, file, d); if (decl) return resolveText(decl.iv, decl.file, decl.d, decl.l, depth + 1); if (sys) return sys; }
+      const ident = /^(?:self\.)?([a-zA-Z_]\w*)$/.exec(t)?.[1];
+      if (ident) {
+        const decl = identDecl(ident, file, d, line);
+        if (decl) return resolveText(decl.iv, decl.file, decl.d, decl.l, depth + 1);
+        if (/^[A-Z]\w*Notification$/.test(ident)) return { name: ident, system: !sym.types.some((x) => x.name === ident) }; // a global name constant (Objective-C, an SDK)
+      }
+      return undefined;
+    };
     const node = (n: { name: string; system: boolean }) => {
       const id = ids.resource("NotificationCenter", n.name);
       if (!ctx.nodes.has(id)) ctx.nodes.add({ id, kind: "resource", name: n.name, attrs: { "ios.notification": n.name, ...(n.system ? { "ios.system": true } : {}) } });
@@ -113,14 +229,15 @@ export const notifications: Classifier<IosFacts> = {
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = sourceOf(facts, file, s.d);
       let type: string | undefined, arg: SArg | undefined;
-      if (s.callee === ".post" && fromCenter(s)) { type = "ios.notification.posts"; arg = s.args.find((a) => a.label === "name") ?? s.args.find((a) => !a.label && /Notification|\.\w+$/.test(a.text)); }
+      if (s.callee === ".post" && fromCenter(s)) { type = "ios.notification.posts"; arg = s.args.find((a) => a.label === "name") ?? s.args.find((a) => !a.label || a.label === "_"); }
       else if (s.callee === ".addObserver" && fromCenter(s)) { type = "ios.notification.observes"; arg = s.args.find((a) => a.label === "name" || a.label === "forName"); }
       else if (s.callee === ".publisher" && /NotificationCenter|notificationCenter/.test(s.base ?? "")) { type = "ios.notification.observes"; arg = s.args.find((a) => a.label === "for"); }
       else if (s.callee === ".notifications" && /NotificationCenter|notificationCenter/.test(s.base ?? "")) { type = "ios.notification.observes"; arg = s.args.find((a) => a.label === "named"); }
-      if (!type || !arg) continue;
-      const n = notificationName(arg.text);
-      if (!n) continue; // a name held in a variable: not resolved here
-      ctx.edge(src, type, node(n), 0.9, [ev(file, s, `${s.callee}(${arg.label ?? "_"}:)`, n.name)]);
+      if (!type || !arg || arg.text.trim() === "nil") continue;
+      const n = resolveText(arg.text, file, s.d, s.l);
+      if (n) { ctx.edge(src, type, node(n), 0.9, [ev(file, s, `${s.callee}(${arg.label ?? "_"}:)`, n.name)]); continue; }
+      // a name only known at run time (a parameter, a computed value): an explicit unknown, not a guess
+      ctx.label(src, "swift.dynamic-reference", 1, [ev(file, s, `${s.callee}(${arg.label ?? "_"}:) with a name known only at run time`, arg.text)], { attrs: { kind: type === "ios.notification.posts" ? "notification posted" : "notification observed", name: arg.text.slice(0, 80), resolved: false } });
     }
   },
 };

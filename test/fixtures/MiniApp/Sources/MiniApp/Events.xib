@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.XIB" version="3.0" toolsVersion="22155" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES">
+    <objects>
+        <placeholder placeholderIdentifier="IBFilesOwner" id="-1" userLabel="File's Owner" customClass="EventsViewController" customModule="MiniApp" customModuleProvider="target">
+            <connections>
+                <outlet property="saveButton" destination="btn-save" id="o1"/>
+            </connections>
+        </placeholder>
+        <placeholder placeholderIdentifier="IBFirstResponder" id="-2" customClass="UIResponder"/>
+        <view contentMode="scaleToFill" id="root">
+            <subviews>
+                <button opaque="NO" contentMode="scaleToFill" id="btn-save">
+                    <state key="normal" title="Cancel"/>
+                    <connections>
+                        <action selector="cancel:" destination="-1" eventType="touchUpInside" id="a1"/>
+                    </connections>
+                </button>
+                <button opaque="NO" contentMode="scaleToFill" id="btn-help">
+                    <state key="normal" title="Help"/>
+                    <connections>
+                        <action selector="showHelp:" destination="-2" eventType="touchUpInside" id="a2"/>
+                    </connections>
+                </button>
+                <button opaque="NO" contentMode="scaleToFill" id="btn-share">
+                    <state key="normal" title="Share"/>
+                    <connections>
+                        <action selector="share:" destination="-1" eventType="touchUpInside" id="a3"/>
+                    </connections>
+                </button>
+            </subviews>
+        </view>
+    </objects>
+</document>

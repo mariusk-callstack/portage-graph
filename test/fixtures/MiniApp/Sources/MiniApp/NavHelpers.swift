@@ -66,3 +66,35 @@ public struct EventsView: View {
   public var body: some View { Button("Save", action: save) }
   func save() {}
 }
+
+extension Notification.Name { static let profileReset = Notification.Name("profile.reset") }
+enum Events { static let refreshed = Notification.Name("events.refreshed") }
+extension EventsViewController {
+  @IBAction func share(_ sender: UIButton) {}
+  @IBAction func archive(_ sender: Any) {}
+  func announce() {
+    let name = Notification.Name("events.local")
+    NotificationCenter.default.post(name: name, object: nil)
+    NotificationCenter.default.post(name: Events.refreshed, object: nil)
+    NotificationCenter.default.post(name: .profileReset, object: nil)
+    NotificationCenter.default.addObserver(self, selector: #selector(refresh), name: Notification.Name("profile.reset"), object: nil)
+  }
+  func forward(_ name: Notification.Name) { NotificationCenter.default.post(name: name, object: nil) }
+}
+
+enum AppConstants { enum Notifications { static let playbackProgress = NSNotification.Name(rawValue: "SJPlaybackProg") } }
+final class ExpiryWatcher {
+  static let expiryDidChange = Notification.Name("AppExpiryDidChange")
+  func emit() {
+    NotificationCenter.default.post(name: AppConstants.Notifications.playbackProgress, object: nil)
+    NotificationCenter.default.post(name: Self.expiryDidChange, object: nil)
+  }
+}
+enum PlayerEvents: String { case replay }
+extension ExpiryWatcher {
+  func replay() {
+    NotificationCenter.default.post(name: NSNotification.Name(
+      rawValue: PlayerEvents.replay.rawValue
+    ), object: nil)
+  }
+}

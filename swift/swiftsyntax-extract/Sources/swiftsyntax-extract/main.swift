@@ -33,6 +33,8 @@ struct Decl: Encodable {
   var mods: [String]? = nil
   var t: String? = nil
   var `init`: Init? = nil
+  /// The initializer's text, kept only for values that name an event (a Notification.Name).
+  var iv: String? = nil
   var computed: Bool? = nil
   var hasInit: Bool? = nil
   var params: [Param]? = nil
@@ -80,6 +82,17 @@ struct Binding: Encodable {
   /// `let x = store.read { tx in Y.load(tx) }`: what the trailing closure returns (its single expression), as a
   /// binding of its own, for when the call itself says nothing about the type (a generic `read<T>`).
   var inner: [Binding]? = nil
+  /// The initializer's text, kept only for values that name an event (a Notification.Name).
+  var v: String? = nil
+}
+
+/// Initializer text worth keeping: a notification name (`Notification.Name("x")`, `.didLogin`, `UIApplication.didBecomeActiveNotification`).
+func eventNameText(_ text: String, type: String?) -> String? {
+  let t = text.trimmingCharacters(in: .whitespacesAndNewlines)
+  // a plain string literal: a name constant something else may build a notification name from
+  if t.count <= 160, t.hasPrefix("\""), t.hasSuffix("\""), !t.contains("\\(") { return t }
+  if t.contains("Notification") || t.contains(".Name(") || (type ?? "").contains("Notification") || (type ?? "").hasSuffix(".Name") { return String(t.prefix(160)) }
+  return nil
 }
 /// Where a value goes: returned by a declaration (`ret`), assigned to a name (`set`), or put in an array with a name (`add`).
 struct Flow: Encodable { var d: Int; var k: String; var n: String? = nil; var l: Int; var v: Arg }
@@ -317,6 +330,8 @@ final class Extractor: SyntaxVisitor {
     for e in n.elements {
       addDecl("case", e.name.text, e) { d in
         if let pc = e.parameterClause { d.params = pc.parameters.map { Param(l: $0.firstName?.text, n: $0.firstName?.text ?? "_", t: $0.type.trimmedDescription) } }
+        // a string raw value (`case didChange = "WMFDidChange"`): the value a name built from `.rawValue` has
+        if let rv = e.rawValue?.value, rv.is(StringLiteralExprSyntax.self) { d.iv = String(rv.trimmedDescription.prefix(160)) }
       }
       if let pc = e.parameterClause { for p in pc.parameters { typeRefs(p.type, region: nil) } }
     }
@@ -342,7 +357,7 @@ final class Extractor: SyntaxVisitor {
         guard let id = b.pattern.as(IdentifierPatternSyntax.self) else { continue }
         var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0, e: scopeEnd(n))
         bd.t = b.typeAnnotation?.type.trimmedDescription
-        if let v = b.initializer?.value { describeValue(v, into: &bd); if v.is(ArrayExprSyntax.self) { recordFlow("add", id.identifier.text, v) } else if v.is(IfExprSyntax.self) || v.is(SwitchExprSyntax.self) || v.is(TernaryExprSyntax.self) { recordFlow("set", id.identifier.text, v) } }
+        if let v = b.initializer?.value { bd.v = eventNameText(v.trimmedDescription, type: bd.t); describeValue(v, into: &bd); if v.is(ArrayExprSyntax.self) { recordFlow("add", id.identifier.text, v) } else if v.is(IfExprSyntax.self) || v.is(SwitchExprSyntax.self) || v.is(TernaryExprSyntax.self) { recordFlow("set", id.identifier.text, v) } }
         out.bindings.append(bd)
       }
       varDepth.append(false)
@@ -368,6 +383,7 @@ final class Extractor: SyntaxVisitor {
       let i = addDecl("var", id.identifier.text, n) { d in
         d.attrs = a; d.mods = self.mods(n.modifiers); d.t = b.typeAnnotation?.type.trimmedDescription; d.`init` = ini
         d.computed = computed ? true : nil; d.bodyRoot = bodyRoot
+        if let v = b.initializer?.value { d.iv = eventNameText(v.trimmedDescription, type: b.typeAnnotation?.type.trimmedDescription) }
         d.hasInit = b.initializer != nil ? true : nil
         if n.bindingSpecifier.text == "let" { d.mods = (d.mods ?? []) + ["let"] }
       }

@@ -90,8 +90,8 @@ A node carries four kinds of data:
 On iOS, the new ones are:
 - target-action (`addTarget`, `UIBarButtonItem(target:action:)`, gesture recognizers, `#selector`);
 - `Button(action: method)`;
-- `@IBAction`;
-- NotificationCenter posts and observes, each notification name a node;
+- `@IBAction`, wired from the control that sends it in the storyboard or xib (its outlet property, or the control element itself);
+- NotificationCenter posts and observes. Each notification is a node named by its raw name, resolved through constants, enum raw values, extension members, locals and properties. A name known only at run time is a `swift:DynamicReference`;
 - `navigationDestination(for:)` route registration;
 - the public interface of each module.
 

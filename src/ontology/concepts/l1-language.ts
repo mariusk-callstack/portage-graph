@@ -137,7 +137,7 @@ export const L1_CONCEPTS: Concept[] = [
     definition: "Code that reaches a class, selector, key, nib or resource by a name at runtime (NSClassFromString, NSSelectorFromString, perform / responds(to:) without #selector, value(forKey:), Mirror, UINib(nibName:), UIImage(named:), Image(\"…\"), NSLocalizedString). Attributes: `kind`, `name` when it is a literal, `resolved` whether the literal names something in the workspace. An unresolved one is an explicit unknown: the target is not guessed.",
     appliesTo: ["type", "function", "property", "file"], parents: [],
     detection: [{ method: "syntax", reliability: "exact", how: "call sites of runtime-name APIs; literal arguments matched to declarations and resources" }],
-    classifiers: ["swift.dynamic-references"], examples: ["NSClassFromString(className)", "UIImage(named: \"logo\")"],
+    classifiers: ["swift.dynamic-references", "ios.notifications"], examples: ["NSClassFromString(className)", "UIImage(named: \"logo\")", "NotificationCenter.default.post(name: name, object: nil)"],
   },
   {
     id: "swift.unresolved", layer: "L1.language", scope: "ios", name: "Unresolved symbol",
