@@ -38,8 +38,11 @@ function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number)
     else if (o && INHERITED[first] && ctx.hasLabel(o.id, "ios.uikit.view-controller")) cur = sym.resolveTypeText(INHERITED[first]!, file, d);
   }
   if (!cur) { const t = typeOfIdent(facts, file, d, first, line); if (t) cur = { id: t.id, external: false, confidence: 0.9, via: "syntax" }; }
+  // the chain's start cannot be typed (`segue.destination.popoverPresentationController`): a UIKit property it ends with
+  // still names the type (`popoverPresentationController` is always a UIPopoverPresentationController)
+  const tail = parts.length > 1 ? INHERITED[parts[parts.length - 1]!] : undefined;
   for (const p of parts.slice(1)) {
-    if (!cur) return undefined;
+    if (!cur) return tail ? sym.resolveTypeText(tail, file, d) : undefined;
     if (cur.external) { cur = INHERITED[p] ? sym.resolveTypeText(INHERITED[p]!, file, d) : undefined; continue; }
     const t = sym.typeById.get(cur.id);
     const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined;
