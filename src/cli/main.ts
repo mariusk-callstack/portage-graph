@@ -28,11 +28,11 @@ const fail = (code: number, msg: string): never => { process.stderr.write(msg + 
 const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; detected per workspace)
 
   detect [--root <dir>]                                 which platforms the workspace holds (and recognised ones not supported yet)
-  prepare --root <dir> [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
+  prepare [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into ~/.portage-graph/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
-  build --root <dir> [--delta] [--workspace name] [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
+  build [--root <dir>] [--delta] [--workspace name] [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
                                                        read-only: never runs the project's build; uses the index prepare recorded
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
@@ -46,6 +46,11 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
   ontology [--check]                                   vocabulary sizes; --check validates
   docs --out <dir>                                     regenerate the catalogs from the ontology data
   schema [--out docs/schema]                           JSON Schemas of the snapshot, claims and delta formats (from the Zod contract)
+  view [--root <dir> | --graph <file>] [--start <id|name>] [--port 4173] [--host 127.0.0.1] [--open]
+                                                       explore the built graph in a browser: search, expand on demand, labels with
+                                                       claims and evidence, relationships by type, paths, unknowns, source snippets
+  view --html <file> [--start <id|name>] [--depth 2] [--max-nodes 400] [--view v]
+                                                       a self-contained HTML explorer of one subgraph (no server)
   mcp [--root <dir>] [--index <store>]                  MCP server on stdio: builds once, answers from memory, rebuilds incrementally after changes
   build ... [--no-cache]                                incremental by default: unchanged files and an unchanged index store are reused (<root>/.portage/cache)
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
@@ -54,7 +59,7 @@ Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --j
 
 async function loadGraph() {
   const file = flag("graph") ?? join(resolve(flag("root") ?? "."), ".portage", "graph", "graph.ndjson");
-  if (!existsSync(file)) fail(3, `no graph at ${file}: run \`portage-graph build --root <dir>\` first`);
+  if (!existsSync(file)) fail(3, `no graph at ${file}: run \`portage-graph build\` in the workspace (or --root <dir>) first`);
   const r = await readSnapshot(file);
   const view = flag("view");
   if (view === undefined) return r;
@@ -66,7 +71,7 @@ const nodeLine = (n: MaterialNode) => `${n.id}  ${n.labels.filter((l) => l.layer
 async function main() {
   switch (cmd) {
     case "prepare": {
-      const root = resolve(flag("root") ?? fail(2, "prepare needs --root"));
+      const root = resolve(flag("root") ?? ".");
       const det = detectPlatforms(root);
       for (const u of det.unsupported) process.stderr.write(`platform ${u.name} detected (${u.evidence}) but not supported yet\n`);
       const packs = resolvePacks(flag("platform") ? [flag("platform") as PlatformId] : det.packs.map((d) => d.pack)).filter((p) => p.prepare);
@@ -103,12 +108,38 @@ async function main() {
       return;
     }
     case "build": {
-      const root = flag("root") ?? fail(2, "build needs --root");
+      const root = flag("root") ?? ".";
       const disable = flag("disable")?.split(",");
       const r = await build(root, { cache: !bool("no-cache"), ...(bool("delta") ? { delta: true } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "review.json"), JSON.stringify(r.review, null, 1));
+      return;
+    }
+    case "view": {
+      const file = flag("graph") ?? join(resolve(flag("root") ?? "."), ".portage", "graph", "graph.ndjson");
+      if (!existsSync(file)) fail(3, `no graph at ${file}: run \`portage-graph build\` in the workspace (or --root <dir>) first`);
+      process.stderr.write(`loading ${file}…\n`);
+      const t0 = performance.now();
+      const { header, graph } = await readSnapshot(file);
+      const claimsFile = join(file, "..", "claims.ndjson");
+      const src = { graph, header, ...(existsSync(claimsFile) ? { claimsFile } : {}), ...(flag("root") ? { root: resolve(flag("root")!) } : {}) };
+      process.stderr.write(`${graph.order} nodes, ${graph.size} edges in ${Math.round(performance.now() - t0)} ms\n`);
+      const html = flag("html");
+      if (html) {
+        const { exportHtml } = await import("../viewer/export.js");
+        const v = flag("view") as "full" | "source" | "platform" | "application" | undefined;
+        const r = await exportHtml({ ...src, ...(flag("start") ? { start: flag("start")! } : {}), ...(flag("depth") ? { depth: Number(flag("depth")) } : {}), ...(flag("max-nodes") ? { maxNodes: Number(flag("max-nodes")) } : {}), ...(v ? { view: v } : {}), tests: !bool("no-tests"), out: resolve(html) });
+        out({ out: r.out, bytes: r.bytes, nodes: r.nodes, edges: r.edges, start: r.start, truncated: r.truncated }, () => `${r.out}: ${r.nodes} nodes, ${r.edges} edges, ${(r.bytes / 1024).toFixed(0)} KiB${r.truncated ? " (cut at the node budget)" : ""}`);
+        return;
+      }
+      const { startViewer } = await import("../viewer/server.js");
+      const v = await startViewer({ ...src, port: Number(flag("port") ?? 4173), host: flag("host") ?? "127.0.0.1", ...(flag("start") ? { start: flag("start")! } : {}) });
+      process.stderr.write(`Portage Graph viewer: ${v.url}  (Ctrl+C to stop)\n`);
+      if (bool("open")) { const { spawn } = await import("node:child_process"); spawn(process.platform === "darwin" ? "open" : "xdg-open", [v.url], { stdio: "ignore", detached: true }).unref(); }
+      const stop = () => { v.close().finally(() => process.exit(0)); };
+      process.on("SIGINT", stop); process.on("SIGTERM", stop);
+      await new Promise(() => {});
       return;
     }
     case "mcp": {

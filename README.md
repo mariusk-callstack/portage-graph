@@ -42,8 +42,10 @@ npx tsx src/cli/main.ts neighbors ProjectPageViewController --view application  
 npx tsx src/cli/main.ts neighbors CountriesList --types app.navigates-to,app.renders --depth 2
 npx tsx src/cli/main.ts path MainApp CountryDetails
 npx tsx src/cli/main.ts disputes
+npx tsx src/cli/main.ts view --root path/to/App --open                 # explore the built graph in a browser (see Viewer)
 npx tsx src/cli/main.ts ontology --check
 npx tsx src/cli/main.ts docs --out docs                          # regenerate the catalogs (status from eval/emission.json)
+# --root defaults to the current directory in every command: inside the workspace, `prepare`, `build`, `view` need no flags
 ```
 
 The graph is written to `<root>/.portage/graph/` (or `--out`):
@@ -130,6 +132,7 @@ src/platform/     platform pack interface, registry, detection, pack composition
 src/unify/        shared unification engine (rules → unified labels; platforms supply rule conditions)
 src/ios/          the iOS pack: project reader, framework table, symbol table + resolver, extraction, prepare, iOS classifiers
 src/graph/        Graphology-backed WorkspaceGraph with label/kind indexes, typed traversal, NDJSON snapshots
+src/viewer/       `view`: read-only HTTP API over the graph, claims and sources; browser app in web/ (plain JS, no build); HTML export
 src/build.ts      pipeline;  src/cli/main.ts  CLI;  src/docs/render.ts  catalog generator
 swift/            swiftsyntax-extract (scope-aware syntax facts), indexstore-extract (compiler index reader)
 eval/             truth (independent), scorer, edge evaluation, sampled judgments, RESULTS.md
@@ -137,6 +140,19 @@ test/             ontology validation, reconciliation policy, framework table, e
 ```
 
 `npm test` runs the ontology validator, the reconciliation cases, the framework-table consistency check, and an end-to-end build of `test/fixtures/MiniApp`.
+
+## Viewer
+
+`portage-graph view [--root <app> | --graph <graph.ndjson>] [--start <id|name>] [--port 4173] [--open]` serves a local, read-only explorer of a built graph (127.0.0.1 only; foreign `Host` headers refused). It loads the snapshot into memory (Kickstarter, 46k nodes and 150k edges: under a second) and answers from it.
+
+- **Start anywhere.** The overview lists the workspace, projects and targets, every screen, every label by layer and every relationship type with counts; any label opens the list of nodes carrying it (descendants included). Search takes names, ids, qualified names and paths, and `label:Screen`, `label:swiftui:View`, `kind:file` filters.
+- **Expand on demand.** Double-click expands the most meaningful relationships both ways (higher layers first; members, references and macro expansions last). The panel lists a node's relationships by type and direction, with trusted, untrusted and denied counts; each type can be drawn or listed on its own. Edges added later are connected to everything already on the canvas.
+- **Four views over one store.** Full, source (L0+L1), platform (L2+L3) and application (L4, platform edges read as their unified type and lifted from members to their types), with or without test code. Switching keeps the canvas and redraws its edges.
+- **Everything behind a finding.** Node labels grouped by the six dimensions (the deferred behavioural one says so), each with status, confidence, basis, layer, classifiers, `from`, reason and attributes, and its claims from `claims.ndjson` (classifier, polarity, group, evidence sites). Edges show the relationship definition, what it refines, status, `occurs`, variant, evidence sites (conditional ones say under what) and claims. Evidence and declarations open the source lines in place.
+- **Paths and unknowns.** Shortest path between two nodes (directed or not, optionally through untrusted edges, optionally limited to types). The Unknowns panel lists untrusted labels and edges, denied edges, dynamic references and unresolved symbols.
+- **Canvas.** Fill colour is the node's highest trusted layer, shape its kind, a red / amber ring an untrusted label; edge colour is the relationship family (click a family in the legend to hide it), dashed `~` inferred, dotted `?` may happen. Drag to pin, right-click for expand / collapse / focus / path / remove; `/` search, `e` expand, `f` fit, Delete removes.
+
+`portage-graph view --html out.html [--start <id|name>] [--depth 2] [--max-nodes 400] [--view application]` writes one self-contained file of a subgraph (breadth-first around the start, highest layers first, cut at the node budget; the whole view when it fits) with every panel, claim and source snippet inside it: it opens from disk, no server.
 
 ## MCP server
 
