@@ -30,7 +30,7 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
   detect [--root <dir>]                                 which platforms the workspace holds (and recognised ones not supported yet)
   prepare --root <dir> [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
-                                                       build the compiler index into <dir>/.portage/derived (runs xcodebuild:
+                                                       build the compiler index into ~/.portage-graph/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
   build --root <dir> [--delta] [--workspace name] [--platform ios] [--index <DataStore|DerivedData>] [--no-recorded-index] [--out <dir>] [--disable a,b]
                                                        read-only: never runs the project's build; uses the index prepare recorded

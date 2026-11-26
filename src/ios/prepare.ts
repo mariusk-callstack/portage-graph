@@ -8,7 +8,8 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, relative } from "node:path";
+import { basename, join, relative, resolve as resolvePath } from "node:path";
+import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { findDataStore } from "./index/indexstore.js";
 import { classifyProject } from "./project/project-kind.js";
@@ -55,6 +56,8 @@ export interface PrepareOptions {
   chooseScheme?: (candidates: SchemeCandidate[], auto: string, totalSwiftFiles: number) => Promise<string>;
   log?: (m: string) => void;
   signal?: AbortSignal;
+  /** Build the root Package.swift even when a workspace or project is present (set by the SDK fallback). */
+  packageOnly?: boolean;
 }
 
 export interface PrepareResult { record: IndexRecord; recordPath: string; log: string }
@@ -71,6 +74,23 @@ export function buildContainer(root: string, xcodeprojs: string[], kind?: string
   if (proj) return { args: ["-project", proj], label: proj };
   if (existsSync(join(root, "Package.swift"))) return { args: [], label: "Package.swift" };
   return undefined;
+}
+
+/** The root Package.swift as a build container. With a workspace or project next to it xcodebuild would pick that one,
+ *  so the package is opened through a workspace in .portage/ that references the repository folder (as Xcode does). */
+export function packageContainer(root: string, dir: string): { args: string[]; label: string } {
+  if (!readdirSync(root).some((e) => e.endsWith(".xcworkspace") || e.endsWith(".xcodeproj"))) return { args: [], label: "Package.swift" };
+  const ws = join(dir, "package.xcworkspace");
+  mkdirSync(ws, { recursive: true });
+  writeFileSync(join(ws, "contents.xcworkspacedata"), `<?xml version="1.0" encoding="UTF-8"?>\n<Workspace version = "1.0">\n   <FileRef location = "group:..">\n   </FileRef>\n</Workspace>\n`);
+  return { args: ["-workspace", relative(root, ws)], label: "Package.swift" };
+}
+
+/** Where prepare builds a repository: ~/.portage-graph/derived/<folder>-<hash of the absolute path> (PORTAGE_GRAPH_HOME overrides ~/.portage-graph). */
+export function derivedDir(root: string): string {
+  const home = process.env.PORTAGE_GRAPH_HOME ?? join(homedir(), ".portage-graph");
+  const abs = resolvePath(root);
+  return join(home, "derived", `${basename(abs).replace(/[^\w.-]/g, "_")}-${createHash("sha256").update(abs).digest("hex").slice(0, 10)}`);
 }
 
 /** Swift files each shared / user scheme compiles (its BuildAction targets through target membership). */
@@ -178,7 +198,23 @@ export function bytesIn(pid: number): Promise<number | undefined> {
   }));
 }
 
-/** Run xcodebuild; stop it when it neither prints nor downloads for `stallMs` (an authorisation prompt or a dead download). */
+/** CPU in use (percent, summed) by a process's descendants: a build script compiling a tool prints nothing for minutes. */
+export function descendantsCpu(pid: number): Promise<number | undefined> {
+  return new Promise((r) => execFile("ps", ["-A", "-o", "pid=,ppid=,%cpu="], { timeout: 15_000, maxBuffer: 1 << 24 }, (err, stdout) => {
+    if (err) return r(undefined);
+    const kids = new Map<number, number[]>(); const cpu = new Map<number, number>();
+    for (const l of stdout.split("\n")) {
+      const [a, b, c] = l.trim().split(/\s+/).map(Number);
+      if (!Number.isFinite(a) || !Number.isFinite(b)) continue;
+      (kids.get(b!) ?? kids.set(b!, []).get(b!)!).push(a!); cpu.set(a!, c ?? 0);
+    }
+    let sum = 0; const stack = [...(kids.get(pid) ?? [])];
+    while (stack.length) { const x = stack.pop()!; sum += cpu.get(x) ?? 0; stack.push(...(kids.get(x) ?? [])); }
+    r(sum);
+  }));
+}
+
+/** Run xcodebuild; stop it when it neither prints, downloads nor computes for `stallMs` (an authorisation prompt or a dead download). */
 function xcodebuild(root: string, args: string[], log: string, stallMs: number, signal?: AbortSignal): Promise<{ code: number; lastLine: string }> {
   return new Promise((resolveP) => {
     const out = createWriteStream(log, { flags: "a" });
@@ -190,8 +226,12 @@ function xcodebuild(root: string, args: string[], log: string, stallMs: number, 
     const check = async () => {
       const b = p.pid === undefined ? undefined : await bytesIn(p.pid);
       if (finished) return;
-      if (b !== undefined && b > seen) { out.write(`[portage-graph] quiet for ${Math.round(stallMs / 60_000)} min but still downloading (${(b / 1e6).toFixed(0)} MB)\n`); seen = b; arm(); }
-      else stop();
+      if (b !== undefined && b > seen) { out.write(`[portage-graph] quiet for ${Math.round(stallMs / 60_000)} min but still downloading (${(b / 1e6).toFixed(0)} MB)\n`); seen = b; arm(); return; }
+      // a prompt waiting for an answer sits at 0% CPU; a script compiling a build tool does not
+      const c = p.pid === undefined ? undefined : await descendantsCpu(p.pid);
+      if (finished) return;
+      if (c !== undefined && c >= 20) { out.write(`[portage-graph] quiet for ${Math.round(stallMs / 60_000)} min but still computing (${c.toFixed(0)}% CPU)\n`); arm(); return; }
+      stop();
     };
     const arm = () => { clearTimeout(quiet); quiet = setTimeout(() => void check(), stallMs); };
     const onData = (d: Buffer) => { arm(); const l = d.toString().split("\n").map((x) => x.trim()).filter(Boolean).at(-1); if (l) lastLine = l; };
@@ -237,13 +277,15 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     return { record: full, recordPath: indexRecordPath(root), log };
   };
 
-  const container = opts.workspace ? { args: ["-workspace", opts.workspace], label: opts.workspace } : opts.project ? { args: ["-project", opts.project], label: opts.project } : buildContainer(root, facts.xcodeprojs, kind.primary);
+  const container = opts.packageOnly ? packageContainer(root, dir) : opts.workspace ? { args: ["-workspace", opts.workspace], label: opts.workspace } : opts.project ? { args: ["-project", opts.project], label: opts.project } : buildContainer(root, facts.xcodeprojs, kind.primary);
   if (!container) return record({ status: "failed", container: "-", scheme: "-", action: "-", errors: ["no Xcode workspace, project or Package.swift to build"], notes: [], projectChanged: [] });
   if ("bazel" in container && container.bazel) return record({ status: "failed", container: "Bazel", scheme: "-", action: "-", errors: ["a Bazel project: portage-graph does not run Bazel; build uses syntax only"], notes: [], projectChanged: [] });
 
   // schemes from the scheme files on disk (xcodebuild -list resolves every package first: minutes on large apps)
   const onlyProject = container.args[0] === "-project" ? container.args[1] : undefined;
-  const coverage = schemeCoverage(root, facts, onlyProject);
+  // a root Package.swift builds only its own schemes: scheme files of nested example projects name schemes it does not have
+  const isPackage = container.label === "Package.swift";
+  const coverage = isPackage ? new Map<string, number>() : schemeCoverage(root, facts, onlyProject);
   let schemes = [...coverage.keys()].sort();
   if (!schemes.length) {
     try {
@@ -269,7 +311,9 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
   if (!scheme) return record({ status: "failed", container: container.label, scheme: "-", action: "-", errors: ["no scheme to build"], notes: [], projectChanged: [] });
 
   // A store holding records from two schemes mixes symbol identities: start clean when the scheme or container changes.
-  const derived = join(dir, "derived");
+  // DerivedData lives outside the repository, as Xcode's own does: a build phase that walks the repository (SwiftLint,
+  // SwiftGen, a `find .`) would otherwise see the package checkouts and build products and fail on them
+  const derived = derivedDir(root);
   try {
     const prev = JSON.parse(readFileSync(indexRecordPath(root), "utf8")) as IndexRecord;
     if (prev.scheme !== scheme || prev.container !== container.label) rmSync(derived, { recursive: true, force: true });
@@ -289,7 +333,7 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     { test: /range of supported deployment target versions is ([\d.]+)/, fix: (a, t) => { const min = /range of supported deployment target versions is ([\d.]+)/.exec(t)?.[1]; return min ? [...a, `IPHONEOS_DEPLOYMENT_TARGET=${min}`] : undefined; }, note: "deployment target below what this Xcode supports: raised for the index build only" },
   ];
   const stallMs = (opts.stallMinutes ?? 10) * 60_000;
-  log0(`prepare: xcodebuild ${scheme} (${container.label}) → ${relative(root, derived)} (log ${relative(root, log)})`);
+  log0(`prepare: xcodebuild ${scheme} (${container.label}) → ${derived} (log ${relative(root, log)})`);
   let action = "build-for-testing";
   let { code, lastLine } = await xcodebuild(root, [...common, action], log, stallMs, opts.signal);
   for (const r of RETRIES) {
@@ -316,19 +360,45 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     // a scheme without a test action, or broken test targets: the plain build still indexes the shipped code
     action = "build";
     log0("prepare: build-for-testing failed; trying a plain build");
+    // the last attempt keeps compiling after an error: one missing input (an app icon outside the repository, a
+    // generated file) otherwise stops the target before its Swift compiles, and the index stays empty for it
+    ({ code, lastLine } = await xcodebuild(root, [...common, "-IDEBuildingContinueBuildingAfterErrors=YES", action], log, stallMs, opts.signal));
+    if (code !== 0) notes.push("the build failed; it continued past the errors, so the index covers what compiled");
+  }
+  if (code === 0 && action === "build-for-testing" && !findDataStore(derived)) {
+    // seen with Xcode 27 on a scheme whose test action runs a test plan: build-for-testing succeeds and writes no index
+    // store; a plain build (incremental here) does
+    log0("prepare: build-for-testing wrote no index store; indexing with a plain build");
+    action = "build";
     ({ code, lastLine } = await xcodebuild(root, [...common, action], log, stallMs, opts.signal));
+    notes.push("build-for-testing wrote no index store (a scheme testing through a test plan): indexed with a plain build");
   }
   const after = await gitChanges(root);
   const projectChanged = before && after ? after.filter((l) => !before.includes(l)) : [];
   const text = readFileSync(log, "utf8");
-  if (code !== 0 && !opts.trustMacros && /must be enabled before it can be used|Macro "[^"]+" from package/i.test(text)) notes.push("the project uses macros / package plugins Xcode wants trusted: run prepare with --trust-macros if you accept running them");
+  const untrusted = code !== 0 && !opts.trustMacros && /must be enabled before it can be used|Macro "[^"]+" from package|Validate plug-in/i.test(text);
+  if (untrusted) notes.push("the project uses macros / package plugins Xcode wants trusted: run prepare with --trust-macros if you accept running them");
   if (code !== 0 && /missing Metal Toolchain/i.test(text)) notes.push("run `xcodebuild -downloadComponent MetalToolchain` once, then prepare again");
-  const errors = code === 0 ? [] : code === STALLED ? [`the build stalled (no output, nothing downloaded for ${stallMs / 60_000} min) at "${lastLine.slice(0, 120)}": often a macOS prompt waiting for an answer`] : [...new Set(text.split("\n").filter((l) => /\berror:/.test(l)).map((l) => l.replace(root + "/", "").trim()))].slice(0, 6);
+  // errors of the last attempt only: the log holds every attempt, and an earlier one's errors may be what a retry fixed
+  const lastRun = text.slice(Math.max(0, text.lastIndexOf("\n$ xcodebuild ") + 1));
+  const errors = code === 0 ? [] : code === STALLED ? [`the build stalled (no output, nothing downloaded for ${stallMs / 60_000} min) at "${lastLine.slice(0, 120)}": often a macOS prompt waiting for an answer`] : [...new Set(lastRun.split("\n").filter((l) => /\berror:/.test(l)).map((l) => l.replace(root + "/", "").trim()))].slice(0, 6);
   // a failing build script prints no `error:` line: report what it printed and which phase failed
-  if (code !== 0 && code !== STALLED && !errors.length) errors.push(...scriptFailures(text, root));
+  if (code !== 0 && code !== STALLED && !errors.length) errors.push(...scriptFailures(lastRun, root));
+  // an untrusted plugin fails validation without an `error:` line
+  if (untrusted && !errors.length) errors.push(...[...new Set(text.split("\n").filter((l) => /^\s*Validate plug-in/.test(l)).map((l) => `${l.trim()} failed: not trusted (--trust-macros)`))].slice(0, 3));
   // a failed build can still leave a partial index for the files it compiled: record it, build uses it
   const store = findDataStore(derived);
   if (code === 0 && opts.prune) { rmSync(join(derived, "Build"), { recursive: true, force: true }); notes.push("build products removed (--prune): the index is kept, the next prepare is not incremental"); }
+  // an SDK whose workspace or project does not build (an example app's package graph, a demo's setup) usually still
+  // builds as its own package: that indexes the library itself
+  if (code !== 0 && code !== STALLED && !opts.packageOnly && !opts.workspace && !opts.project && !opts.scheme && kind.primary === "sdk"
+    && container.label !== "Package.swift" && existsSync(join(root, "Package.swift"))) {
+    log0(`prepare: ${container.label} did not build; this is an SDK with a root Package.swift, building the package`);
+    const r = await prepareIndex(root, { ...opts, packageOnly: true });
+    r.record.notes.unshift(`${container.label} (scheme ${scheme}) did not build: ${errors[0] ?? "see the log"}; built the root Package.swift instead`);
+    writeFileSync(indexRecordPath(root), JSON.stringify(r.record, null, 1));
+    return r;
+  }
   const commit = await gitCommit(root);
   const swift = facts.files.filter((f) => f.endsWith(".swift"));
   return record({

@@ -32,3 +32,25 @@ export function readObjc(root: string, file: string): ObjcDecl[] {
   }
   return out;
 }
+
+/** C header directories of the SDK: `#import <sys/types.h>` names a header folder, not a module. */
+const C_HEADER_DIRS = new Set(["sys", "netinet", "netinet6", "arpa", "mach", "mach-o", "objc", "net", "dispatch", "xpc", "malloc", "machine",
+  "libxml", "libxml2", "uuid", "pthread", "secure", "i386", "arm", "arm64", "architecture", "bsm", "copyfile", "hfs", "kern", "libDER", "nfs", "protocols", "rpc", "rpcsvc", "servers", "simd", "unicode", "uuid", "_types", "ifaddrs", "corecrypto"]);
+
+export interface ObjcImport { m: string; l: number }
+
+/** Module imports of an Objective-C file: `@import X;`, and `#import <X/Header.h>` / `#include <X/…>` (framework style). Quoted imports are files, not modules. */
+export function readObjcImports(root: string, file: string): ObjcImport[] {
+  let src: string;
+  try { src = strip(readFileSync(join(root, file), "utf8")); } catch { return []; }
+  const out: ObjcImport[] = [];
+  const seen = new Set<string>();
+  const lines = src.split("\n");
+  lines.forEach((line, i) => {
+    const m = /^\s*@import\s+([A-Za-z_]\w*)/.exec(line) ?? /^\s*#\s*(?:import|include)\s*<([A-Za-z_][\w+-]*)\//.exec(line);
+    if (!m || C_HEADER_DIRS.has(m[1]!) || seen.has(m[1]!)) return;
+    seen.add(m[1]!);
+    out.push({ m: m[1]!, l: i + 1 });
+  });
+  return out;
+}

@@ -1,3 +1,6 @@
+import { spawnSync } from "node:child_process";
+import { readdirSync } from "node:fs";
+import { join } from "node:path";
 // Framework knowledge as data: external (SDK and third-party) types, their module, whether they are classes or
 // protocols, and the ontology concepts a project type gets by reaching them in its supertype closure. The compiler
 // index does not contain the SDK's own hierarchy, so the table carries the parts that matter (UITableView is a
@@ -169,7 +172,28 @@ export const APPLE_MODULES = new Set(["SwiftUI", "SwiftUICore", "UIKit", "Founda
   "UniformTypeIdentifiers", "LinkPresentation", "QuickLook", "QuickLookThumbnailing", "PDFKit", "PencilKit", "Accelerate", "AudioToolbox", "MediaPlayer",
   "BackgroundTasks", "CallKit", "NaturalLanguage", "Speech", "SystemConfiguration", "TipKit", "StoreKitTest", "MusicKit", "ShazamKit", "TabularData",
   "RegexBuilder", "Social", "Messages", "WatchConnectivity", "ImageIO", "CoreServices", "CoreFoundation", "CoreVideo", "CoreMedia", "CoreAudio", "Accessibility",
-  "SwiftUIIntrospect", "GroupActivities", "DeveloperToolsSupport", "Translation", "FoundationModels", "_Concurrency", "Synchronization", "simd", "zlib", "Compression"]);
+  "GroupActivities", "DeveloperToolsSupport", "Translation", "FoundationModels", "_Concurrency", "Synchronization", "simd", "zlib", "Compression"]);
+
+let sdkModules: Set<string> | undefined;
+/** Modules the iOS SDK ships (its frameworks, Swift modules and the clang modules apps import), read once from the
+ *  installed SDK; empty when Xcode is not there, and the table above still applies. */
+function readSdkModules(): Set<string> {
+  const out = new Set(["CommonCrypto", "libkern", "os", "sqlite3", "MachO", "Darwin", "zlib", "libxml2"]);
+  try {
+    const sdk = spawnSync("xcrun", ["--sdk", "iphonesimulator", "--show-sdk-path"], { encoding: "utf8", timeout: 20_000 }).stdout.trim();
+    if (!sdk) return out;
+    for (const [dir, ext] of [["System/Library/Frameworks", ".framework"], ["System/Library/SubFrameworks", ".framework"], ["usr/lib/swift", ".swiftmodule"]] as const) {
+      try { for (const e of readdirSync(join(sdk, dir))) if (e.endsWith(ext)) out.add(e.slice(0, -ext.length)); } catch { /* not in this SDK */ }
+    }
+  } catch { /* no Xcode */ }
+  return out;
+}
+/** Whether a module is Apple's: the table, else the installed SDK. */
+export function isAppleModule(m: string): boolean {
+  if (APPLE_MODULES.has(m)) return true;
+  sdkModules ??= readSdkModules();
+  return sdkModules.has(m);
+}
 
 /** Data APIs (for data-source roles), by the external names a type references. */
 export const DATA_API = {

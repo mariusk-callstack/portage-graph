@@ -6,7 +6,7 @@ import type { Evidence } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import type { IosFacts } from "../extract.js";
 import { ensureExternal } from "../extract.js";
-import { APPLE_MODULES } from "../frameworks.js";
+import { isAppleModule } from "../frameworks.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 /** Evidence at a line, or at a syntax position (a reference or call site: line and column, so a site inside a partly conditional line is placed exactly). */
@@ -136,7 +136,7 @@ function buildStructure(ctx: Ctx, origin: "xcode" | "swiftpm") {
   if (origin === "xcode") {
     // external modules
     for (const n of ctx.nodes.all()) if (n.kind === "external" && n.id.startsWith("xm:")) {
-      const apple = APPLE_MODULES.has(n.name);
+      const apple = isAppleModule(n.name);
       ctx.label(n.id, apple ? "build.external-module.apple" : "build.external-module.package", apple ? 0.99 : 0.85, [ev(undefined, undefined, apple ? "iOS SDK module list" : "imported, not built from workspace sources")]);
     }
     void sym;

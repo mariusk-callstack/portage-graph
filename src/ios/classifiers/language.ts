@@ -122,6 +122,11 @@ export const objcDecls: Classifier<IosFacts> = {
         ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")]);
       });
     }
+    // module imports (`@import X;`, `#import <X/…>`): a project module when one has that name, else an external one
+    for (const [file, list] of ctx.facts.objcImports) for (const i of list) {
+      const target = sym.projectModules.has(i.m) && ctx.nodes.has(ids.module(i.m)) ? ids.module(i.m) : ids.externalModule(i.m);
+      if (ctx.nodes.has(target)) ctx.edge(ids.file(file), "lang.imports", target, 0.95, [ev(file, i.l, "#import")]);
+    }
   },
 };
 

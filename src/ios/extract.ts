@@ -1,11 +1,12 @@
 // Extraction: read the project, parse Swift, read Objective-C and Interface Builder files, join the compiler index,
 // and create the graph's nodes (identity only). Classification happens afterwards, as claims.
-import { relative } from "node:path";
+import { basename } from "node:path";
 import { ids, NodeRegistry, type GraphNode } from "../model/nodes.js";
-import { APPLE_MODULES } from "./frameworks.js";
+import { isAppleModule } from "./frameworks.js";
 import { demangle } from "./index/demangle.js";
 import { findDataStore, readIndex, type IOcc } from "./index/indexstore.js";
-import { readObjc, type ObjcDecl } from "./objc/reader.js";
+import { readObjc, readObjcImports, type ObjcDecl, type ObjcImport } from "./objc/reader.js";
+import { readObjcNavigation, type ObjcNavSite } from "./objc/navigation.js";
 import { recordedIndex } from "./prepare.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
@@ -65,6 +66,10 @@ export interface IosFacts {
   kind: ProjectKind;
   files: Map<string, SFile>;
   objc: ObjcDecl[];
+  /** Module imports of each Objective-C file (`@import`, `#import <Module/…>`). */
+  objcImports: Map<string, ObjcImport[]>;
+  /** Objective-C push / present / show sites, with the shown controller when the method makes it plain. */
+  objcNav: ObjcNavSite[];
   ib: IbDoc[];
   /** Asset catalog entries, localized string keys, Core Data entities. */
   resources: ResourceContents;
@@ -114,6 +119,8 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
 
   t0 = performance.now();
   const objc = project.files.filter((f) => /\.(h|m|mm)$/.test(f)).flatMap((f) => readObjc(root, f));
+  const objcNav = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcNavigation(root, f));
+  const objcImports = new Map(project.files.filter((f) => /\.(h|m|mm)$/.test(f)).map((f) => [f, readObjcImports(root, f)] as const).filter(([, v]) => v.length));
   const ib = project.files.filter((f) => /\.(storyboard|xib)$/.test(f)).map((f) => readIb(root, f)).filter((x): x is IbDoc => !!x);
   const resources = readResourceContents(root, project.files);
   timings.objcIb = Math.round(performance.now() - t0);
@@ -183,7 +190,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   for (const [f, s] of files) if (GEN_PATH.test(f) || GEN_HEAD.test(s.head)) generatedFiles.add(f);
 
   if (cache) cache.last = last;
-  const facts: IosFacts = { root, project, kind, files, objc, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
+  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
   const nodes = createNodes(facts, opts.nodes);
   return { facts, nodes };
 }
@@ -212,7 +219,7 @@ function resourceNodes(res: ResourceContents): GraphNode[] {
 
 function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const { project, sym } = f;
-  nodes.add({ id: ids.workspace(), kind: "workspace", name: relative(process.cwd(), f.root) || f.root, attrs: { "build.projectKind": f.kind } });
+  nodes.add({ id: ids.workspace(), kind: "workspace", name: basename(f.root) || f.root, attrs: { "build.projectKind": f.kind } });
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });
   for (const file of project.files) nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : /\.(m|mm|h)$/.test(file) ? { language: "objc" as const } : {}) });
   for (const p of project.xcodeprojs) nodes.add({ id: ids.project(p), kind: "project", name: p.split("/").pop()!, file: p, attrs: { "build.origin": "xcode" } });
@@ -239,7 +246,8 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   // imported external modules
   const imported = new Set<string>();
   for (const [, s] of f.files) for (const i of s.imports) imported.add(i.m.split(".")[0]!);
-  for (const m of imported) if (!sym.projectModules.has(m)) nodes.add({ id: ids.externalModule(m), kind: "external", name: m, module: m, attrs: { "build.apple": APPLE_MODULES.has(m) } });
+  for (const [, list] of f.objcImports) for (const i of list) imported.add(i.m);
+  for (const m of imported) if (!sym.projectModules.has(m)) nodes.add({ id: ids.externalModule(m), kind: "external", name: m, module: m, attrs: { "build.apple": isAppleModule(m) } });
   return nodes;
 }
 

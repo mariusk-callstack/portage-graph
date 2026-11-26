@@ -56,6 +56,8 @@ export function classifyProject(fs: FsFacts): ProjectKind {
     else if (where.some((w) => TESTS_RE.test(w))) { role = "test"; ev.push(`lives under a tests folder (${t.project})`); }
     else if (["app", "watch-app", "app-clip", "app-extension", "command-line-tool"].includes(kind) && (SAMPLE_RE.test(t.name) || where.some((w) => SAMPLE_RE.test(w)))) { role = "sample"; ev.push(`name or folder says example/demo/sample (${t.project})`); }
     else if (kind === "app" && sdkSignals.length && linksOwnSdk) { role = "sample"; ev.push("app that links the repository's own package library"); }
+    // an SDK repository's apps in nested projects are harnesses (script/test-carthage, size tests) or demos, not products
+    else if (kind === "app" && sdkSignals.length && t.project.includes("/")) { role = "sample"; ev.push(`app in a nested project of an SDK repository (${t.project})`); }
     else if (kind === "app" && sdkSignals.length && fs.targets.some((o) => targetKind(o.productType) === "framework" && t.dependsOnTargets.includes(o.name))) { role = "sample"; ev.push("app that embeds the repository's own SDK framework"); }
     else if ((kind === "framework" || kind === "static-library") && !sdkSignals.length && !rootPkg && fs.targets.some((o) => o.dependsOnTargets.includes(t.name) && ["app", "command-line-tool"].includes(targetKind(o.productType) ?? ""))) { role = "internal"; ev.push("only embedded by an app or tool in this project"); }
     else if ((kind === "framework" || kind === "static-library") && !sdkSignals.length && !rootPkg && appTargets.length && t.name.includes(fs.targets.find((o) => targetKind(o.productType) === "command-line-tool")?.name ?? "\u0000")) { role = "internal"; ev.push("support framework of a repository tool"); }
@@ -106,6 +108,10 @@ export function classifyProject(fs: FsFacts): ProjectKind {
     if (samples.length) evidence.push(`sample app(s): ${samples.map((s) => s.name).join(", ")}`);
   } else if (tools.length) {
     primary = "tooling"; confidence = 0.9; evidence.push(`ships ${tools.map((t) => `${t.kind} ${t.name}`).join(", ")}`);
+  } else if (out.some((d) => d.role === "sample" && ["app", "app-clip", "watch-app"].includes(d.kind))) {
+    // a repository that is itself an example / demo app: the sample is the deliverable
+    primary = "app"; confidence = 0.6;
+    evidence.push(`only sample app(s): ${out.filter((d) => d.role === "sample").map((d) => d.name).join(", ")}; the repository is itself an example app`);
   } else {
     primary = "unknown"; confidence = 0.3; evidence.push("no shipped app, library or tool found in the manifests");
   }

@@ -634,8 +634,35 @@ export const uikitNavigation: Classifier<IosFacts> = {
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
       }
     }
+    objcNavigation(ctx);
   },
 };
+
+/** Objective-C push / present / show sites (read lexically, see objc/navigation.ts): an edge when the shown controller is plain from the method. */
+function objcNavigation(ctx: Ctx) {
+  const { sym, objcNav, ib } = ctx.facts;
+  if (!objcNav?.length) return;
+  const objcClass = new Map<string, string>();
+  for (const t of sym.types) if (t.language === "objc" && t.declKind !== "protocol" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
+  const byStoryboardId = new Map<string, string>();
+  for (const d of ib) for (const sc of d.scenes) if (sc.storyboardId && sc.customClass && !byStoryboardId.has(sc.storyboardId)) byStoryboardId.set(sc.storyboardId, sc.customClass);
+  const TYPE = { push: "ios.uikit.push", present: "ios.uikit.present", "show-detail": "ios.uikit.show-detail" } as const;
+  const PRES = { push: "push", present: "modal", "show-detail": "detail" } as const;
+  for (const s of objcNav) {
+    const src = objcClass.get(s.owner);
+    if (!src || !s.target) continue;
+    const name = s.target.type ?? (s.target.storyboardId ? byStoryboardId.get(s.target.storyboardId) : undefined);
+    if (!name || name === "UIViewController") continue; // the generic base names no destination
+    const r = sym.resolveName(name, undefined, s.file, -1);
+    const target = r ? (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id) : undefined;
+    if (!target || target === src) continue;
+    const alert = name === "UIAlertController" || ctx.hasLabel(target, "ios.uikit.view-controller.alert");
+    if (!alert && !isVC(ctx, target) && !(r?.external && externalType(name)?.kind !== "protocol" && /ViewController$|Controller$/.test(name))) continue;
+    const conf = s.target.how === "construction" ? 0.9 : s.target.how === "storyboard-id" ? 0.85 : 0.8;
+    ctx.edge(src, alert ? "ios.uikit.present-dialog" : TYPE[s.kind], target, conf, [ev(s.file, s.line, `${s.selector}: (${s.target.how})`, name)],
+      { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { presentation: alert ? "alert" : PRES[s.kind], language: "objc" } });
+  }
+}
 
 export const injection: Classifier<IosFacts> = {
   id: "ios.di.injection",
