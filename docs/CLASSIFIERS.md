@@ -33,7 +33,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.swiftui.state`](#iosswiftuistate) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
-| [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 5 relationships |
+| [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
 | [`ios.notifications`](#iosnotifications) | L1, L2 | both | syntax | syntax | implemented | 1 labels, 2 relationships |
 | [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
@@ -341,11 +341,11 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## ios.swiftui.navigation
 
-**SwiftUI navigation** — NavigationLink, navigationDestination, sheet, fullScreenCover, popover: the view constructed in the destination part of each call.
+**SwiftUI navigation** — NavigationLink, navigationDestination, sheet, fullScreenCover, popover and a NavigationStack's destination closure: the view constructed in the destination part of each call; NavigationLink(value:) paired with the navigationDestination(for:) registered for the value's type; TCA NavigationLink(state:) to the view that runs that feature's store.
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: navigation sites; labels: `ios.swiftui.view`; relationships: —
+- Inputs — facts: navigation sites; labels: `ios.swiftui.view`; relationships: `ios.tca.store-of`
 - Strategy: AST. Alternatives: hybrid (route enums: follow the `view` / `destination` builder of the route type)
 - Limitations: Destinations built by a router function in another type are reached through the route type, not directly.
 - Emits relationships: `ios.swiftui.registers-route`°, `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
@@ -374,14 +374,14 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## ios.uikit.navigation
 
-**UIKit navigation** — push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property).
+**UIKit navigation** — push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene.
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: call sites, local bindings; labels: `ios.uikit.view-controller`; relationships: —
+- Inputs — facts: call sites, local bindings, storyboard segues; labels: `ios.uikit.view-controller`; relationships: —
 - Strategy: AST. Alternatives: index (the index's type of the argument expression is not stored; a constructor occurrence by position is)
 - Limitations: Targets passed through parameters are resolved only when the parameter type is a concrete controller class.
-- Emits relationships: `ios.uikit.root`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`
+- Emits relationships: `ios.uikit.root`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`, `ios.ib.segue`°
 
 ## ios.ui.events
 

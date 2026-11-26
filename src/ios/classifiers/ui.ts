@@ -1,6 +1,8 @@
 // L2 relationship classifiers for UI: SwiftUI composition, navigation and state; UIKit composition and navigation;
 // injection; TCA; deep links. Targets are resolved from the parser's structured call sites: a construction in the
 // argument, a local binding, a parameter, a stored property, a static factory, a builder function, or a cast.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
@@ -212,14 +214,65 @@ export const swiftuiComposition: Classifier<IosFacts> = {
 
 const NAV_TYPE: Record<string, string> = {
   NavigationLink: "ios.swiftui.navigation-link", ".navigationDestination": "ios.swiftui.navigation-destination", ".sheet": "ios.swiftui.sheet",
+  NavigationStack: "ios.swiftui.navigation-destination", // only its `destination:` closure (TCA stacks); the root is composition
   ".fullScreenCover": "ios.swiftui.full-screen-cover", ".popover": "ios.swiftui.popover", ".inspector": "ios.swiftui.popover",
 };
 
+/** The type an argument value has, when the parser or a local binding names it (`Route.detail(x)`, `x` bound by `let x: Route`). */
+function argValueType(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym | undefined {
+  const text = a.callBase && a.callBase !== "." && /^[A-Z][\w.]*$/.test(a.callBase) ? a.callBase : a.ctors?.[0];
+  if (text) { const r = facts.sym.resolveTypeText(text, file, s.d); if (r && !r.external) return facts.sym.typeById.get(r.id); }
+  if (a.ident && a.ident !== "self") return typeOfIdent(facts, file, s.d, a.ident, s.l);
+  return undefined;
+}
+
+/** For views constructed inside a `switch`, the enum case each one is built under: the nearest `case .name` line above it. */
+const sourceLines = new WeakMap<IosFacts, Map<string, string[]>>();
+function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSym; line?: number }[]): Map<string, TypeSym[]> {
+  const cache = sourceLines.get(facts) ?? sourceLines.set(facts, new Map()).get(facts)!;
+  let lines = cache.get(file);
+  if (!lines) { try { lines = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { lines = []; } cache.set(file, lines); }
+  const out = new Map<string, TypeSym[]>();
+  for (const { t, line } of targets) {
+    if (!line) continue;
+    for (let i = line - 1; i >= 0 && i >= line - 40; i--) {
+      const m = /^\s*case\s+(.*):/.exec(lines[i] ?? "");
+      if (!m) continue;
+      // `case .a, .b(let x):` — every case named on the line
+      for (const c of m[1]!.matchAll(/(?:^|,)\s*(?:let\s+)?\.([a-z_]\w*)/g)) (out.get(c[1]!) ?? out.set(c[1]!, []).get(c[1]!)!).push(t);
+      break;
+    }
+  }
+  return out;
+}
+
+/** `X.State` (TCA feature state) → the reducer type X. */
+function tcaFeatureOf(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym[] {
+  const out: TypeSym[] = [];
+  for (const c of a.ctors ?? []) {
+    const m = /^(?:.*\.)?([A-Z]\w*)\.State$/.exec(c);
+    if (!m) continue;
+    const r = facts.sym.resolveTypeText(c.replace(/\.State$/, ""), file, s.d);
+    const t = r && !r.external ? facts.sym.typeById.get(r.id) : undefined;
+    if (t) out.push(t);
+  }
+  return out;
+}
+
 export const swiftuiNavigation: Classifier<IosFacts> = {
   id: "ios.swiftui.navigation",
-  after: ["ios.rule.framework-supertypes", "swift.index.references"],
+  after: ["ios.rule.framework-supertypes", "swift.index.references", "ios.tca.rules"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
+    // TCA: the views that run a reducer's store (`@Bindable var store: StoreOf<X>`), for links that push `X.State`
+    const viewsOfReducer = new Map<string, string[]>();
+    for (const f of ctx.edges("ios.tca.store-of")) {
+      const { subject, object } = f.fact as { subject: string; object: string };
+      if (isView(ctx, subject)) (viewsOfReducer.get(object) ?? viewsOfReducer.set(object, []).get(object)!).push(subject);
+    }
+    // value links wait until every navigationDestination(for:) registration is known
+    const registered = new Map<string, { src: string; file: string; targets: { t: TypeSym; line?: number }[] }[]>();
+    const valueLinks: { file: string; s: SSite; src: string; t: TypeSym }[] = [];
     // views shown inside a presenting slot wrapper (`.sheet2 { modalDetailsView() }`, `.modifier(InspectableSheet(popupBuilder: { X() }))`)
     for (const [file, f] of facts.files) for (const r of f.refs) {
       if (r.k !== "construct" && r.k !== "call" && r.k !== "prop") continue;
@@ -240,6 +293,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         if (!type) continue;
         const key = `nav:${s.callee}@${s.l}:${s.c}`;
         const refs = byRegion.get(key) ?? [];
+        if (s.callee === "NavigationStack" && !refs.length && !s.args.some((a) => a.label === "destination" && a.ident)) continue;
         const src = uiSource(ctx, file, s.d);
         const forType = s.args.find((a) => a.label === "for")?.typeSelf;
         const attrs: Record<string, string> = { presentation: s.callee === "NavigationLink" || s.callee === ".navigationDestination" ? "push" : s.callee === ".sheet" ? "sheet" : s.callee === ".fullScreenCover" ? "full-screen" : "popover" };
@@ -258,14 +312,14 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           const t = resolveConstruct(facts, file, r);
           if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l });
         }
-        let targets: { t: TypeSym; conf: number; how: string }[] = [];
+        let targets: { t: TypeSym; conf: number; how: string; line?: number }[] = [];
         if (cands.length) {
           const min = Math.min(...cands.map((c) => c.depth));
           const top = dedupe(cands.filter((c) => c.depth === min).map((c) => ({ type: c.t, line: c.line }))).map((x) => x.type);
           // several sibling views at the top of one destination is an inline screen built from components: weak
           // unless the destination switches over a route (each case constructs one screen)
           const switching = top.length > 1 && cands.filter((c) => c.depth === min).every((c) => refs.find((r) => r.l === c.line && r.k === "construct")?.cond);
-          targets = top.map((t) => ({ t, conf: top.length === 1 ? 0.92 : switching ? 0.85 : 0.5, how: "destination construction" }));
+          targets = top.map((t) => ({ t, conf: top.length === 1 ? 0.92 : switching ? 0.85 : 0.5, how: "destination construction", line: cands.find((c) => c.t.id === t.id && c.depth === min)?.line }));
         } else {
           // 2. destination built by a function / builder member it calls, or passed as a function reference
           for (const r of refs) {
@@ -274,17 +328,57 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           }
           for (const a of s.args) {
             if (!a.ident || a.closure) continue;
-            if (!["content", "destination"].includes(a.label ?? "")) continue;
+            if (!(s.callee === "NavigationStack" ? ["destination"] : ["content", "destination"]).includes(a.label ?? "")) continue;
             const owner = ownerTypeOf(facts, file, s.d);
             const m = owner ? findMember(facts, owner, a.ident, undefined, ["func", "var"]) : undefined;
             if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: 0.8, how: `builder ${m.name}` });
           }
         }
-        for (const { t, conf, how } of dedupe(targets.map((x) => ({ ...x, type: x.t })))) {
+        if (s.callee === "NavigationStack") attrs.via = "stack destination";
+        if (!targets.length && s.callee === "NavigationLink") {
+          // 3. TCA stack links push feature state (`NavigationLink(state: Path.State.detail(Detail.State()))`): the
+          // destination is the view that runs that feature's store
+          const st = s.args.find((a) => a.label === "state");
+          if (st) for (const red of tcaFeatureOf(facts, file, s, st)) {
+            // file-private features repeat names across files (`private struct Child`): prefer the view in the link's file
+            const all = viewsOfReducer.get(red.id) ?? [];
+            const local = all.filter((v) => facts.sym.typeById.get(v)?.file === file);
+            const vs = local.length ? local : all;
+            for (const v of vs) { const t = facts.sym.typeById.get(v); if (t) targets.push({ t, conf: vs.length === 1 ? 0.85 : 0.6, how: `pushes ${red.name}.State` }); }
+          }
+          // 4. value links (`NavigationLink(value: Route.detail(x))`): paired with a navigationDestination(for:) registration below
+          const va = s.args.find((a) => a.label === "value");
+          if (va) { const vt = argValueType(facts, file, s, va); if (vt) valueLinks.push({ file, s, src, t: vt }); }
+        }
+        const kept = dedupe(targets.map((x) => ({ ...x, type: x.t })));
+        if (s.callee === ".navigationDestination" && forType) {
+          const rt = facts.sym.resolveTypeText(forType, file, s.d);
+          if (rt && !rt.external) (registered.get(rt.id) ?? registered.set(rt.id, []).get(rt.id)!).push({ src, file, targets: kept.filter((x) => x.conf >= 0.6).map((x) => ({ t: x.t, line: x.line })) });
+        }
+        for (const { t, conf, how } of kept) {
           if (t.id === src) continue;
           ctx.edge(src, type, t.id, conf, [ev(file, s, `${s.callee} ${how}`, t.name)], { basis: howBasis(how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(conf < 0.6 ? { inline: "true" } : {}) } });
         }
       }
+    }
+    // value links: the destinations registered for the value's type; one registering view only, so a type used by two
+    // unrelated stacks does not cross-link them
+    for (const { file, s, src, t } of valueLinks) {
+      const regs = (registered.get(t.id) ?? []).filter((r) => r.targets.length);
+      if (regs.length !== 1) continue;
+      const reg = regs[0]!;
+      let ds = reg.targets.map((x) => x.t);
+      if (reg.targets.length > 1) {
+        // a route enum switched over in the destination: keep the views built under the link's case (`case .detail:`);
+        // a link whose case cannot be read, or matches no branch, gets no edge rather than every destination
+        const va = s.args.find((a) => a.label === "value")!;
+        const kase = /^(?:[A-Z][\w.]*)?\.([a-z_]\w*)/.exec(va.text.trim())?.[1];
+        const byCase = kase ? caseBranches(facts, reg.file, reg.targets) : undefined;
+        ds = (kase && byCase?.get(kase)) || [];
+      }
+      ds = ds.filter((d) => d.id !== src);
+      for (const d of ds) ctx.edge(src, "ios.swiftui.navigation-link", d.id, ds.length === 1 ? 0.85 : 0.6, [ev(file, s, `NavigationLink(value:) ${t.name}, destination registered by navigationDestination(for:)`, d.name)],
+        { basis: "inference", attrs: { presentation: "push", via: "route value", forType: t.name, fn: sourceOf(facts, file, s.d) }, ...(ds.length > 1 ? { conditional: "one of several possible targets" } : {}) });
     }
   },
 };
@@ -576,8 +670,10 @@ export const uikitNavigation: Classifier<IosFacts> = {
       return !!b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController");
     };
     const sym0 = facts.sym;
+    const segueTo = storyboardSegues(ctx);
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = siteSource(facts, file, s.d);
+      if (s.callee === ".performSegue") { performSegue(ctx, segueTo, file, s, src); continue; }
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
         if (!a) return;
         // presenting on a controller the function was handed (`func present(from vc:) { vc.present(…) }`): the
@@ -638,6 +734,62 @@ export const uikitNavigation: Classifier<IosFacts> = {
   },
 };
 
+/** Storyboard segues by the class of their source scene and identifier, to the class their destination shows. */
+type SegueTarget = { cls: string; kind: string; file: string };
+function storyboardSegues(ctx: Ctx): { byClass: Map<string, SegueTarget[]>; byId: Map<string, SegueTarget[]> } {
+  const byClass = new Map<string, SegueTarget[]>(), byId = new Map<string, SegueTarget[]>();
+  const docs = ctx.facts.ib.filter((d) => d.kind === "storyboard");
+  const sceneIn = (file: string, id: string) => docs.find((d) => d.file === file)?.scenes.find((x) => x.id === id);
+  // the class a scene shows: its own custom class, a referenced storyboard's scene, or a container's root
+  const shown = (file: string, id: string, depth = 0): string | undefined => {
+    const sc = sceneIn(file, id);
+    if (!sc || depth > 3) return undefined;
+    if (sc.placeholder?.storyboard) {
+      const d = docs.find((x) => x.file.endsWith(`/${sc.placeholder!.storyboard}.storyboard`) || x.file === `${sc.placeholder!.storyboard}.storyboard`);
+      const t = d && (sc.placeholder.referencedId ? d.scenes.find((x) => x.storyboardId === sc.placeholder!.referencedId) : d.scenes.find((x) => x.initial));
+      return d && t ? shown(d.file, t.id, depth + 1) : undefined;
+    }
+    if (sc.customClass && !/^UI(Navigation|TabBar|SplitView)Controller$/.test(sc.customClass) && !/navigationController/i.test(sc.element)) return sc.customClass;
+    if (/navigationController/i.test(sc.element)) {
+      const root = docs.find((d) => d.file === file)?.segues.find((g) => g.source === id && g.relationship === "rootViewController");
+      return root ? shown(file, root.destination, depth + 1) : undefined;
+    }
+    return undefined;
+  };
+  for (const d of docs) for (const g of d.segues) {
+    if (!g.identifier || g.kind === "relationship" || g.kind === "embed" || g.kind === "unwind") continue;
+    const from = d.scenes.find((x) => x.id === g.source);
+    const cls = shown(d.file, g.destination);
+    if (!cls) continue;
+    const t = { cls, kind: g.kind, file: d.file };
+    if (from?.customClass) { const k = `${from.customClass}#${g.identifier}`; (byClass.get(k) ?? byClass.set(k, []).get(k)!).push(t); }
+    (byId.get(g.identifier) ?? byId.set(g.identifier, []).get(g.identifier)!).push(t);
+  }
+  return { byClass, byId };
+}
+
+/** `performSegue(withIdentifier: "x", sender:)`: the segue with that identifier from a scene of the calling class (or the only segue so named). */
+function performSegue(ctx: Ctx, segues: ReturnType<typeof storyboardSegues>, file: string, s: SSite, src: string) {
+  const { sym } = ctx.facts;
+  const a = s.args.find((x) => x.label === "withIdentifier");
+  const lit = a && /^"([^"\\]+)"$/.exec(a.text.trim());
+  if (!lit) return;
+  const owner = ownerTypeOf(ctx.facts, file, s.d);
+  const id = lit[1]!;
+  const scoped = owner ? segues.byClass.get(`${owner.name}#${id}`) : undefined;
+  const any = segues.byId.get(id) ?? [];
+  const cands = scoped?.length ? scoped : new Set(any.map((x) => x.cls)).size === 1 ? any : [];
+  const seen = new Set<string>();
+  for (const c of cands) {
+    if (seen.has(c.cls)) continue;
+    seen.add(c.cls);
+    const r = sym.resolveName(c.cls, undefined, file, s.d);
+    if (!r || r.external || r.id === src || !isVC(ctx, r.id)) continue;
+    ctx.edge(src, "ios.ib.segue", r.id, scoped?.length ? 0.92 : 0.85, [ev(file, s, `performSegue(withIdentifier: "${id}")`, c.cls), ev(c.file, undefined, `segue kind=${c.kind}`, id)],
+      { basis: scoped?.length ? "fact" : "inference", attrs: { kind: c.kind, identifier: id, via: "performSegue", fn: sourceOf(ctx.facts, file, s.d) } });
+  }
+}
+
 /** Objective-C push / present / show sites (read lexically, see objc/navigation.ts): an edge when the shown controller is plain from the method. */
 function objcNavigation(ctx: Ctx) {
   const { sym, objcNav, ib } = ctx.facts;
@@ -648,8 +800,21 @@ function objcNavigation(ctx: Ctx) {
   for (const d of ib) for (const sc of d.scenes) if (sc.storyboardId && sc.customClass && !byStoryboardId.has(sc.storyboardId)) byStoryboardId.set(sc.storyboardId, sc.customClass);
   const TYPE = { push: "ios.uikit.push", present: "ios.uikit.present", "show-detail": "ios.uikit.show-detail" } as const;
   const PRES = { push: "push", present: "modal", "show-detail": "detail" } as const;
+  let segues: ReturnType<typeof storyboardSegues> | undefined;
   for (const s of objcNav) {
     const src = objcClass.get(s.owner);
+    if (s.kind === "segue") {
+      if (!src || !s.segueId) continue;
+      segues ??= storyboardSegues(ctx);
+      const scoped = segues.byClass.get(`${s.owner}#${s.segueId}`);
+      const any = segues.byId.get(s.segueId) ?? [];
+      const c = scoped?.[0] ?? (new Set(any.map((x) => x.cls)).size === 1 ? any[0] : undefined);
+      const r = c ? sym.resolveName(c.cls, undefined, s.file, -1) : undefined;
+      if (!c || !r || r.external || r.id === src || !isVC(ctx, r.id)) continue;
+      ctx.edge(src, "ios.ib.segue", r.id, scoped?.length ? 0.92 : 0.85, [ev(s.file, s.line, `performSegueWithIdentifier:@"${s.segueId}"`, c.cls), ev(c.file, undefined, `segue kind=${c.kind}`, s.segueId)],
+        { basis: scoped?.length ? "fact" : "inference", attrs: { kind: c.kind, identifier: s.segueId, via: "performSegue", language: "objc" } });
+      continue;
+    }
     if (!src || !s.target) continue;
     const name = s.target.type ?? (s.target.storyboardId ? byStoryboardId.get(s.target.storyboardId) : undefined);
     if (!name || name === "UIViewController") continue; // the generic base names no destination

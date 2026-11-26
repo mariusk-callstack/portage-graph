@@ -91,7 +91,7 @@ export const screens: Classifier<IosFacts> = {
     // storyboard: segue / embed targets and initial scenes → their classes
     const classOf = (rid: string) => ctx.edges("ios.ib.custom-class", { from: rid }).map(obj).find((x) => sym.isProjectType(x));
     for (const type of ["ios.ib.segue", "ios.ib.embed"]) for (const f of ctx.edges(type)) {
-      const c = classOf(obj(f));
+      const c = ctx.nodes.get(obj(f))?.kind === "type" ? obj(f) : classOf(obj(f));
       if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.92, [fromEvidence(f, type)], f);
     }
     for (const rid of ctx.nodesWithLabel("ios.ib.initial-scene")) { const c = classOf(rid); if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.9, [ev(ctx.nodes.get(rid)?.file, undefined, "initial storyboard scene")]); }

@@ -6,13 +6,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type ObjcNavKind = "push" | "present" | "show-detail";
+export type ObjcNavKind = "push" | "present" | "show-detail" | "segue";
 export interface ObjcNavTarget { type?: string; storyboardId?: string; how: "construction" | "cast" | "local" | "storyboard-id" }
-export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget }
+export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string }
 
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/\/\/[^\n]*/g, "");
-const SEND = /\b(pushViewController|presentViewController|presentModalViewController|showViewController|showDetailViewController)\s*:\s*/g;
-const KIND: Record<string, ObjcNavKind> = { pushViewController: "push", showViewController: "push", presentViewController: "present", presentModalViewController: "present", showDetailViewController: "show-detail" };
+const SEND = /\b(pushViewController|presentViewController|presentModalViewController|showViewController|showDetailViewController|performSegueWithIdentifier)\s*:\s*/g;
+const KIND: Record<string, ObjcNavKind> = { pushViewController: "push", showViewController: "push", presentViewController: "present", presentModalViewController: "present", showDetailViewController: "show-detail", performSegueWithIdentifier: "segue" };
 
 /** The expression starting at `i`: a balanced [message], a cast followed by an expression, or a dotted identifier. */
 function expressionAt(s: string, i: number): string {
@@ -81,6 +81,11 @@ export function readObjcNavigation(root: string, file: string): ObjcNavSite[] {
     const head = [...src.slice(impl.start, at).matchAll(/^[ \t]*[-+]\s*\(/gm)].at(-1);
     const body = head ? src.slice(impl.start + head.index!, at) : src.slice(impl.start, at);
     const arg = expressionAt(src, at + m[0].length);
+    if (m[1] === "performSegueWithIdentifier") {
+      const id = /^\s*@"([^"\\]+)"/.exec(src.slice(at + m[0].length));
+      if (id) out.push({ owner: impl.name, file, line: lineAt(at), kind: "segue", selector: m[1]!, arg, segueId: id[1]! });
+      continue;
+    }
     out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(resolve(arg, body) ? { target: resolve(arg, body)! } : {}) });
   }
   return out;

@@ -530,6 +530,10 @@ final class Extractor: SyntaxVisitor {
             if name == "NavigationLink" {
               if label == "destination" || (isTrailing && f.additionalTrailingClosures.contains { $0.label.text == "label" }) { region = "nav:NavigationLink@\(fl):\(fc)" }
               else { region = "label" }
+            } else if name == "NavigationStack" && label == "destination" {
+              // `NavigationStack(path:) { root } destination: { store in … }` (TCA stacks): the destination closure builds
+              // the pushed screens, not the root
+              region = "nav:NavigationStack@\(fl):\(fc)"
             } else if navDestCallees.contains(name) {
               if label == nil || label == "content" || label == "destination" { region = "nav:\(name)@\(fl):\(fc)" }
               else { region = "action" }

@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22155" targetRuntime="iOS.CocoaTouch" propertyAccessControl="none" useAutolayout="YES" initialViewController="inbox">
+    <scenes>
+        <scene sceneID="s1">
+            <objects>
+                <viewController id="inbox" customClass="InboxListController" customModule="MiniApp" sceneMemberID="viewController">
+                    <connections>
+                        <segue destination="msg" kind="show" identifier="showMessage" id="g1"/>
+                        <segue destination="nav" kind="presentation" identifier="compose" id="g2"/>
+                    </connections>
+                </viewController>
+            </objects>
+        </scene>
+        <scene sceneID="s2">
+            <objects>
+                <viewController id="msg" customClass="MessageController" customModule="MiniApp" sceneMemberID="viewController">
+                    <connections>
+                        <segue destination="exit" kind="unwind" identifier="backToStart" unwindAction="back:" id="g3"/>
+                    </connections>
+                </viewController>
+            </objects>
+        </scene>
+        <scene sceneID="s3">
+            <objects>
+                <navigationController id="nav" sceneMemberID="viewController">
+                    <connections>
+                        <segue destination="cmp" kind="relationship" relationship="rootViewController" id="g4"/>
+                    </connections>
+                </navigationController>
+            </objects>
+        </scene>
+        <scene sceneID="s4">
+            <objects>
+                <viewController id="cmp" customClass="ComposeController" customModule="MiniApp" sceneMemberID="viewController"/>
+            </objects>
+        </scene>
+    </scenes>
+</document>

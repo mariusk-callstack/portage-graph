@@ -204,6 +204,19 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.header.workspace).toBe("MiniApp");
     expect(globalId(r.header, id("FeedView"))).toBe("MiniApp:t:MiniApp/FeedView");
   });
+  it("segues from code, value links and stack destination closures", () => {
+    expect(edge("InboxListController", "ios.ib.segue", "MessageController")).toBe(true);
+    expect(edge("InboxListController", "ios.ib.segue", "ComposeController")).toBe(true); // through the navigation controller scene
+    expect(r.store.edges("ios.ib.segue", { from: id("InboxListController") }).length).toBe(2); // unwind and unknown ids give nothing
+    expect(has("MessageController", "ios.arch.screen")).toBe(true);
+    expect(edge("AlbumList", "ios.swiftui.navigation-link", "AlbumDetail")).toBe(true);
+    expect(edge("ShopHome", "ios.swiftui.navigation-link", "CartScreen")).toBe(true);
+    expect(edge("ShopHome", "ios.swiftui.navigation-link", "ProductScreen")).toBe(true);
+    expect(edge("ShopHome", "ios.swiftui.navigation-link", "HelpScreen")).toBe(false); // no link uses .help
+    expect(edge("FlowRoot", "ios.swiftui.navigation-destination", "FlowStep")).toBe(true);
+    expect(edge("FlowRoot", "ios.swiftui.stack-root", "FlowStep")).toBe(false);
+    expect(edge("FlowRoot", "ios.swiftui.stack-root", "FlowStart")).toBe(true);
+  });
   it("relationship families: UI events, notifications, routes, exports", () => {
     const g = r.graph;
     const has = (type: string, from: string, to: string) => g.edges().some((e) => e.type === type && e.source === from && e.target === to);

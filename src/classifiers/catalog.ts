@@ -186,8 +186,8 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Views passed in as generic content or closures are not followed to their call sites."], status: "implemented",
   },
   {
-    id: "ios.swiftui.navigation", name: "SwiftUI navigation", purpose: "NavigationLink, navigationDestination, sheet, fullScreenCover, popover: the view constructed in the destination part of each call.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["navigation sites"], labels: ["ios.swiftui.view"], relationships: [] },
+    id: "ios.swiftui.navigation", name: "SwiftUI navigation", purpose: "NavigationLink, navigationDestination, sheet, fullScreenCover, popover and a NavigationStack's destination closure: the view constructed in the destination part of each call; NavigationLink(value:) paired with the navigationDestination(for:) registered for the value's type; TCA NavigationLink(state:) to the view that runs that feature's store.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["navigation sites"], labels: ["ios.swiftui.view"], relationships: ["ios.tca.store-of"] },
     strategy: "AST", alternatives: [{ strategy: "hybrid", note: "route enums: follow the `view` / `destination` builder of the route type" }], reliability: "high",
     limitations: ["Destinations built by a router function in another type are reached through the route type, not directly."], status: "implemented",
   },
@@ -202,8 +202,8 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "AST", alternatives: [{ strategy: "index", note: "constructor references by position" }], reliability: "high", limitations: ["Views created in one function and added in another are linked only through a stored property."], status: "implemented",
   },
   {
-    id: "ios.uikit.navigation", name: "UIKit navigation", purpose: "push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property).",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "local bindings"], labels: ["ios.uikit.view-controller"], relationships: [] },
+    id: "ios.uikit.navigation", name: "UIKit navigation", purpose: "push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "local bindings", "storyboard segues"], labels: ["ios.uikit.view-controller"], relationships: [] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "the index's type of the argument expression is not stored; a constructor occurrence by position is" }], reliability: "high",
     limitations: ["Targets passed through parameters are resolved only when the parameter type is a concrete controller class."], status: "implemented",
   },
