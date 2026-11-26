@@ -94,8 +94,8 @@ function thirdPartyDelegates(ctx: Ctx, typeId: string, reached = closure(ctx, ty
   return cands.filter((r) => sdks.size || r.module).map((r) => ({ r, why: r.module ? `module ${r.module}` : `imports ${[...sdks].slice(0, 3).join(", ")}` }));
 }
 
-export const conformanceRule: Classifier<IosFacts> = { id: "swift.rule.conformance", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L1.language") };
-export const frameworkSupertypes: Classifier<IosFacts> = { id: "ios.rule.framework-supertypes", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L2.framework") };
+export const conformanceRule: Classifier<IosFacts> = { id: "swift.rule.conformance", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "objc.index.references", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L1.language") };
+export const frameworkSupertypes: Classifier<IosFacts> = { id: "ios.rule.framework-supertypes", after: ["swift.index.relations", "swift.syntax.supertypes", "objc.text.decls", "objc.index.references", "swift.macro.expansion"], run: (ctx) => labelByClosure(ctx, "L2.framework") };
 
 const WRAPPER_LABEL: Record<string, string> = {
   State: "ios.swiftui.state", StateObject: "ios.swiftui.state-object", ObservedObject: "ios.swiftui.observed-object", EnvironmentObject: "ios.swiftui.environment-object",

@@ -197,9 +197,13 @@ export function isAppleModule(m: string): boolean {
 
 /** Data APIs (for data-source roles), by the external names a type references. */
 export const DATA_API = {
-  api: new Set(["URLSession", "URLSessionDataTask", "URLRequest", "AF", "Session", "Alamofire", "ApolloClient", "ApolloClientProtocol", "NetworkTransport", "RequestChainNetworkTransport", "Moya", "MoyaProvider", "HTTPClient", "WebSocketTask", "URLSessionWebSocketTask", "NWConnection"]),
-  database: new Set(["NSPersistentContainer", "NSPersistentCloudKitContainer", "NSManagedObjectContext", "NSFetchRequest", "ModelContainer", "ModelContext", "DatabaseQueue", "DatabasePool", "Realm", "Connection", "FMDatabase", "NSPersistentStoreCoordinator"]),
-  keyValue: new Set(["UserDefaults", "NSUbiquitousKeyValueStore", "KeychainSwift", "Keychain", "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "KeychainWrapper", "Valet"]),
-  file: new Set(["FileManager", "FileHandle"]),
+  api: new Set(["URLSession", "URLSessionDataTask", "URLRequest", "AF", "Session", "Alamofire", "ApolloClient", "ApolloClientProtocol", "NetworkTransport", "RequestChainNetworkTransport", "Moya", "MoyaProvider", "HTTPClient", "WebSocketTask", "URLSessionWebSocketTask", "NWConnection",
+    // Objective-C spellings Swift does not rename, and Objective-C networking libraries
+    "NSURLConnection", "NSMutableURLRequest", "AFHTTPSessionManager", "AFURLSessionManager", "AFHTTPRequestOperationManager", "AFHTTPRequestOperation", "SRWebSocket"]),
+  database: new Set(["NSPersistentContainer", "NSPersistentCloudKitContainer", "NSManagedObjectContext", "NSFetchRequest", "ModelContainer", "ModelContext", "DatabaseQueue", "DatabasePool", "Realm", "Connection", "FMDatabase", "NSPersistentStoreCoordinator",
+    "FMDatabaseQueue", "FMDatabasePool", "RLMRealm", "YapDatabase", "YapDatabaseConnection", "sqlite3_open", "sqlite3_open_v2", "sqlite3_exec", "sqlite3_prepare_v2", "sqlite3_prepare", "sqlite3_step"]),
+  keyValue: new Set(["UserDefaults", "NSUbiquitousKeyValueStore", "KeychainSwift", "Keychain", "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "KeychainWrapper", "Valet",
+    "SAMKeychain", "SSKeychain", "UICKeyChainStore", "KeychainItemWrapper"]),
+  file: new Set(["FileManager", "FileHandle", "InputStream", "OutputStream"]),
   stack: new Set(["NSPersistentContainer", "NSPersistentCloudKitContainer", "ModelContainer", "DatabaseQueue", "DatabasePool", "NSPersistentStoreCoordinator"]),
 };

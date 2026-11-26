@@ -376,7 +376,7 @@ const FUNC_KINDS = new Set(["instanceMethod", "staticMethod", "classMethod", "fu
 
 export const indexReferences: Classifier<IosFacts> = {
   id: "swift.index.references",
-  after: ["swift.syntax.references", "swift.index.symbols"],
+  after: ["swift.syntax.references", "swift.index.symbols", "objc.index.references"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { index, sym } = facts;

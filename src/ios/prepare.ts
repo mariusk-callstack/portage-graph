@@ -409,10 +409,10 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     return r;
   }
   const commit = await gitCommit(root);
-  const swift = facts.files.filter((f) => f.endsWith(".swift"));
+  const sources = facts.files.filter((f) => /\.(swift|m|mm|h)$/.test(f)); // Swift and Objective-C: the index covers both
   return record({
     status: code === 0 ? "ok" : "failed", ...(store ? { store } : {}), container: container.label, scheme, action, ...(commit ? { commit } : {}),
-    fileHashes: store ? hashSources(root, swift) : {}, errors, notes, projectChanged,
+    fileHashes: store ? hashSources(root, sources) : {}, errors, notes, projectChanged,
   });
 }
 

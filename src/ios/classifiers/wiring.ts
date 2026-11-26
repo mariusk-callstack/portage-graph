@@ -7,6 +7,7 @@ import { DATA_API, externalType } from "../frameworks.js";
 import type { Resolution } from "../symbols.js";
 import { findMember, localBinding, ownerTypeOf, typeOfIdent, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
+import { objcReceiverCalls, objcSelectorsByOwner } from "./objc-index.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 
@@ -107,17 +108,21 @@ export const delegateWiring: Classifier<IosFacts> = {
   },
 };
 
-const KEYCHAIN = new Set(["KeychainSwift", "Keychain", "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "KeychainWrapper", "Valet"]);
+const KEYCHAIN = new Set(["KeychainSwift", "Keychain", "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "KeychainWrapper", "Valet", "SAMKeychain", "SSKeychain", "UICKeyChainStore", "KeychainItemWrapper"]);
 const WRITE = /^(set|setValue|setObject|setBool|setInteger|setDouble|setFloat|setURL|removeObject|removePersistentDomain|save|insert|delete|write|createFile|createDirectory|removeItem|moveItem|copyItem|replaceItemAt|SecItemAdd|SecItemUpdate|SecItemDelete|add|update|execute|synchronize)$/;
 const READ = /^(object|string|bool|integer|double|float|url|data|array|dictionary|stringArray|value|fetch|fetchCount|count|contentsOfDirectory|contents|fileExists|attributesOfItem|SecItemCopyMatching|get|read|objects|existingObject|enumerator|urls)$/;
 
+/** Class names of data libraries distinctive enough to recognise when the library is vendored as project code. */
+const VENDORED = /^(FMDatabase(Queue|Pool)?|AFHTTPSessionManager|AFURLSessionManager|AFHTTPRequestOperationManager|RLMRealm|YapDatabase(Connection)?|SAMKeychain|SSKeychain|UICKeyChainStore|KeychainItemWrapper|KeychainSwift|KeychainWrapper|MoyaProvider|ApolloClient|DatabaseQueue|DatabasePool)$/;
+
 export const ioFacilities: Classifier<IosFacts> = {
   id: "ios.io.facilities",
-  after: ["swift.index.references", "swift.syntax.references", "swift.syntax.decls"],
+  after: ["swift.index.references", "objc.index.references", "swift.syntax.references", "swift.syntax.decls"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
-    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? m.owner ?? (ctx.nodes.get(id)?.kind === "function" ? id : undefined) : sym.isProjectType(id) ? id : undefined; };
+    // code outside any project type (top-level Swift, an Objective-C category on a class the project does not declare) is its file
+    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? m.owner ?? (ctx.nodes.get(id)?.kind === "function" ? id : undefined) : sym.isProjectType(id) || id.startsWith("file:") ? id : undefined; };
     const facility = (name: string): [string, string] | undefined =>
       DATA_API.api.has(name) ? ["ios.io.network", "network"] : DATA_API.database.has(name) ? ["ios.io.database", "database"] : KEYCHAIN.has(name) ? ["ios.io.keychain", "keychain"] : DATA_API.keyValue.has(name) ? ["ios.io.key-value", "key-value"] : DATA_API.file.has(name) ? ["ios.io.file", "file"] : undefined;
     // calls each source makes (for read / write), by method name
@@ -127,6 +132,8 @@ export const ioFacilities: Classifier<IosFacts> = {
       const o = ownerTypeOf(facts, file, r.d)?.id;
       if (o) (called.get(o) ?? called.set(o, new Set()).get(o)!).add(r.n);
     }
+    // Objective-C: selectors sent to SDK classes, from the index
+    for (const [o, names] of objcSelectorsByOwner(facts)) { const set = called.get(o) ?? called.set(o, new Set()).get(o)!; for (const n of names) set.add(n); }
     const access = (src: string) => {
       const names = [...(called.get(src) ?? [])];
       const w = names.some((n) => WRITE.test(n)), rd = names.some((n) => READ.test(n));
@@ -143,12 +150,36 @@ export const ioFacilities: Classifier<IosFacts> = {
       const key = `${src}|${fac[0]}|${object}`;
       if (!seen.has(key)) seen.set(key, f);
     }
+    // a vendored data library is project code: its distinctive class names still mean I/O for the code that uses them
+    for (const type of ["lang.references", "lang.calls", "lang.instantiates", "lang.has-type"]) for (const f of ctx.edges(type)) {
+      const { subject, object } = f.fact as { subject: string; object: string };
+      const owner = sym.memberById.get(object)?.owner ?? object;
+      const t = sym.typeById.get(owner);
+      if (!t || !VENDORED.test(t.name)) continue;
+      const fac = facility(t.name);
+      const src = ownerOf(subject);
+      if (!fac || !src || src === owner) continue;
+      const key = `${src}|${fac[0]}|${owner}`;
+      if (!seen.has(key)) seen.set(key, f);
+    }
     for (const [key, f] of seen) {
       const [src, type, target] = key.split("|") as [string, string, string];
       const fac = type.slice("ios.io.".length);
       const acc = fac === "network" ? undefined : access(src);
       const e = ctx.claimsOf(f.key).flatMap((c) => c.evidence).find((x) => x.file);
       ctx.edge(src, type, target, 0.9, [ev(e?.file, e?.line, `uses ${ctx.nodes.get(target)?.name}`, ctx.nodes.get(target)?.name)], { basis: "fact", derivedFrom: [f.key], attrs: { facility: fac, ...(acc ? { access: acc } : {}) } });
+    }
+    // Objective-C messages to an instance of an SDK data class (`[_fileManager removeItemAtPath:]`, `[defaults setObject:…]`)
+    const recvSeen = new Set<string>();
+    for (const c of objcReceiverCalls(facts)) {
+      const fac = facility(c.cls);
+      if (!fac || seen.has(`${c.owner}|${fac[0]}|${sym.externalId(c.cls, externalType(c.cls)?.module)}`)) continue;
+      const target = ensureExternal(ctx.nodes, sym, sym.externalId(c.cls, externalType(c.cls)?.module, "class"));
+      const key = `${c.owner}|${fac[0]}|${target}`;
+      if (recvSeen.has(key) || !ctx.nodes.has(c.owner)) continue;
+      recvSeen.add(key);
+      const acc = fac[1] === "network" ? undefined : access(c.owner);
+      ctx.edge(c.owner, fac[0], target, 0.9, [ev(c.file, c.line, `message to ${c.cls}`, c.selector)], { basis: "fact", attrs: { facility: fac[1], ...(acc ? { access: acc } : {}) } });
     }
     // property wrappers: @AppStorage (key-value), @FetchRequest / @Query (database reads)
     for (const m of sym.members) {

@@ -8,6 +8,7 @@ import { findDataStore, readIndex, type IOcc } from "./index/indexstore.js";
 import { readObjc, readObjcImports, type ObjcDecl, type ObjcImport } from "./objc/reader.js";
 import { readObjcNavigation, type ObjcNavSite } from "./objc/navigation.js";
 import { readObjcDelegates, type ObjcDelegateSite } from "./objc/delegates.js";
+import { readObjcReferences, type ObjcRefSite } from "./objc/references.js";
 import { recordedIndex } from "./prepare.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
@@ -73,11 +74,15 @@ export interface IosFacts {
   objcNav: ObjcNavSite[];
   /** `self.tableView.delegate = self;` in Objective-C implementations */
   objcDelegates: ObjcDelegateSite[];
+  /** Capitalised names each Objective-C method mentions (lexical references; the index gives exact ones). */
+  objcRefs: ObjcRefSite[];
   ib: IbDoc[];
   /** Asset catalog entries, localized string keys, Core Data entities. */
   resources: ResourceContents;
   sym: SymbolTable;
-  index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]>; demangled: Map<string, string>; source: "explicit" | "recorded"; staleFiles: string[] };
+  index?: { store: string; files: number; occurrences: number; byFile: Map<string, IOcc[]>; demangled: Map<string, string>; source: "explicit" | "recorded"; staleFiles: string[];
+    /** Occurrences in Objective-C files (.m / .mm / .h): clang indexes them in the same store. */
+    objcByFile: Map<string, IOcc[]> };
   /** Files compiled only into test targets, or test-named when unclaimed. */
   testFiles: Set<string>;
   generatedFiles: Set<string>;
@@ -124,6 +129,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const objc = project.files.filter((f) => /\.(h|m|mm)$/.test(f)).flatMap((f) => readObjc(root, f));
   const objcNav = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcNavigation(root, f));
   const objcDelegates = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcDelegates(root, f));
+  const objcRefs = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcReferences(root, f));
   const objcImports = new Map(project.files.filter((f) => /\.(h|m|mm)$/.test(f)).map((f) => [f, readObjcImports(root, f)] as const).filter(([, v]) => v.length));
   const ib = project.files.filter((f) => /\.(storyboard|xib)$/.test(f)).map((f) => readIb(root, f)).filter((x): x is IbDoc => !!x);
   const resources = readResourceContents(root, project.files);
@@ -136,12 +142,14 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   log(`macros: ${sym.generated.length} generated declarations (${sym.generatedTypes.length} types)`);
 
   let index: IosFacts["index"];
+  const objcFiles = project.files.filter((f) => /\.(h|m|mm)$/.test(f));
+  const objcHashes = new Map(objcFiles.map((f) => [f, hashFile(root, f)]));
   // an explicit store, else the one `prepare` recorded in .portage/ (index data of files changed since then is dropped)
   let source: "explicit" | "recorded" = "explicit";
   let stale = new Set<string>();
   let storeArg = opts.indexStore;
   if (!storeArg && opts.useRecordedIndex !== false) {
-    const rec = recordedIndex(root, swiftFiles);
+    const rec = recordedIndex(root, [...swiftFiles, ...objcFiles]);
     if (rec) { storeArg = rec.store; source = "recorded"; stale = rec.stale; log(`index: using the one prepared ${rec.record.builtAt} (${rec.record.scheme})${stale.size ? `; ${stale.size} file(s) changed since, their index data is not used` : ""}`); }
   }
   if (storeArg) {
@@ -154,16 +162,19 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       if (cache?.index?.key === key) {
         byFile = v8.deserialize(cache.index.data) as Map<string, IOcc[]>;
         // edited since the index was read: its index data no longer describes the file
-        for (const f of byFile.keys()) if (cache.index.hashes.get(f) !== hashes.get(f)) stale.add(f);
+        for (const f of byFile.keys()) if (cache.index.hashes.get(f) !== (hashes.get(f) ?? objcHashes.get(f))) stale.add(f);
         last.index = "reused";
         log(`index: reused (store unchanged)${stale.size ? `; ${stale.size} edited file(s) left to syntax` : ""}`);
       } else {
-        byFile = await readIndex(store, root, swiftFiles.map((f) => `${root}/${f}`), log);
-        if (cache) { cache.index = { key, hashes: new Map(hashes), data: v8.serialize(byFile) }; last.index = "read"; }
+        byFile = await readIndex(store, root, [...swiftFiles, ...objcFiles].map((f) => `${root}/${f}`), log);
+        if (cache) { cache.index = { key, hashes: new Map([...hashes, ...objcHashes]), data: v8.serialize(byFile) }; last.index = "read"; }
       }
       for (const f of stale) byFile.delete(f);
       last.stale = stale.size;
+      const objcByFile = new Map<string, IOcc[]>();
+      for (const [f, occs] of byFile) if (/\.(h|m|mm)$/.test(f)) { objcByFile.set(f, occs); byFile.delete(f); }
       sym.attachIndex(byFile);
+      sym.attachObjcIndex(objcByFile);
       let n = 0;
       for (const o of byFile.values()) n += o.length;
       timings.index = Math.round(performance.now() - t0);
@@ -178,8 +189,8 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       // index-first macro discovery (any macro), then the table is checked against it
       sym.discoverExpansions(byFile, demangled);
       log(`macros from the index: ${sym.indexGenerated.length} discovered beyond the table; table predictions confirmed ${sym.indexConfirmed.size}`);
-      index = { store, files: byFile.size, occurrences: n, byFile, demangled, source, staleFiles: [...stale].sort() };
-      log(`index: ${byFile.size}/${swiftFiles.length} Swift files covered, ${n} occurrences`);
+      index = { store, files: byFile.size, occurrences: n, byFile, demangled, source, staleFiles: [...stale].sort(), objcByFile };
+      log(`index: ${byFile.size}/${swiftFiles.length} Swift files covered, ${n} occurrences; ${objcByFile.size}/${objcFiles.length} Objective-C files, ${sym.objcMembers.length} Objective-C members`);
     }
   }
 
@@ -194,7 +205,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   for (const [f, s] of files) if (GEN_PATH.test(f) || GEN_HEAD.test(s.head)) generatedFiles.add(f);
 
   if (cache) cache.last = last;
-  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, objcDelegates, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
+  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, objcDelegates, objcRefs, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
   const nodes = createNodes(facts, opts.nodes);
   return { facts, nodes };
 }
@@ -241,6 +252,9 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
       id: m.id, kind: m.kind === "var" ? "property" : m.kind === "case" ? "enum-case" : "function", name: m.kind === "func" || m.kind === "init" ? (m.sig ?? m.name) : m.name,
       qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.decl.l, endLine: m.decl.el, language: "swift", declKind: m.kind,
     });
+  }
+  for (const m of sym.objcMembers) {
+    nodes.add({ id: m.id, kind: m.kind === "var" ? "property" : "function", name: m.name, qname: `${m.ownerQ}.${m.name}`, module: m.module, file: m.file, line: m.line, endLine: m.endLine, language: "objc", declKind: m.kind });
   }
   for (const g of [...sym.generated, ...sym.indexGenerated]) {
     nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { "swift.generated": true, "swift.macro": g.macro, "swift.origin": g.origin ?? "table", ...(g.how ? { "swift.how": g.how } : {}) } });

@@ -24,7 +24,9 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
-| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 5 labels, 7 relationships |
+| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 4 labels, 7 relationships |
+| [`objc.text.references`](#objctextreferences) | L1 | edge | text | objc-text | implemented | 0 labels, 4 relationships |
+| [`objc.index.references`](#objcindexreferences) | L1 | both | index | compiler | implemented | 2 labels, 11 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 53 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
 | [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
@@ -282,9 +284,32 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Method: text; correlation group: `objc-text`; expected reliability: high
 - Inputs — facts: Objective-C sources; labels: —; relationships: —
 - Strategy: text. Alternatives: index (clang's index over the same index store (proposed: exact, needs a build)); AST (libclang (needs header search paths))
-- Limitations: No preprocessor: macros that declare classes are missed. No method bodies: no Objective-C references or navigation.
-- Emits labels: `objc.type`°, `objc.class`°, `objc.category`°, `objc.protocol`°, `objc.method`°
+- Limitations: No preprocessor: macros that declare classes are missed. No method bodies: references come from objc.index.references when an index exists.
+- Emits labels: `objc.type`°, `objc.class`°, `objc.category`°, `objc.protocol`°
 - Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.imports`
+
+## objc.text.references
+
+**Objective-C lexical references** — Project and SDK type names each Objective-C method mentions, and [X alloc] / [X new] constructions, read lexically from .m / .mm and attributed to the method (or the class when the index gives no member nodes).
+
+- Layers: L1.language; scope ios; target edge; status **implemented**
+- Method: text; correlation group: `objc-text`; expected reliability: medium
+- Inputs — facts: Objective-C sources, symbol table; labels: —; relationships: —
+- Strategy: text. Alternatives: index (objc.index.references (exact; confirms or denies these in indexed files))
+- Limitations: No preprocessor: names in inactive #if branches count. Types only: messages are not resolved to methods without the index.
+- Emits relationships: `lang.depends-on`°, `lang.references`, `lang.instantiates`, `lang.calls`
+
+## objc.index.references
+
+**Objective-C index** — Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references in indexed Objective-C files
+- Inputs — facts: index store (Objective-C files); labels: —; relationships: —
+- Strategy: index. Alternatives: text (objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build); AST (libclang (needs header search paths))
+- Limitations: Messages to id or through performSelector: are not resolved to a class. C functions and enums declared in the project have no nodes yet.
+- Emits labels: `objc.method`°, `objc.property`°
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`
 
 ## ios.rule.framework-supertypes
 

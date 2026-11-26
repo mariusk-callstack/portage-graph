@@ -127,9 +127,14 @@ export const L1_CONCEPTS: Concept[] = [
     classifiers: ["objc.text.decls"], examples: [],
   },
   {
-    id: "objc.method", layer: "L1.language", scope: "ios", name: "Objective-C method", definition: "A - or + method declared in an @interface / @protocol.",
-    appliesTo: ["function"], parents: [], detection: [{ method: "text", reliability: "medium", how: "a line starting with - ( or + ( inside @interface ... @end" }],
-    classifiers: ["objc.text.decls"], examples: [], proposed: true,
+    id: "objc.method", layer: "L1.language", scope: "ios", name: "Objective-C method", definition: "A - or + method a project class, protocol or category declares or implements.",
+    appliesTo: ["function"], parents: [], detection: [{ method: "index", reliability: "exact", how: "clang index definition of an instance / class method (c:objc(cs)X(im)sel)" }],
+    classifiers: ["objc.index.references"], examples: ["-[SeafAppDelegate enterAccount:]"],
+  },
+  {
+    id: "objc.property", layer: "L1.language", scope: "ios", name: "Objective-C property", definition: "An @property of a project class, protocol or category; its getter and setter are the property.",
+    appliesTo: ["property"], parents: [], detection: [{ method: "index", reliability: "exact", how: "clang index declaration of an instance / class property (c:objc(cs)X(py)name)" }],
+    classifiers: ["objc.index.references"], examples: ["@property UITabBarController *tabbarController"],
   },
   // ---- what static analysis cannot settle, kept visible ----
   {

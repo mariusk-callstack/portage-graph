@@ -154,7 +154,20 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.",
     layers: ["L1.language"], scope: "ios", target: "both", method: "text", group: "objc-text", inputs: { ...NONE, facts: ["Objective-C sources"] },
     strategy: "text", alternatives: [{ strategy: "index", note: "clang's index over the same index store (proposed: exact, needs a build)" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
-    reliability: "high", limitations: ["No preprocessor: macros that declare classes are missed.", "No method bodies: no Objective-C references or navigation."], status: "implemented",
+    reliability: "high", limitations: ["No preprocessor: macros that declare classes are missed.", "No method bodies: references come from objc.index.references when an index exists."], status: "implemented",
+  },
+
+  {
+    id: "objc.text.references", name: "Objective-C lexical references", purpose: "Project and SDK type names each Objective-C method mentions, and [X alloc] / [X new] constructions, read lexically from .m / .mm and attributed to the method (or the class when the index gives no member nodes).",
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "text", group: "objc-text", inputs: { ...NONE, facts: ["Objective-C sources", "symbol table"] },
+    strategy: "text", alternatives: [{ strategy: "index", note: "objc.index.references (exact; confirms or denies these in indexed files)" }],
+    reliability: "medium", limitations: ["No preprocessor: names in inactive #if branches count.", "Types only: messages are not resolved to methods without the index."], status: "implemented",
+  },
+  {
+    id: "objc.index.references", name: "Objective-C index", purpose: "Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store (Objective-C files)"] },
+    strategy: "index", alternatives: [{ strategy: "text", note: "objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
+    reliability: "exact", complete: "references in indexed Objective-C files", limitations: ["Messages to id or through performSelector: are not resolved to a class.", "C functions and enums declared in the project have no nodes yet."], status: "implemented",
   },
 
   // ======================= L2 =======================

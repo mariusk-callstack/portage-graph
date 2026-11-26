@@ -87,7 +87,14 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
   return { base, ...(qualifier ? { qualifier } : {}), args };
 }
 
+/** An Objective-C method or property, from the compiler index (clang records .m / .mm / .h in the same store). */
+export interface ObjcMemberSym { id: string; kind: "func" | "var"; name: string; static: boolean; owner?: string; ownerQ: string; module: string; file: string; line: number; endLine: number; usr: string }
+const OBJC_MEMBER_USR = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)\((im|cm|py|cpy)\)(.+)$/;
+const OBJC_MEMBER_KINDS = new Set(["instanceMethod", "classMethod", "instanceProperty", "classProperty"]);
+
 export class SymbolTable {
+  /** Objective-C members the index defines in project files (attachObjcIndex). */
+  objcMembers: ObjcMemberSym[] = [];
   types: TypeSym[] = [];
   members: MemberSym[] = [];
   typeById = new Map<string, TypeSym>();
@@ -385,6 +392,59 @@ export class SymbolTable {
     this.extendedTypeUsr = extOf;
   }
   extendedTypeUsr = new Map<string, string>();
+
+  /**
+   * Objective-C members from the index: one node per method / property the project defines (an implementation in a .m
+   * preferred over its header declaration), owned by its project class or protocol, or, for a category on an SDK class,
+   * by that class's name (like a Swift extension member of an SDK type). Accessor methods map to their property.
+   */
+  attachObjcIndex(byFile: Map<string, IOcc[]>) {
+    const found = new Map<string, { o: IOcc; file: string; impl: boolean }>();
+    const extent = new Map<string, number>(); // member usr → last line of code it contains, per file of its definition
+    for (const [file, occs] of byFile) {
+      if (occs.length) this.indexedFiles.add(file);
+      for (const o of occs) {
+        const k = `${file}:${o.line}:${o.col}`;
+        (this.pos.get(k) ?? this.pos.set(k, []).get(k)!).push(o);
+        if (OBJC_MEMBER_KINDS.has(o.kind) && (o.roles & (ROLE.definition | ROLE.declaration)) && !has(o.roles, ROLE.implicit) && OBJC_MEMBER_USR.test(o.usr)) {
+          const impl = has(o.roles, ROLE.definition) && !file.endsWith(".h");
+          const cur = found.get(o.usr);
+          if (!cur || (impl && !cur.impl)) found.set(o.usr, { o, file, impl });
+        }
+        for (const r of o.rels) if (has(r.roles, ROLE.containedBy) || has(r.roles, ROLE.calledBy)) { const k2 = `${file}|${r.usr}`; extent.set(k2, Math.max(extent.get(k2) ?? 0, o.line)); }
+      }
+    }
+    const byOwnerName = new Map<string, string>(); // "ownerUsrPart|property" → property node
+    for (const [usr, { o, file }] of found) {
+      const m = OBJC_MEMBER_USR.exec(usr)!;
+      const ownerName = m[2]!, flavor = m[3]!;
+      const owner = this.objcRuntimeType(`c:objc(${m[1]})${ownerName}`);
+      const ot = owner ? this.typeById.get(owner) : undefined;
+      const module = ot?.module ?? this.moduleOf(file);
+      const kind = flavor === "py" || flavor === "cpy" ? "var" : "func";
+      const name = o.name;
+      let id = kind === "var" ? ids.prop(module, ownerName, name) : ids.func(module, ownerName, name);
+      if (this.memberById.has(id) && this.memberById.get(id)!.file !== file) id = `${id}@${file}`;
+      if (!this.memberById.has(id)) {
+        const endLine = Math.max(o.line, extent.get(`${file}|${usr}`) ?? o.line);
+        const sym: ObjcMemberSym = { id, kind, name, static: flavor === "cm" || flavor === "cpy", ...(owner ? { owner } : {}), ownerQ: ownerName, module, file, line: o.line, endLine, usr };
+        this.objcMembers.push(sym);
+        this.memberById.set(id, { id, kind, name, ...(owner ? { owner } : {}), ownerQ: ownerName, module, file, decl: { i: -1, k: kind, n: name, q: `${ownerName}.${name}`, p: -1, l: o.line, el: endLine } });
+      }
+      if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
+      if (kind === "var") byOwnerName.set(`${m[1]}|${ownerName}|${name}`, id);
+    }
+    // accessors: -name and -setName: (and +name for class properties) are the property
+    for (const [, occs] of byFile) for (const o of occs) {
+      if (this.usrNode.has(o.usr)) continue;
+      const m = OBJC_MEMBER_USR.exec(o.usr);
+      if (!m || (m[3] !== "im" && m[3] !== "cm")) continue;
+      const sel = m[4]!;
+      const prop = /^set([A-Z]\w*):$/.exec(sel) ? sel.slice(3, 4).toLowerCase() + sel.slice(4, -1) : sel;
+      const node = byOwnerName.get(`${m[1]}|${m[2]}|${prop}`);
+      if (node) this.usrNode.set(o.usr, node);
+    }
+  }
 
   private byUsrWithoutModule?: Map<string, Set<string>>;
   private byUsrWithoutModuleSize = -1;
