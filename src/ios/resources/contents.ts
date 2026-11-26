@@ -1,6 +1,7 @@
 // What resource bundles and tables declare: asset catalog entries, localized string keys, Core Data entities. Each
 // becomes a resource node in the source graph (a declaration inside a resource file), so code and other resources
 // can point at it and coverage can be counted.
+import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { XMLParser } from "fast-xml-parser";
@@ -9,7 +10,11 @@ export type AssetKind = "image" | "color" | "app-icon" | "symbol" | "data";
 export interface Asset { catalog: string; name: string; kind: AssetKind; path: string }
 export interface StringKey { file: string; table: string; key: string; language?: string }
 export interface Entity { model: string; name: string; className?: string; parent?: string }
-export interface ResourceContents { assets: Asset[]; strings: StringKey[]; entities: Entity[] }
+/** One key of a code-signing entitlements plist; `values` are its strings (app group ids, domains), `on` a boolean value. */
+export interface Entitlement { file: string; key: string; values: string[]; on?: boolean }
+/** A SiriKit intent definition entry and the declarations Xcode generates from it at build time. */
+export interface IntentDef { file: string; name: string; kind: "intent" | "type" | "enum"; generated: { name: string; kind: "class" | "protocol" | "enum"; base?: string }[] }
+export interface ResourceContents { assets: Asset[]; strings: StringKey[]; entities: Entity[]; entitlements: Entitlement[]; intents: IntentDef[] }
 
 const ASSET_KIND: Record<string, AssetKind> = { imageset: "image", colorset: "color", appiconset: "app-icon", symbolset: "symbol", dataset: "data", iconset: "app-icon" };
 
@@ -88,5 +93,44 @@ export function readResourceContents(root: string, files: string[]): ResourceCon
   const assets = files.filter((f) => f.endsWith(".xcassets")).flatMap((f) => readAssetCatalog(root, f));
   const strings = files.filter((f) => /\.(strings|stringsdict|xcstrings)$/.test(f)).flatMap((f) => readStringKeys(root, f));
   const entities = files.filter((f) => /\.xcdatamodeld?$/.test(f)).flatMap((f) => readEntities(root, f));
-  return { assets, strings, entities };
+  const entitlements = files.filter((f) => f.endsWith(".entitlements")).flatMap((f) => readEntitlements(root, f));
+  const intents = files.filter((f) => f.endsWith(".intentdefinition")).flatMap((f) => readIntentDefinition(root, f));
+  return { assets, strings, entities, entitlements, intents };
+}
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const plist = (path: string): any => { try { return JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", path], { encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] })); } catch { return undefined; } };
+/** `$(TeamIdentifierPrefix)group.x` → `group.x`: build-setting prefixes are not part of the identifier code names. */
+const unprefix = (s: string) => s.replace(/^\$\([A-Za-z_]+\)\.?/, "");
+
+/** Keys of an entitlements plist (app groups, keychain groups, associated domains, push, iCloud, …). */
+export function readEntitlements(root: string, file: string): Entitlement[] {
+  const d = plist(join(root, file));
+  if (!d || typeof d !== "object") return [];
+  return Object.entries(d as Record<string, unknown>).map(([key, v]) => {
+    const values = (Array.isArray(v) ? v : typeof v === "string" ? [v] : []).filter((x): x is string => typeof x === "string").map(unprefix);
+    return { file, key, values, ...(typeof v === "boolean" ? { on: v } : {}) };
+  });
+}
+
+/**
+ * Custom intents, types and enums of a SiriKit .intentdefinition, with what Xcode generates for each: an intent X gives
+ * XIntent (an INIntent), XIntentHandling (its handler protocol), XIntentResponse (an INIntentResponse) and
+ * XIntentResponseCode; a custom type gives a class (an INObject); an enum gives an enum. System intents generate nothing.
+ */
+export function readIntentDefinition(root: string, file: string): IntentDef[] {
+  const d = plist(join(root, file));
+  if (!d) return [];
+  const out: IntentDef[] = [];
+  for (const i of (d.INIntents ?? []) as Record<string, unknown>[]) {
+    const n = i.INIntentName as string | undefined;
+    if (!n || (i.INIntentType && i.INIntentType !== "Custom")) continue;
+    out.push({ file, name: n, kind: "intent", generated: [
+      { name: `${n}Intent`, kind: "class", base: "INIntent" }, { name: `${n}IntentHandling`, kind: "protocol", base: "NSObjectProtocol" },
+      { name: `${n}IntentResponse`, kind: "class", base: "INIntentResponse" }, { name: `${n}IntentResponseCode`, kind: "enum" },
+    ] });
+  }
+  for (const t of (d.INTypes ?? []) as Record<string, unknown>[]) { const n = t.INTypeName as string | undefined; if (n) out.push({ file, name: n, kind: "type", generated: [{ name: n, kind: "class", base: "INObject" }] }); }
+  for (const e of (d.INEnums ?? []) as Record<string, unknown>[]) { const n = e.INEnumName as string | undefined; if (n) out.push({ file, name: n, kind: "enum", generated: [{ name: n, kind: "enum" }] }); }
+  return out;
 }

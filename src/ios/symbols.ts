@@ -91,6 +91,8 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
 export interface ObjcMemberSym { id: string; kind: "func" | "var" | "case"; name: string; static: boolean; /** a C function (no class) */ c?: boolean; owner?: string; ownerQ: string; module: string; file: string; line: number; endLine: number; usr: string }
 const OBJC_MEMBER_USR = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)\((im|cm|py|cpy)\)(.+)$/;
 const OBJC_MEMBER_KINDS = new Set(["instanceMethod", "classMethod", "instanceProperty", "classProperty"]);
+const CPP_MEMBER_KINDS = new Set(["instanceMethod", "staticMethod", "constructor", "destructor", "conversionFunction"]);
+const CPP_MEMBER_USR = /^c:(?:@N@\w+)*@S@(\w+)(?:>#[^@]*)?@F@/;
 
 export class SymbolTable {
   /** Objective-C members the index defines in project files (attachObjcIndex). */
@@ -122,6 +124,33 @@ export class SymbolTable {
   indexConfirmed = new Set<string>();
   /** Macro expansions discovered in the index that the table did not predict (any macro). */
   indexGenerated: GeneratedDecl[] = [];
+
+  /** Types Xcode generates from .intentdefinition files (code refers to them; their source is in DerivedData). */
+  intentTypes = new Map<string, string>(); // name → type id
+  addIntentTypes(defs: { file: string; generated: { name: string; kind: "class" | "protocol" | "enum"; base?: string }[] }[], languageOf: (file: string) => "swift" | "objc") {
+    for (const d of defs) for (const g of d.generated) {
+      const module = this.moduleOf(d.file);
+      const id = ids.type(module, g.name);
+      if (this.typeById.has(id) || this.intentTypes.has(g.name)) continue;
+      const t: TypeSym = { id, name: g.name, q: g.name, module, file: d.file, line: 1, endLine: 1, declKind: g.kind, language: languageOf(d.file), attrs: [], mods: [],
+        inherits: g.base ? [{ text: g.base, file: d.file, line: 1, viaExtension: false }] : [], members: [], parts: [], generatedBy: "intentdefinition" };
+      this.types.push(t);
+      this.typeById.set(id, t);
+      const mq = this.byModuleQ.get(module) ?? this.byModuleQ.set(module, new Map()).get(module)!;
+      (mq.get(t.q) ?? mq.set(t.q, []).get(t.q)!).push(t);
+      (this.byQ.get(t.q) ?? this.byQ.set(t.q, []).get(t.q)!).push(t);
+      this.intentTypes.set(g.name, id);
+    }
+  }
+  /** Index symbols of generated intent types (defined outside the workspace): matched by name. */
+  private mapIntentUsrs(byFile: Map<string, IOcc[]>) {
+    if (!this.intentTypes.size) return;
+    for (const occs of byFile.values()) for (const o of occs) {
+      if (!TYPE_SYMBOL_KINDS.has(o.kind) || this.usrNode.has(o.usr)) continue;
+      const id = this.intentTypes.get(o.name);
+      if (id) this.usrNode.set(o.usr, id);
+    }
+  }
 
   addGenerated(exp: MacroExpansion) {
     this.macroExpansion = exp;
@@ -390,6 +419,7 @@ export class SymbolTable {
     for (const [acc, prop] of accessorOf) { const n = this.usrNode.get(prop); if (n && !this.usrNode.has(acc)) this.usrNode.set(acc, n); }
     for (const [ext, ty] of extOf) { const n = this.usrNode.get(ty); if (n && !this.usrNode.has(ext)) this.usrNode.set(ext, n); }
     this.extendedTypeUsr = extOf;
+    this.mapIntentUsrs(byFile);
   }
   extendedTypeUsr = new Map<string, string>();
 
@@ -418,12 +448,23 @@ export class SymbolTable {
     const cDefs = new Map<string, { o: IOcc; file: string }>();
     for (const [file, occs] of byFile) for (const o of occs) {
       if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit)) continue;
-      if ((o.kind === "enumConstant" && /^c:@EA?@\w+@\w+$/.test(o.usr)) || (o.kind === "function" && /^c:(?:[^@]*)@F@\w+$/.test(o.usr))) if (!cDefs.has(o.usr)) cDefs.set(o.usr, { o, file });
+      const ok = (o.kind === "enumConstant" && /^c:(?:@N@\w+)*@EA?@\w+@\w+$/.test(o.usr)) || (o.kind === "function" && /^c:(?:[^@]*)(?:@N@\w+)*@F@\w+(?:#.*)?$/.test(o.usr))
+        || (CPP_MEMBER_KINDS.has(o.kind) && CPP_MEMBER_USR.test(o.usr));
+      if (ok && !cDefs.has(o.usr)) cDefs.set(o.usr, { o, file });
     }
     for (const [usr, { o, file }] of cDefs) {
       let id: string, sym: ObjcMemberSym;
-      if (o.kind === "enumConstant") {
-        const m = /^c:@(EA?)@(\w+)@\w+$/.exec(usr)!;
+      if (CPP_MEMBER_KINDS.has(o.kind)) {
+        // C++ member function: c:@N@ns@S@Owner@F@name#…
+        const m = CPP_MEMBER_USR.exec(usr)!;
+        const owner = this.cTypeOfUsr(`c:@S@${m[1]}`);
+        const ot = owner ? this.typeById.get(owner) : undefined;
+        if (!ot) continue;
+        id = ids.func(ot.module, ot.q, o.name);
+        if (this.memberById.has(id) && this.memberById.get(id)!.file !== file) id = `${id}@${file}`;
+        sym = { id, kind: "func", name: o.name, static: o.kind === "staticMethod", owner: ot.id, ownerQ: ot.q, module: ot.module, file, line: o.line, endLine: Math.max(o.line, extent.get(`${file}|${usr}`) ?? o.line), usr };
+      } else if (o.kind === "enumConstant") {
+        const m = /^c:(?:@N@\w+)*@(EA?)@(\w+)@\w+$/.exec(usr)!;
         const owner = this.cTypeOfUsr(`c:@${m[1]}@${m[2]}`);
         const ot = owner ? this.typeById.get(owner) : undefined;
         if (!ot) continue;
@@ -441,6 +482,7 @@ export class SymbolTable {
       }
       if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
     }
+    this.mapIntentUsrs(byFile);
     const byOwnerName = new Map<string, string>(); // "ownerUsrPart|property" → property node
     for (const [usr, { o, file }] of found) {
       const m = OBJC_MEMBER_USR.exec(usr)!;
@@ -489,7 +531,7 @@ export class SymbolTable {
     if (!m) return this.cTypeOfUsr(usr);
     if (!this.objcByName) {
       this.objcByName = new Map();
-      for (const t of this.types) if (t.language === "objc" && (t.declKind === "class" || t.declKind === "protocol")) (this.objcByName.get(t.name) ?? this.objcByName.set(t.name, []).get(t.name)!).push(t.id);
+      for (const t of this.types) if ((t.language === "objc" || t.generatedBy === "intentdefinition") && (t.declKind === "class" || t.declKind === "protocol")) (this.objcByName.get(t.name) ?? this.objcByName.set(t.name, []).get(t.name)!).push(t.id);
     }
     const ids = this.objcByName.get(m[2]!) ?? [];
     return ids.length === 1 ? ids[0] : undefined;
@@ -498,7 +540,7 @@ export class SymbolTable {
   /** `c:@E@Name` / `c:@EA@Name` (enum), `c:@S@Name` / `c:@SA@Name` (struct), `c:Foo.h@T@Name` (typedef): the project
    *  Objective-C / C enum or struct of that name, when exactly one has it. */
   cTypeOfUsr(usr: string): string | undefined {
-    const m = /^c:(?:[^@]*)@(E|EA|S|SA|T)@([A-Za-z_]\w*)$/.exec(usr);
+    const m = /^c:.*?@(E|EA|S|SA|T)@([A-Za-z_]\w*)$/.exec(usr);
     if (!m) return undefined;
     if (!this.cByName) {
       this.cByName = new Map();

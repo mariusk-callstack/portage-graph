@@ -23,6 +23,9 @@ import { SymbolTable } from "./symbols.js";
 import { parseSwift } from "./syntax/run.js";
 import type { SFile } from "./syntax/types.js";
 
+/** Objective-C, Objective-C++, C and C++ sources and headers (clang): language "objc" in the graph. */
+export const C_FAMILY = /\.(h|hh|hpp|hxx|m|mm|c|cc|cpp|cxx)$/;
+
 export interface IosOptions {
   /** Path to an index DataStore (or a DerivedData folder containing one). */
   indexStore?: string;
@@ -126,7 +129,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   timings.syntax = Math.round(performance.now() - t0);
 
   t0 = performance.now();
-  const objc = project.files.filter((f) => /\.(h|m|mm)$/.test(f)).flatMap((f) => readObjc(root, f));
+  const objc = project.files.filter((f) => C_FAMILY.test(f)).flatMap((f) => readObjc(root, f));
   const objcNav = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcNavigation(root, f));
   const objcDelegates = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcDelegates(root, f));
   const objcRefs = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcReferences(root, f));
@@ -137,12 +140,15 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
 
   t0 = performance.now();
   const sym = new SymbolTable(project, files, objc);
+  // types Xcode generates from intent definitions: Swift when a target compiling the definition also compiles Swift
+  const swiftTargets = new Set(swiftFiles.flatMap((f) => project.fileTargets.get(f) ?? []));
+  sym.addIntentTypes(resources.intents, (f) => { const ts = project.fileTargets.get(f) ?? []; return ts.length ? (ts.some((t) => swiftTargets.has(t)) ? "swift" : "objc") : (swiftFiles.length ? "swift" : "objc"); });
   sym.addGenerated(expandMacros(sym, files));
   timings.symbols = Math.round(performance.now() - t0);
   log(`macros: ${sym.generated.length} generated declarations (${sym.generatedTypes.length} types)`);
 
   let index: IosFacts["index"];
-  const objcFiles = project.files.filter((f) => /\.(h|m|mm)$/.test(f));
+  const objcFiles = project.files.filter((f) => C_FAMILY.test(f)); // Objective-C, C and C++: clang indexes them all
   const objcHashes = new Map(objcFiles.map((f) => [f, hashFile(root, f)]));
   // an explicit store, else the one `prepare` recorded in .portage/ (index data of files changed since then is dropped)
   let source: "explicit" | "recorded" = "explicit";
@@ -172,7 +178,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       for (const f of stale) byFile.delete(f);
       last.stale = stale.size;
       const objcByFile = new Map<string, IOcc[]>();
-      for (const [f, occs] of byFile) if (/\.(h|m|mm)$/.test(f)) { objcByFile.set(f, occs); byFile.delete(f); }
+      for (const [f, occs] of byFile) if (C_FAMILY.test(f)) { objcByFile.set(f, occs); byFile.delete(f); }
       sym.attachIndex(byFile);
       sym.attachObjcIndex(objcByFile);
       let n = 0;
@@ -196,7 +202,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
 
   const byId = new Map(project.targets.map((t) => [t.id, t]));
   const testFiles = new Set<string>();
-  for (const f of [...swiftFiles, ...project.files.filter((x) => /\.(m|mm|h)$/.test(x))]) {
+  for (const f of [...swiftFiles, ...project.files.filter((x) => C_FAMILY.test(x))]) {
     const ts = (project.fileTargets.get(f) ?? []).map((id) => byId.get(id)!);
     if (ts.length) { if (ts.every((t) => /test/.test(t.productType) || /Test(s|Helpers?|Mocks?|Support|Utils|ing)$|Mocks?$|^Mock/.test(t.name))) testFiles.add(f); }
     else if (TEST_DIR.test(f) || TEST_FILE.test(f)) testFiles.add(f);
@@ -236,7 +242,7 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const { project, sym } = f;
   nodes.add({ id: ids.workspace(), kind: "workspace", name: basename(f.root) || f.root, attrs: { "build.projectKind": f.kind } });
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });
-  for (const file of project.files) nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : /\.(m|mm|h)$/.test(file) ? { language: "objc" as const } : {}) });
+  for (const file of project.files) nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : C_FAMILY.test(file) ? { language: "objc" as const } : {}) });
   for (const p of project.xcodeprojs) nodes.add({ id: ids.project(p), kind: "project", name: p.split("/").pop()!, file: p, attrs: { "build.origin": "xcode" } });
   for (const p of project.swiftPackages) nodes.add({ id: ids.project(p.path || "."), kind: "project", name: p.name, file: p.path ? `${p.path}/Package.swift` : "Package.swift", attrs: { "build.origin": "swiftpm" } });
   for (const t of project.targets) {
@@ -244,7 +250,8 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
     nodes.add({ id: ids.module(t.moduleName), kind: "module", name: t.moduleName });
   }
   for (const t of sym.types) {
-    const n: GraphNode = { id: t.id, kind: "type", name: t.name, qname: t.q, module: t.module, file: t.file, line: t.line, endLine: t.endLine, language: t.language, declKind: t.declKind };
+    const n: GraphNode = { id: t.id, kind: "type", name: t.name, qname: t.q, module: t.module, file: t.file, line: t.line, endLine: t.endLine, language: t.language, declKind: t.declKind,
+      ...(t.generatedBy === "intentdefinition" ? { attrs: { "build.generatedFrom": t.file } } : {}) };
     nodes.add(n);
   }
   for (const m of sym.members) {
@@ -260,6 +267,8 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
     nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { "swift.generated": true, "swift.macro": g.macro, "swift.origin": g.origin ?? "table", ...(g.how ? { "swift.how": g.how } : {}) } });
   }
   for (const r of resourceNodes(f.resources)) nodes.add(r);
+  for (const e of f.resources.entitlements) nodes.add({ id: ids.resource(e.file, e.key), kind: "resource", name: e.key, file: e.file, attrs: { "fs.element": "entitlement", ...(e.values.length ? { "fs.values": e.values.join(" ") } : {}), ...(e.on !== undefined ? { "fs.enabled": e.on } : {}) } });
+  for (const d of f.resources.intents) nodes.add({ id: ids.resource(d.file, d.name), kind: "resource", name: d.name, file: d.file, attrs: { "fs.element": `intent ${d.kind}` } });
   for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { "ib.element": s.element, ...(s.customClass ? { "ib.customClass": s.customClass } : {}) } });
   // imported external modules
   const imported = new Set<string>();

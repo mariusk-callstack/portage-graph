@@ -64,9 +64,19 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Test helpers compiled into the app target are not test sources."], status: "implemented",
   },
   {
-    id: "ios.resources.contents", name: "Resource contents", purpose: "What resource bundles and tables declare: asset catalog entries, localized string keys (one node per table and key), Core Data entities and their classes.",
+    id: "ios.resources.contents", name: "Resource contents", purpose: "What resource bundles and tables declare: asset catalog entries, localized string keys (one node per table and key), Core Data entities and their classes, entitlement keys, SiriKit intent definitions and the types Xcode generates from them.",
     layers: ["L0.filesystem"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: [".xcassets folders", ".strings / .stringsdict / .xcstrings", ".xcdatamodel contents"] },
     strategy: "manifest", alternatives: [], reliability: "exact", limitations: ["Keys built at runtime and assets loaded from bundles outside catalogs are not declarations here."], status: "implemented",
+  },
+  {
+    id: "ios.entitlements.usage", name: "Entitled identifiers in code", purpose: "Code that writes an app group, keychain access group or iCloud container identifier from the project's entitlements as a string literal.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "text", group: "structure", inputs: { ...NONE, facts: ["entitlements", "Swift and Objective-C sources"] },
+    strategy: "text", alternatives: [], reliability: "high", limitations: ["Identifiers assembled at runtime or read from Info.plist are not seen."], status: "implemented",
+  },
+  {
+    id: "ios.sirikit.intents", name: "SiriKit intent handlers", purpose: "Types conforming to a handler protocol Xcode generates from an .intentdefinition.",
+    layers: ["L2.framework"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, relationships: ["lang.conforms"] },
+    strategy: "hybrid", alternatives: [], reliability: "high", limitations: [], status: "implemented",
   },
   {
     id: "ios.manifest.xcodeproj", name: "Xcode projects", purpose: "Read project.pbxproj (via plutil): targets, product types, sources, synchronized folders, resources, build settings, dependencies, package products.",

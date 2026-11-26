@@ -40,6 +40,11 @@ export function readObjc(root: string, file: string): ObjcDecl[] {
   for (const m of src.matchAll(/\bNS_(?:ENUM|OPTIONS|CLOSED_ENUM|ERROR_ENUM)\s*\(\s*[^,()]+,\s*([A-Za-z_]\w*)\s*\)/g)) add("enum", m[1], m.index!);
   for (const m of src.matchAll(/\btypedef\s+(enum|struct)\s*(?:[A-Za-z_]\w*)?\s*(?::\s*\w+\s*)?\{[^{}]*\}\s*([A-Za-z_]\w*)\s*;/g)) add(m[1] as "enum" | "struct", m[2], m.index!);
   for (const m of src.matchAll(/(?<!typedef\s+)\b(enum|struct)\s+([A-Za-z_]\w*)\s*(?::\s*\w+\s*)?\{/g)) add(m[1] as "enum" | "struct", m[2], m.index!);
+  // C++ (and Objective-C++): `class X : public Base {`, `struct X final : Base {`, `enum class X : int {` — a C++ class is a struct here
+  if (/\.(hh|hpp|hxx|cc|cpp|cxx|mm|h)$/.test(file)) {
+    for (const m of src.matchAll(/(?<![@\w])(?<!typedef\s+)(class|struct)\s+(?:[A-Z_]+_EXPORT\s+)?([A-Za-z_]\w*)\s*(?:final\s*)?(?::(?!:)[^{;()]*)?\{/g)) add("struct", m[2], m.index!);
+    for (const m of src.matchAll(/\benum\s+(?:class|struct)\s+([A-Za-z_]\w*)\s*(?::\s*[\w:]+\s*)?\{/g)) add("enum", m[1], m.index!);
+  }
   return out;
 }
 

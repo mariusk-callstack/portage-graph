@@ -1,6 +1,7 @@
 // L0 classifiers: files, folders, build structure, Info.plist entry points, project kind.
+import { readFileSync } from "node:fs";
 import { stringDeclarers } from "../extract.js";
-import { basename, dirname, extname } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { Evidence } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
@@ -18,11 +19,11 @@ export const ev = (file: string | undefined, at: number | { l: number; c?: numbe
 const FILE_KIND: [RegExp, string][] = [
   // manifests first: Package.swift is a manifest, not a source
   [/(^|\/)Package(@swift-[\d.]+)?\.swift$/, "fs.manifest.package-swift"],
-  [/\.swift$/, "fs.source.swift"], [/\.(m|mm)$/, "fs.source.objc"], [/\.h$/, "fs.source.objc-header"], [/\.metal$/, "fs.source.metal"],
+  [/\.swift$/, "fs.source.swift"], [/\.(m|mm)$/, "fs.source.objc"], [/\.(h|hh|hpp|hxx)$/, "fs.source.objc-header"], [/\.c$/, "fs.source.c"], [/\.(cc|cpp|cxx)$/, "fs.source.cpp"], [/\.metal$/, "fs.source.metal"],
   [/\.storyboard$/, "fs.resource.storyboard"], [/\.xib$/, "fs.resource.xib"], [/\.(strings|stringsdict|xcstrings)$/, "fs.resource.strings"],
   [/\.(ttf|otf)$/, "fs.resource.font"], [/\.(png|jpe?g|gif|pdf|json|mp3|mp4|wav|caf|m4a|mov|lottie|svg|heic)$/i, "fs.resource.media"],
   [/\.entitlements$/, "fs.config.entitlements"], [/\.xcconfig$/, "fs.config.xcconfig"], [/\.xcprivacy$/, "fs.config.privacy-manifest"],
-  [/\.storekit$/, "fs.config.storekit"], [/\.xctestplan$/, "fs.config.test-plan"], [/(^|\/)project\.pbxproj$/, "fs.manifest.pbxproj"],
+  [/\.storekit$/, "fs.config.storekit"], [/\.xctestplan$/, "fs.config.test-plan"], [/\.intentdefinition$/, "fs.resource.intent-definition"], [/(^|\/)project\.pbxproj$/, "fs.manifest.pbxproj"],
   [/(^|\/)Podfile$|\.podspec(\.json)?$/, "fs.manifest.cocoapods"], [/\.xcscheme$/, "fs.manifest.xcscheme"],
 ];
 const BUNDLE_KIND: [RegExp, string][] = [[/\.xcassets$/, "fs.resource.asset-catalog"], [/\.xcdatamodeld?$/, "fs.resource.coredata-model"]];
@@ -198,6 +199,88 @@ export const resourceContents: Classifier<IosFacts> = {
       const cls = e.className?.replace(/^\./, "").split(".").pop();
       const t = cls ? sym.types.find((x) => x.name === cls && x.declKind === "class") : undefined;
       if (t) ctx.edge(id, "fs.represented-by", t.id, 1, [ev(e.model, undefined, "representedClassName", e.className)]);
+    }
+    // entitlements: one resource per key; associated domains register the targets the file configures for those domains
+    for (const e of resources.entitlements) {
+      const id = ids.resource(e.file, e.key);
+      ctx.label(id, "fs.entitlement", 1, [ev(e.file, undefined, e.key)], { attrs: { key: e.key, ...(e.values.length ? { values: e.values.join(" ") } : {}) } });
+      declares(e.file, id, e.key);
+      if (e.key === "com.apple.developer.associated-domains") for (const t of ctx.facts.project.targets) {
+        if (t.entitlements !== e.file) continue;
+        for (const v of e.values) ctx.edge(t.id, "build.declares-url-scheme", ids.file(e.file), 1, [ev(e.file, undefined, "associated domain", v)], { attrs: { scheme: v } });
+      }
+    }
+    // SiriKit intent definitions: each custom intent / type / enum, and the types Xcode generates from it
+    for (const d of resources.intents) {
+      const id = ids.resource(d.file, d.name);
+      ctx.label(id, "fs.intent-definition", 1, [ev(d.file, undefined, `${d.kind} ${d.name}`)], { attrs: { kind: d.kind } });
+      declares(d.file, id, `${d.kind} ${d.name}`);
+      for (const g of d.generated) {
+        const t = sym.intentTypes.get(g.name);
+        if (t) ctx.edge(id, "build.generates", t, 1, [ev(d.file, undefined, `Xcode generates ${g.name}`, g.name)]);
+      }
+    }
+  },
+};
+
+/** Code that names an entitled identifier: an app group, keychain access group or iCloud container written as a literal. */
+export const entitlementUsage: Classifier<IosFacts> = {
+  id: "ios.entitlements.usage",
+  after: ["ios.resources.contents", "objc.index.references", "swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const KEYS = new Set(["com.apple.security.application-groups", "keychain-access-groups", "com.apple.developer.icloud-container-identifiers", "com.apple.developer.ubiquity-container-identifiers", "com.apple.developer.ubiquity-kvstore-identifier"]);
+    const ids_ = new Map<string, string[]>(); // identifier → entitlement resources
+    for (const e of facts.resources.entitlements) if (KEYS.has(e.key)) for (const v of e.values) {
+      const bare = v.replace(/^\$\([^)]*\)\.?/, "");
+      if (bare.length < 6 || bare.includes("$(")) continue;
+      (ids_.get(bare) ?? ids_.set(bare, []).get(bare)!).push(ids.resource(e.file, e.key));
+    }
+    if (!ids_.size) return;
+    const pattern = new RegExp(`"(?:[^"\\n]*?)(${[...ids_.keys()].map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})"`, "g");
+    const objcOwner = new Map<string, { line: number; endLine: number; id: string; owner?: string }[]>();
+    for (const m of facts.sym.objcMembers) (objcOwner.get(m.file) ?? objcOwner.set(m.file, []).get(m.file)!).push({ line: m.line, endLine: m.endLine, id: m.id, ...(m.owner ? { owner: m.owner } : {}) });
+    for (const file of facts.project.files) {
+      if (!/\.(swift|m|mm)$/.test(file) || facts.testFiles.has(file)) continue;
+      let text: string;
+      try { text = readFileSync(join(facts.root, file), "utf8"); } catch { continue; }
+      if (![...ids_.keys()].some((k) => text.includes(k))) continue;
+      const lines = text.split("\n");
+      lines.forEach((l, i) => {
+        if (/^\s*\/\//.test(l)) return;
+        for (const m of l.matchAll(pattern)) {
+          const line = i + 1;
+          let src = ids.file(file);
+          const f = facts.files.get(file);
+          if (f) {
+            let best: { i: number; span: number } | undefined;
+            for (const d of f.decls) if (line >= d.l && line <= d.el && ["class", "struct", "enum", "actor", "extension", "func", "var", "init"].includes(d.k) && (!best || d.el - d.l < best.span)) best = { i: d.i, span: d.el - d.l };
+            if (best) src = facts.sym.declNode.get(`${file}#${best.i}`) ?? src;
+          } else {
+            const o = (objcOwner.get(file) ?? []).filter((x) => line >= x.line && line <= x.endLine).sort((a, b) => (a.endLine - a.line) - (b.endLine - b.line))[0];
+            if (o) src = o.id;
+          }
+          if (!ctx.nodes.has(src)) src = ids.file(file);
+          for (const r of ids_.get(m[1]!) ?? []) ctx.edge(src, "ios.uses-entitlement", r, 0.9, [ev(file, line, "entitled identifier", m[1])], { attrs: { identifier: m[1]! } });
+        }
+      });
+    }
+  },
+};
+
+/** Types that implement a generated SiriKit handler protocol (`XIntentHandling`). */
+export const intentHandlers: Classifier<IosFacts> = {
+  id: "ios.sirikit.intents",
+  after: ["swift.syntax.supertypes", "swift.index.relations", "objc.text.decls", "objc.index.references", "ios.resources.contents"],
+  run(ctx: Ctx) {
+    const { sym } = ctx.facts;
+    const handling = new Set([...sym.intentTypes].filter(([n]) => n.endsWith("IntentHandling")).map(([, id]) => id));
+    if (!handling.size) return;
+    for (const f of ctx.edges("lang.conforms")) {
+      const { subject, object } = f.fact as { subject: string; object: string };
+      if (!handling.has(object) || !sym.typeById.has(subject)) continue;
+      const t = sym.typeById.get(subject)!;
+      ctx.label(subject, "ios.sirikit.intent-handler", 0.95, [ev(t.file, t.line, "conforms to a generated intent handler protocol", ctx.nodes.get(object)?.name)], { derivedFrom: [f.key] });
     }
   },
 };

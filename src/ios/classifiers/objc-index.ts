@@ -131,7 +131,12 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           const target = typeTarget(o);
           if (!target || target === src) continue;
           ctx.edge(src, srcNode?.kind === "property" ? "lang.has-type" : "lang.references", target, 1, at, { complete: true });
-        } else if ((o.kind === "instanceMethod" || o.kind === "classMethod") && has(o.roles, ROLE.call)) {
+        } else if (o.kind === "constructor" && has(o.roles, ROLE.call)) {
+          // C++ construction `Foo f(…)` / `new Foo(…)`
+          const node = sym.nodeOfUsr(o.usr);
+          const owner = node ? sym.memberById.get(node)?.owner : undefined;
+          if (owner && owner !== src) ctx.edge(src, "lang.instantiates", owner, 1, at, { complete: true });
+        } else if ((o.kind === "instanceMethod" || o.kind === "classMethod" || o.kind === "staticMethod") && has(o.roles, ROLE.call)) {
           if (ALLOC.has(o.name)) {
             const cls = (classRefs.get(o.line) ?? []).filter((c) => c.col < o.col).at(-1);
             const target = cls ? typeTarget(cls) : undefined;

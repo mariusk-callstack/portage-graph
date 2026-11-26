@@ -20,9 +20,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 | Layer | Meaning | Concepts | Relationship types |
 |---|---|---|---|
-| `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 71 | 12 |
+| `L0.filesystem` | Files, folders, resources, projects, targets, modules, deliverable kind. Decided from paths and manifests. | 76 | 13 |
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 41 | 19 |
-| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 81 | 53 |
+| `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 84 | 54 |
 | `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
 | `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 41 | 21 |
 
@@ -41,9 +41,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 
 ## Summary
 
-- 268 concepts: 162 emitted directly, 20 through their refinements, 0 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
-- 110 relationship types: 52 emitted directly, 12 through refinements.
-- 40 unification rules, 33 relationship mappings, 60 classifiers (see CLASSIFIERS.md).
+- 276 concepts: 162 emitted directly, 20 through their refinements, 0 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
+- 112 relationship types: 52 emitted directly, 12 through refinements.
+- 40 unification rules, 33 relationship mappings, 62 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
 
@@ -56,7 +56,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `fs.source` | Source file | A file of program source compiled into some product. | file | `fs.file` | filesystem/exact: file extension .swift .m .mm .h | `ios.fs.files` | emitted via refinements |
 | `fs.source.swift` | Swift source | A Swift source file.<br>e.g. `IceCubesApp/App/Main/AppView.swift` | file | `fs.source` | filesystem/exact: file extension .swift | `ios.fs.files` | emitted (countries 62, icecubes 418, kickstarter 2042) |
 | `fs.source.objc` | Objective-C implementation | An Objective-C or Objective-C++ implementation file. | file | `fs.source` | filesystem/exact: file extension .m .mm | `ios.fs.files` | defined (not present in the evaluation apps) |
-| `fs.source.objc-header` | C-family header | A C / Objective-C header. | file | `fs.source` | filesystem/exact: file extension .h | `ios.fs.files` | emitted (kickstarter 1) |
+| `fs.source.objc-header` | C-family header | A C / C++ / Objective-C header. | file | `fs.source` | filesystem/exact: file extension .h .hh .hpp .hxx | `ios.fs.files` | emitted (kickstarter 1) |
+| `fs.source.c` | C source | A C implementation file. | file | `fs.source` | filesystem/exact: file extension .c | `ios.fs.files` | defined (not present in the evaluation apps) |
+| `fs.source.cpp` | C++ source | A C++ implementation file. | file | `fs.source` | filesystem/exact: file extension .cc .cpp .cxx | `ios.fs.files` | defined (not present in the evaluation apps) |
 | `fs.source.metal` | Metal shader | A Metal shading-language source. | file | `fs.source` | filesystem/exact: file extension .metal | `ios.fs.files` | defined (not present in the evaluation apps) |
 | `fs.resource` | Resource file | A non-source file bundled into a product. | file | `fs.file` | filesystem/exact: file extension (various) | `ios.fs.files` | emitted via refinements |
 | `fs.resource.storyboard` | Storyboard | An Interface Builder storyboard.<br>e.g. `Kickstarter-iOS/Features/.../Main.storyboard` | file | `fs.resource` | filesystem/exact: file extension .storyboard | `ios.fs.files` | emitted (kickstarter 21) |
@@ -80,6 +82,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `fs.config.xcconfig` | Build settings file | An .xcconfig build-settings file. | file | `fs.config` | filesystem/exact: file extension .xcconfig | `ios.fs.files` | emitted (icecubes 2, kickstarter 1) |
 | `fs.config.privacy-manifest` | Privacy manifest | A PrivacyInfo.xcprivacy privacy manifest. | file | `fs.config` | filesystem/exact: file extension .xcprivacy | `ios.fs.files` | emitted (kickstarter 1) |
 | `fs.config.storekit` | StoreKit configuration | A StoreKit testing configuration. | file | `fs.config` | filesystem/exact: file extension .storekit | `ios.fs.files` | defined (not present in the evaluation apps) |
+| `fs.resource.intent-definition` | Intent definition | A SiriKit intent definition (custom intents, types and enums Xcode generates code for). | file | `fs.resource` | filesystem/exact: file extension .intentdefinition | `ios.fs.files` | defined (not present in the evaluation apps) |
+| `fs.entitlement` | Entitlement | One key of an entitlements file: a capability or entitled identifier (app group, keychain group, associated domain, push, iCloud). | resource | — | manifest/exact: plist keys of an .entitlements file | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `fs.intent-definition` | Intent definition entry | A custom intent, type or enum declared in an .intentdefinition file. | resource | — | manifest/exact: entries of an .intentdefinition plist | `ios.resources.contents` | defined (not present in the evaluation apps) |
 | `fs.config.test-plan` | Test plan | An Xcode test plan. | file | `fs.config` | filesystem/exact: file extension .xctestplan | `ios.fs.files` | emitted (kickstarter 2) |
 | `fs.manifest` | Project manifest | A file that declares projects, targets or dependencies. | file | `fs.file` | filesystem/exact: file extension (various) | `ios.fs.files` | emitted via refinements |
 | `fs.manifest.pbxproj` | Xcode project file | The project.pbxproj inside an .xcodeproj. | file | `fs.manifest` | filesystem/exact: file extension project.pbxproj | `ios.fs.files` | defined (not present in the evaluation apps) |
@@ -248,6 +253,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.widgetkit.timeline-entry` | Timeline entry | A widget timeline entry. | type | — | index/exact: the compiler's supertype relations reach WidgetKit.TimelineEntry, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach WidgetKit.TimelineEntry through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 2) |
 | `ios.activitykit.attributes` | Live Activity attributes | The data model of a Live Activity. | type | — | index/exact: the compiler's supertype relations reach ActivityKit.ActivityAttributes, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach ActivityKit.ActivityAttributes through resolved project types | `ios.rule.framework-supertypes` | defined (not present in the evaluation apps) |
 | `ios.appintents.intent` | App intent | A type that conforms to AppIntent.<br>e.g. `struct PostIntent: AppIntent` | type | — | index/exact: the compiler's supertype relations reach AppIntents.AppIntent (and its refinements), transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach AppIntents.AppIntent (and its refinements) through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 10) |
+| `ios.sirikit.intent` | SiriKit intent | A custom SiriKit intent class (generated from an .intentdefinition). | type | — | index/exact: the compiler's supertype relations reach Intents.INIntent, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach Intents.INIntent through resolved project types | `ios.rule.framework-supertypes` | defined (not present in the evaluation apps) |
+| `ios.sirikit.intent-response` | SiriKit intent response | The response class of a custom SiriKit intent. | type | — | index/exact: the compiler's supertype relations reach Intents.INIntentResponse, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach Intents.INIntentResponse through resolved project types | `ios.rule.framework-supertypes` | defined (not present in the evaluation apps) |
+| `ios.sirikit.intent-handler` | SiriKit intent handler | A type that handles a custom SiriKit intent: it conforms to the generated XIntentHandling protocol.<br>e.g. `class SetBedTempIntentHandler: NSObject, SetBedTempIntentHandling` | type | — | rule/high: lang.conforms to a protocol generated from an .intentdefinition | `ios.sirikit.intents` | defined (not present in the evaluation apps) |
 | `ios.appintents.entity` | App entity | A type exposed to App Intents as an entity or enum. | type | — | index/exact: the compiler's supertype relations reach AppIntents.AppEntity / AppEnum, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach AppIntents.AppEntity / AppEnum through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 5) |
 | `ios.appintents.shortcuts-provider` | App shortcuts provider | Declares App Shortcuts. | type | — | index/exact: the compiler's supertype relations reach AppIntents.AppShortcutsProvider, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach AppIntents.AppShortcutsProvider through resolved project types | `ios.rule.framework-supertypes` | emitted (icecubes 1) |
 | `ios.extension.principal` | Extension principal class | The class an app extension's Info.plist names as its principal class, or a known extension base class.<br>e.g. `class ActionRequestHandler: NSObject, NSExtensionRequestHandling` | type | — | index/exact: the compiler's supertype relations reach NSExtensionRequestHandling / UNNotificationServiceExtension / NSExtensionPrincipalClass, transitively through project base classes and protocols<br>resolution/high: inheritance clauses of the type and all its extensions reach NSExtensionRequestHandling / UNNotificationServiceExtension / NSExtensionPrincipalClass through resolved project types | `ios.rule.framework-supertypes`, `ios.manifest.plist` | emitted (icecubes 3, kickstarter 1) |
@@ -355,8 +363,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `build.embeds` | `EMBEDS` | architecture | embeds | App target A embeds extension / framework / watch target B in its bundle. | `build.depends-on` | target → target | none —  | `ios.manifest.xcodeproj` | emitted (icecubes 4, kickstarter 1) |
 | `build.configured-by` | `CONFIGURED_BY` | structural | configured by | Target A is configured by Info.plist / entitlements / xcconfig file B. | — | target → file | none — configuration binding | `ios.manifest.xcodeproj` | emitted (icecubes 10, kickstarter 4) |
 | `build.principal-class` | `build:` | structural | principal class | Extension target A names type B as its NSExtensionPrincipalClass (or main storyboard / scene delegate class in Info.plist). | — | target → type/resource | none —  | `ios.manifest.plist` | emitted (icecubes 3, kickstarter 5) |
-| `build.declares-url-scheme` | `build:` | navigation | declares URL scheme | Target A's Info.plist registers a URL scheme / associated domain (attribute `scheme`).<br>attrs: scheme = the scheme or domain | — | target → file | none — OS registration; the in-app half is app.handles-deeplink | `ios.manifest.plist` | emitted (icecubes 1, kickstarter 2) |
-| `fs.declares-resource` | `DECLARES_RESOURCE` | structural | declares resource | Resource file A declares element B: an asset catalog entry, a localized key (the development language's table), a Core Data entity. | — | file → resource | none —  | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `build.declares-url-scheme` | `build:` | navigation | declares URL scheme | Target A's Info.plist registers a URL scheme / associated domain (attribute `scheme`).<br>attrs: scheme = the scheme or domain | — | target → file | none — OS registration; the in-app half is app.handles-deeplink | `ios.manifest.plist`, `ios.resources.contents` | emitted (icecubes 1, kickstarter 2) |
+| `fs.declares-resource` | `DECLARES_RESOURCE` | structural | declares resource | Resource file A declares element B: an asset catalog entry, a localized key (the development language's table), a Core Data entity, an entitlement, an intent definition entry. | — | file → resource | none —  | `ios.resources.contents` | defined (not present in the evaluation apps) |
+| `build.generates` | `build:` | structural | generates | Resource A (an intent definition entry) makes Xcode generate declaration B at build time.<br>e.g. `SetBedTemp → SetBedTempIntent` | — | resource → type | none — build-time code generation | `ios.resources.contents` | defined (not present in the evaluation apps) |
 | `fs.represented-by` | `fs:` | structural | represented by class | Core Data entity A names class B as its representedClassName. | — | resource → type/external | none —  | `ios.resources.contents` | defined (not present in the evaluation apps) |
 
 ### L1 — Language (Swift, Objective-C)
@@ -420,6 +429,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `ios.swiftui.dismiss` | `swiftui:DISMISS` | navigation | dismiss action | View A calls its dismiss environment action (@Environment(\.dismiss), presentationMode.wrappedValue.dismiss()); B is a view the graph knows shows A.<br>attrs: how = dismiss<br>e.g. `@Environment(\.dismiss) var dismiss; dismiss()` | `app.navigates-back` | type/function/property/file → type | `app.navigates-back` | `ios.navigation.back` | defined (not present in the evaluation apps) |
 | `ios.uikit.delegate-wired` | `uikit:DELEGATE_WIRED` | behavior | delegate wired | A is assigned as the delegate, data source or similar of an object of type B (`tableView.delegate = self`, `[searchBar setDelegate:self]`), so B calls back A. B may be an Apple type (UITableView) or a project type.<br>attrs: property = delegate \| dataSource \| …Delegate \| …DataSource \| searchResultsUpdater; setter = type whose code wires it, when not A<br>e.g. `tableView.dataSource = self` | `app.receives-callbacks` | type → type/external | `app.receives-callbacks` | `ios.delegate.wiring` | defined (not present in the evaluation apps) |
 | `ios.uikit.declares-delegate` | `uikit:DECLARES_DELEGATE` | architecture | declares delegate | Project type A declares a delegate / data source property whose type is protocol B: A calls back whatever implements B.<br>attrs: property = the property name<br>e.g. `weak var delegate: ComposerDelegate?` | `app.depends-on` | type → type/external | `app.depends-on` | `ios.delegate.wiring` | defined (not present in the evaluation apps) |
+| `ios.uses-entitlement` | `uses-entitlement:` | behavior | uses entitled identifier | Code in A names an identifier the app is entitled to (attribute `identifier`): an app group, keychain access group or iCloud container from entitlement B.<br>attrs: identifier = the identifier as written<br>e.g. `UserDefaults(suiteName: "group.net.example")` | `app.depends-on` | type/function/property/file → resource | `app.depends-on` | `ios.entitlements.usage` | defined (not present in the evaluation apps) |
 | `ios.io.network` | `io:NETWORK` | behavior | network I/O | Code in A uses a networking API B (URLSession, Alamofire, Apollo, Moya, NWConnection, web sockets).<br>attrs: facility = network<br>e.g. `URLSession.shared.dataTask(with:)` | `app.performs-io` | type/function/file → external/type | `app.performs-io` | `ios.io.facilities` | defined (not present in the evaluation apps) |
 | `ios.io.database` | `io:DATABASE` | behavior | database I/O | Code in A uses a database API B (Core Data context / fetch requests, SwiftData ModelContext / @Query, GRDB, Realm, SQLite, FMDB).<br>attrs: facility = database; access = read \| write \| read-write<br>e.g. `try context.save()` | `app.performs-io` | type/function/file → external/type | `app.performs-io` | `ios.io.facilities` | defined (not present in the evaluation apps) |
 | `ios.io.key-value` | `io:KEY_VALUE` | behavior | key-value store I/O | Code in A reads or writes a key-value store B (UserDefaults, @AppStorage, NSUbiquitousKeyValueStore).<br>attrs: facility = key-value; access = read \| write \| read-write<br>e.g. `UserDefaults.standard.set(x, forKey:)` | `app.performs-io` | type/function/file → external/type | `app.performs-io` | `ios.io.facilities` | defined (not present in the evaluation apps) |
@@ -524,6 +534,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
   - `fs.asset.symbol`
 - `fs.data-entity`
 - `fs.directory`
+- `fs.entitlement`
 - `fs.file`
   - `fs.config`
     - `fs.config.entitlements`
@@ -541,16 +552,20 @@ This is the complete vocabulary of node classifications (concepts) and relations
     - `fs.resource.asset-catalog`
     - `fs.resource.coredata-model`
     - `fs.resource.font`
+    - `fs.resource.intent-definition`
     - `fs.resource.media`
     - `fs.resource.storyboard`
     - `fs.resource.strings`
     - `fs.resource.xib`
   - `fs.source`
+    - `fs.source.c`
+    - `fs.source.cpp`
     - `fs.source.metal`
     - `fs.source.objc`
     - `fs.source.objc-header`
     - `fs.source.swift`
 - `fs.generated`
+- `fs.intent-definition`
 - `fs.string-key`
 - `fs.test-source`
 - `fs.vendored`
@@ -622,6 +637,9 @@ This is the complete vocabulary of node classifications (concepts) and relations
 - `ios.observation.observable`
 - `ios.observation.tracked`
 - `ios.realm.object`
+- `ios.sirikit.intent`
+- `ios.sirikit.intent-handler`
+- `ios.sirikit.intent-response`
 - `ios.swift-testing.suite`
 - `ios.swiftdata.model`
 - `ios.swiftui.app`
@@ -847,6 +865,7 @@ A query for a parent type matches every refinement below it.
   - `ios.arch.uses` — role uses role
   - `ios.tca.scope` — TCA scope
   - `ios.uikit.declares-delegate` — declares delegate
+  - `ios.uses-entitlement` — uses entitled identifier
 - `app.handles-deeplink` — handles deep link
   - `ios.swiftui.on-open-url` — onOpenURL
   - `ios.uikit.open-url-delegate` — openURL delegate
@@ -857,6 +876,7 @@ A query for a parent type matches every refinement below it.
 - `build.declares-url-scheme` — declares URL scheme
 - `build.depends-on` — target depends on
   - `build.embeds` — embeds
+- `build.generates` — generates
 - `build.principal-class` — principal class
 - `build.produces` — produces module
 - `fs.contains` — contains
@@ -989,6 +1009,7 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 | `build.produces` | identity of a build product |
 | `build.configured-by` | configuration binding |
 | `build.declares-url-scheme` | OS registration; the in-app half is app.handles-deeplink |
+| `build.generates` | build-time code generation |
 | `lang.declares` | physical location of a declaration |
 | `lang.has-member` | structural containment |
 | `swift.extends-type` | adding members to a type is not specialization; the conformances it adds are separate lang.conforms edges |
@@ -999,7 +1020,7 @@ Unification follows the knowledge-graph design: **annotate first** (approach A).
 
 | Unified type | Refinements (level) |
 |---|---|
-| `app.depends-on` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.uikit.target-action` (L2), `ios.swiftui.button-action` (L2), `ios.ib.action` (L2), `ios.swiftui.registers-route` (L2), `ios.notification.posts` (L2), `ios.notification.observes` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.unwind` (L2), `ios.uikit.dismiss` (L2), `ios.swiftui.dismiss` (L2), `ios.uikit.delegate-wired` (L2), `ios.uikit.declares-delegate` (L2), `ios.io.network` (L2), `ios.io.database` (L2), `ios.io.key-value` (L2), `ios.io.keychain` (L2), `ios.io.file` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.manifest.root` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.specializes` (L3), `ios.arch.coordinator-starts` (L3) |
+| `app.depends-on` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2), `ios.ib.outlet` (L2), `ios.uikit.target-action` (L2), `ios.swiftui.button-action` (L2), `ios.ib.action` (L2), `ios.swiftui.registers-route` (L2), `ios.notification.posts` (L2), `ios.notification.observes` (L2), `ios.swiftui.scene-root` (L2), `ios.swiftui.tab` (L2), `ios.swiftui.stack-root` (L2), `ios.uikit.root` (L2), `ios.swiftui.navigation-link` (L2), `ios.swiftui.navigation-destination` (L2), `ios.swiftui.sheet` (L2), `ios.swiftui.full-screen-cover` (L2), `ios.swiftui.popover` (L2), `ios.uikit.push` (L2), `ios.uikit.present` (L2), `ios.uikit.show-detail` (L2), `ios.uikit.present-dialog` (L2), `ios.ib.segue` (L2), `ios.ib.unwind` (L2), `ios.uikit.dismiss` (L2), `ios.swiftui.dismiss` (L2), `ios.uikit.delegate-wired` (L2), `ios.uikit.declares-delegate` (L2), `ios.uses-entitlement` (L2), `ios.io.network` (L2), `ios.io.database` (L2), `ios.io.key-value` (L2), `ios.io.keychain` (L2), `ios.io.file` (L2), `ios.ib.embed` (L2), `ios.swiftui.owns-state-object` (L2), `ios.swiftui.state-observable` (L2), `ios.swiftui.observes-object` (L2), `ios.swiftui.reads-environment-object` (L2), `ios.swiftui.environment-type` (L2), `ios.swiftui.provides-environment` (L2), `ios.uikit.holds-view-model` (L2), `ios.init-injection` (L2), `ios.tca.dependency` (L2), `ios.tca.scope` (L2), `ios.tca.store-of` (L2), `ios.manifest.root` (L2), `ios.arch.navigates-via-call` (L3), `ios.arch.calls` (L3), `ios.arch.uses` (L3), `ios.arch.specializes` (L3), `ios.arch.coordinator-starts` (L3) |
 | `app.extends` | `ios.arch.specializes` (L3) |
 | `app.calls` | `ios.arch.calls` (L3) |
 | `app.renders` | `ios.swiftui.body-child` (L2), `ios.uikit.add-subview` (L2), `ios.uikit.add-child` (L2), `ios.uikit.registers-cell` (L2), `ios.swiftui.hosts-root-view` (L2), `ios.swiftui.wraps-uikit` (L2) |

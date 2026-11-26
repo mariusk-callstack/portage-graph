@@ -193,6 +193,9 @@ export const L2_CONCEPTS: Concept[] = [
   sup("ios.widgetkit.timeline-entry", "Timeline entry", "WidgetKit.TimelineEntry", "A widget timeline entry.", []),
   sup("ios.activitykit.attributes", "Live Activity attributes", "ActivityKit.ActivityAttributes", "The data model of a Live Activity.", []),
   sup("ios.appintents.intent", "App intent", "AppIntents.AppIntent (and its refinements)", "A type that conforms to AppIntent.", [], ["struct PostIntent: AppIntent"]),
+  sup("ios.sirikit.intent", "SiriKit intent", "Intents.INIntent", "A custom SiriKit intent class (generated from an .intentdefinition).", []),
+  sup("ios.sirikit.intent-response", "SiriKit intent response", "Intents.INIntentResponse", "The response class of a custom SiriKit intent.", []),
+  fw({ id: "ios.sirikit.intent-handler", name: "SiriKit intent handler", definition: "A type that handles a custom SiriKit intent: it conforms to the generated XIntentHandling protocol.", appliesTo: ["type"], parents: [], detection: [{ method: "rule", reliability: "high", how: "lang.conforms to a protocol generated from an .intentdefinition" }], classifiers: ["ios.sirikit.intents"], examples: ["class SetBedTempIntentHandler: NSObject, SetBedTempIntentHandling"] }),
   sup("ios.appintents.entity", "App entity", "AppIntents.AppEntity / AppEnum", "A type exposed to App Intents as an entity or enum.", []),
   sup("ios.appintents.shortcuts-provider", "App shortcuts provider", "AppIntents.AppShortcutsProvider", "Declares App Shortcuts.", []),
   sup("ios.extension.principal", "Extension principal class", "NSExtensionRequestHandling / UNNotificationServiceExtension / NSExtensionPrincipalClass", "The class an app extension's Info.plist names as its principal class, or a known extension base class.", [], ["class ActionRequestHandler: NSObject, NSExtensionRequestHandling"], {

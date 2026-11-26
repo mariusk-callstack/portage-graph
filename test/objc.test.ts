@@ -97,3 +97,19 @@ describe("Objective-C enums, structs and lexical references", () => {
     expect(r.some((x) => x.includes("Ignored") || x.includes("Fake"))).toBe(false);
   });
 });
+
+import { readEntitlements, readIntentDefinition } from "../src/ios/resources/contents.js";
+
+describe("entitlements and intent definitions", () => {
+  it("reads entitlement keys with identifiers (build-setting prefixes removed) and the types an intent definition generates", () => {
+    const dir = mkdtempSync(join(tmpdir(), "res-"));
+    const plist = (body: string) => `<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>${body}</dict></plist>`;
+    writeFileSync(join(dir, "App.entitlements"), plist("<key>com.apple.security.application-groups</key><array><string>$(TeamIdentifierPrefix)group.net.example</string></array><key>aps-environment</key><string>development</string><key>com.apple.security.app-sandbox</key><true/>"));
+    const e = readEntitlements(dir, "App.entitlements");
+    expect(e.find((x) => x.key === "com.apple.security.application-groups")?.values).toEqual(["group.net.example"]);
+    expect(e.find((x) => x.key === "com.apple.security.app-sandbox")?.on).toBe(true);
+    writeFileSync(join(dir, "I.intentdefinition"), plist("<key>INIntents</key><array><dict><key>INIntentName</key><string>OrderSoup</string><key>INIntentType</key><string>Custom</string></dict><dict><key>INIntentName</key><string>SendMessage</string><key>INIntentType</key><string>System</string></dict></array><key>INTypes</key><array><dict><key>INTypeName</key><string>Soup</string></dict></array><key>INEnums</key><array><dict><key>INEnumName</key><string>Size</string></dict></array>"));
+    const names = readIntentDefinition(dir, "I.intentdefinition").flatMap((d) => d.generated.map((g) => g.name));
+    expect(names).toEqual(["OrderSoupIntent", "OrderSoupIntentHandling", "OrderSoupIntentResponse", "OrderSoupIntentResponseCode", "Soup", "Size"]);
+  });
+});

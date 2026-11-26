@@ -64,6 +64,8 @@ add(["MPMediaPickerController"], cls("MediaPlayer", ["ios.uikit.view-controller"
 add(["GKGameCenterViewController"], cls("GameKit", ["ios.uikit.view-controller.navigation"], ["UINavigationController"]));
 add(["VNDocumentCameraViewController"], cls("VisionKit", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["INUIAddVoiceShortcutViewController", "INUIEditVoiceShortcutViewController"], cls("IntentsUI", ["ios.uikit.view-controller"], ["UIViewController"]));
+add(["INIntent"], cls("Intents", ["ios.sirikit.intent"]));
+add(["INIntentResponse"], cls("Intents", ["ios.sirikit.intent-response"]));
 add(["ASDKViewController"], cls("AsyncDisplayKit", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["SLComposeServiceViewController"], cls("Social", ["ios.uikit.view-controller"], ["UIViewController"]));
 add(["MSMessagesAppViewController"], cls("Messages", ["ios.uikit.view-controller"], ["UIViewController"]));

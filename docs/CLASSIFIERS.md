@@ -6,10 +6,12 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 | Classifier | Layers | Target | Method | Group | Status | Emits |
 |---|---|---|---|---|---|---|
-| [`ios.fs.files`](#iosfsfiles) | L0 | both | filesystem | filesystem | implemented | 28 labels, 1 relationships |
+| [`ios.fs.files`](#iosfsfiles) | L0 | both | filesystem | filesystem | implemented | 31 labels, 1 relationships |
 | [`ios.fs.generated`](#iosfsgenerated) | L0 | node | text | filesystem | implemented | 1 labels, 0 relationships |
 | [`ios.fs.test-paths`](#iosfstest-paths) | L0 | node | manifest | manifest | implemented | 1 labels, 0 relationships |
-| [`ios.resources.contents`](#iosresourcescontents) | L0 | both | manifest | manifest | implemented | 8 labels, 2 relationships |
+| [`ios.resources.contents`](#iosresourcescontents) | L0 | both | manifest | manifest | implemented | 10 labels, 4 relationships |
+| [`ios.entitlements.usage`](#iosentitlementsusage) | L2 | edge | text | structure | implemented | 0 labels, 1 relationships |
+| [`ios.sirikit.intents`](#iossirikitintents) | L2 | node | rule | rules | implemented | 1 labels, 0 relationships |
 | [`ios.manifest.xcodeproj`](#iosmanifestxcodeproj) | L0 | both | manifest | manifest | implemented | 22 labels, 7 relationships |
 | [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
 | [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 3 relationships |
@@ -27,7 +29,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 6 labels, 7 relationships |
 | [`objc.text.references`](#objctextreferences) | L1 | edge | text | objc-text | implemented | 0 labels, 4 relationships |
 | [`objc.index.references`](#objcindexreferences) | L1 | both | index | compiler | implemented | 4 labels, 12 relationships |
-| [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 53 labels, 0 relationships |
+| [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 55 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
 | [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
 | [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
@@ -78,7 +80,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: file list; labels: —; relationships: —
 - Strategy: filesystem. Alternatives: —
 - Limitations: Info.plist files are recognised by name or by INFOPLIST_FILE; other plists are not config.
-- Emits labels: `fs.directory`, `fs.file`, `fs.source`°, `fs.source.swift`, `fs.source.objc`°, `fs.source.objc-header`, `fs.source.metal`°, `fs.resource`°, `fs.resource.storyboard`, `fs.resource.xib`, `fs.resource.asset-catalog`, `fs.resource.strings`, `fs.resource.coredata-model`°, `fs.resource.font`, `fs.resource.media`, `fs.config`°, `fs.config.info-plist`, `fs.config.entitlements`, `fs.config.xcconfig`, `fs.config.privacy-manifest`, `fs.config.storekit`°, `fs.config.test-plan`, `fs.manifest`°, `fs.manifest.pbxproj`°, `fs.manifest.package-swift`, `fs.manifest.cocoapods`°, `fs.manifest.xcscheme`°, `fs.vendored`
+- Emits labels: `fs.directory`, `fs.file`, `fs.source`°, `fs.source.swift`, `fs.source.objc`°, `fs.source.objc-header`, `fs.source.c`°, `fs.source.cpp`°, `fs.source.metal`°, `fs.resource`°, `fs.resource.storyboard`, `fs.resource.xib`, `fs.resource.asset-catalog`, `fs.resource.strings`, `fs.resource.coredata-model`°, `fs.resource.font`, `fs.resource.media`, `fs.config`°, `fs.config.info-plist`, `fs.config.entitlements`, `fs.config.xcconfig`, `fs.config.privacy-manifest`, `fs.config.storekit`°, `fs.resource.intent-definition`°, `fs.config.test-plan`, `fs.manifest`°, `fs.manifest.pbxproj`°, `fs.manifest.package-swift`, `fs.manifest.cocoapods`°, `fs.manifest.xcscheme`°, `fs.vendored`
 - Emits relationships: `fs.contains`
 
 ## ios.fs.generated
@@ -105,15 +107,37 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## ios.resources.contents
 
-**Resource contents** — What resource bundles and tables declare: asset catalog entries, localized string keys (one node per table and key), Core Data entities and their classes.
+**Resource contents** — What resource bundles and tables declare: asset catalog entries, localized string keys (one node per table and key), Core Data entities and their classes, entitlement keys, SiriKit intent definitions and the types Xcode generates from them.
 
 - Layers: L0.filesystem; scope ios; target both; status **implemented**
 - Method: manifest; correlation group: `manifest`; expected reliability: exact
 - Inputs — facts: .xcassets folders, .strings / .stringsdict / .xcstrings, .xcdatamodel contents; labels: —; relationships: —
 - Strategy: manifest. Alternatives: —
 - Limitations: Keys built at runtime and assets loaded from bundles outside catalogs are not declarations here.
-- Emits labels: `fs.asset`°, `fs.asset.image`°, `fs.asset.color`°, `fs.asset.app-icon`°, `fs.asset.symbol`°, `fs.asset.data`°, `fs.string-key`°, `fs.data-entity`°
-- Emits relationships: `fs.declares-resource`°, `fs.represented-by`°
+- Emits labels: `fs.asset`°, `fs.asset.image`°, `fs.asset.color`°, `fs.asset.app-icon`°, `fs.asset.symbol`°, `fs.asset.data`°, `fs.string-key`°, `fs.data-entity`°, `fs.entitlement`°, `fs.intent-definition`°
+- Emits relationships: `build.declares-url-scheme`, `fs.declares-resource`°, `build.generates`°, `fs.represented-by`°
+
+## ios.entitlements.usage
+
+**Entitled identifiers in code** — Code that writes an app group, keychain access group or iCloud container identifier from the project's entitlements as a string literal.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: text; correlation group: `structure`; expected reliability: high
+- Inputs — facts: entitlements, Swift and Objective-C sources; labels: —; relationships: —
+- Strategy: text. Alternatives: —
+- Limitations: Identifiers assembled at runtime or read from Info.plist are not seen.
+- Emits relationships: `ios.uses-entitlement`°
+
+## ios.sirikit.intents
+
+**SiriKit intent handlers** — Types conforming to a handler protocol Xcode generates from an .intentdefinition.
+
+- Layers: L2.framework; scope ios; target node; status **implemented**
+- Method: rule; correlation group: `rules`; expected reliability: high
+- Inputs — facts: —; labels: —; relationships: `lang.conforms`
+- Strategy: hybrid. Alternatives: —
+- Limitations: —
+- Emits labels: `ios.sirikit.intent-handler`°
 
 ## ios.manifest.xcodeproj
 
@@ -320,7 +344,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.inherits`, `lang.conforms`
 - Strategy: framework-rules. Alternatives: LLM (not needed: exact given the closure)
 - Limitations: App-private UI frameworks (Telegram ComponentFlow) need a user table entry.
-- Emits labels: `ios.swiftui.view`, `ios.swiftui.native-view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.external.delegate`°, `ios.thirdparty.delegate`, `ios.framework.delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
+- Emits labels: `ios.swiftui.view`, `ios.swiftui.native-view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.external.delegate`°, `ios.thirdparty.delegate`, `ios.framework.delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.sirikit.intent`°, `ios.sirikit.intent-response`°, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
 
 ## ios.rule.framework-attributes
 

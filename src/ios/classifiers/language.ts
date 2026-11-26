@@ -201,7 +201,8 @@ export const indexRelations: Classifier<IosFacts> = {
     // index matched: a local type (declared in a function body or #Preview) the join missed would be denied out of ignorance.
     const matched = new Set(sym.usrNode.values());
     for (const t of sym.types) {
-      if (t.language !== "swift" || !t.parts.every((p) => sym.indexedFiles.has(p.file)) || !ctx.nodes.has(t.id)) continue;
+      // generated types (intent definitions) have no source in the workspace: the index's silence about them proves nothing
+      if (t.language !== "swift" || !t.parts.length || !t.parts.every((p) => sym.indexedFiles.has(p.file)) || !ctx.nodes.has(t.id)) continue;
       if (!matched.size) break;
       if (!matched.has(t.id)) continue;
       for (const f of ctx.edges("lang.specializes", { from: t.id, includeUntrusted: true })) {
