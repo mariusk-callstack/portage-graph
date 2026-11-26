@@ -1,13 +1,13 @@
 // The build pipeline: detect platforms → extract (each pack, one node registry) → classify (claims) → unify →
 // reconcile (findings) → validate → materialise → snapshot.
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 import { deltaToNdjson, diffGraphs } from "./graph/delta.js";
 import type { IosOptions } from "./ios/extract.js";
-import { factKey, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
+import { factKey, isTrusted, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
 import { NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
@@ -47,8 +47,15 @@ export interface BuildOptions extends Omit<IosOptions, "cache" | "nodes"> {
 }
 
 export interface Escalation { key: string; status: string; fact: LabelFact | EdgeFact; confidence: number; reason: string; claims: { classifier: string; polarity: string; confidence: number }[] }
+/**
+ * A trusted finding worth a reviewer's time because of its impact, not its disagreement: it touches a hub node (many
+ * trusted edges) and rests on one independent group of classifiers, so unanimous agreement cannot catch a shared mistake.
+ */
+export interface ReviewItem { key: string; status: string; fact: LabelFact | EdgeFact; confidence: number; impact: number; reason: string; classifiers: string[] }
 
 export interface BuildResult {
+  /** Impact-ranked review queue (see ReviewItem). */
+  review: ReviewItem[];
   graph: WorkspaceGraph;
   store: ClaimStore;
   nodes: NodeRegistry;
@@ -124,7 +131,21 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const t1 = performance.now();
   const lookups = packs.flatMap((p) => (p.occurrence ? [p.occurrence(facts.get(p.id))] : [])) as OccurrenceLookup[];
   const occurrence: OccurrenceLookup = (file, line, col) => { for (const l of lookups) { const o = l(file, line, col); if (o) return o; } return undefined; };
-  const run = await runClassifiers(classifiers, facts, nodes, store, log, occurrence);
+  // mechanical evidence check: cited files exist and cited lines are within them
+  const lineCounts = new Map<string, number>();
+  const checkEvidence = (file: string, line?: number) => {
+    let n = lineCounts.get(file);
+    if (n === undefined) {
+      const abs = isAbsolute(file) ? file : join(root, file);
+      // a directory, bundle or asset folder exists without lines
+      try { n = statSync(abs).isDirectory() ? Number.MAX_SAFE_INTEGER : readFileSync(abs, "utf8").split("\n").length; } catch { n = -1; }
+      lineCounts.set(file, n);
+    }
+    return n >= 0 && (!line || line <= n);
+  };
+  const run = await runClassifiers(classifiers, facts, nodes, store, log, occurrence, checkEvidence);
+  const rejectedEvidence = Object.values(run.rejected).reduce((a, b) => a + b, 0);
+  if (rejectedEvidence) log(`evidence check: ${rejectedEvidence} claim(s) set aside (cited file or line missing): ${JSON.stringify(run.rejected)}`);
   const tClassify = performance.now() - t1;
 
   const t2 = performance.now();
@@ -137,13 +158,14 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const important = new Set([...IMPORTANT, ...packs.flatMap((p) => p.important ?? [])]);
   const escalations: Escalation[] = findings.filter((f) => (f.status === "disputed" || f.status === "conditional") && important.has(f.fact.kind === "label" ? f.fact.label : unifiedRelationship(f.fact.type) ?? f.fact.type))
     .map((f) => ({ key: f.key, status: f.status, fact: f.fact as LabelFact | EdgeFact, confidence: f.confidence, reason: f.reason, claims: store.claimsFor(f.key).map((c) => ({ classifier: c.classifier, polarity: c.polarity, confidence: c.confidence })) }));
+  const review = reviewQueue(findings, store);
   const tMaterialise = performance.now() - t2;
 
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace: opts.workspace ?? basename(root), platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
-    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length },
+    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
@@ -153,7 +175,45 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   if (out && !opts.out) ensureGitignore(root);
   const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
   if (out && before) { const d = diffGraphs(before, graph, previous!.revision ?? 0, header.revision); writeFileSync(join(out, "delta.ndjson"), deltaToNdjson(d)); log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}`); }
-  return { graph, store, nodes, facts, packs, header, escalations, ...(files ? { files } : {}), timings };
+  return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings };
+}
+
+/** Structure layers whose findings a reviewer does not need ranked (files, declarations, build wiring). */
+const STRUCTURE = /^(fs|lang|build|swift|objc)\./;
+/**
+ * Impact-ranked review: trusted platform / architecture findings on hub nodes (top 2% by trusted edges, at least 20)
+ * that rest on a single independent classifier group. Highest impact first, at most 100.
+ */
+export function reviewQueue(findings: Finding[], store: ClaimStore): ReviewItem[] {
+  const degree = new Map<string, number>();
+  for (const f of findings) if (f.fact.kind === "edge" && isTrusted(f)) { degree.set(f.fact.subject, (degree.get(f.fact.subject) ?? 0) + 1); degree.set(f.fact.object, (degree.get(f.fact.object) ?? 0) + 1); }
+  const ds = [...degree.values()].sort((a, b) => b - a);
+  const cut = Math.max(20, ds[Math.floor(ds.length * 0.02)] ?? 20);
+  const out: ReviewItem[] = [];
+  for (const f of findings) {
+    if (!isTrusted(f) || f.groups.length > 1) continue;
+    const id = f.fact.kind === "label" ? f.fact.label : f.fact.type;
+    if (STRUCTURE.test(id)) continue;
+    const ends = f.fact.kind === "edge" ? [f.fact.subject, f.fact.object] : [f.fact.subject];
+    const hubs = ends.filter((n) => (degree.get(n) ?? 0) >= cut);
+    if (!hubs.length) continue;
+    const impact = ends.reduce((a, n) => a + (degree.get(n) ?? 0), 0);
+    const classifiers = [...new Set(store.claimsFor(f.key).filter((c) => f.support.includes(c.id)).map((c) => c.classifier))];
+    out.push({ key: f.key, status: f.status, fact: f.fact as LabelFact | EdgeFact, confidence: f.confidence, impact, classifiers,
+      reason: `hub ${hubs.map((h) => `${h} (${degree.get(h)} trusted edges)`).join(", ")}; one independent group (${f.groups.join(", ") || "none"})` });
+  }
+  // at most 5 items per hub, so one very connected node (an icon enum, a logger) does not fill the queue
+  const perHub = new Map<string, number>();
+  const kept: ReviewItem[] = [];
+  for (const x of out.sort((a, b) => b.impact - a.impact || a.key.localeCompare(b.key))) {
+    const ends = x.fact.kind === "edge" ? [x.fact.subject, x.fact.object] : [x.fact.subject];
+    const hub = ends.sort((a, b) => (degree.get(b) ?? 0) - (degree.get(a) ?? 0))[0]!;
+    if ((perHub.get(hub) ?? 0) >= 5) continue;
+    perHub.set(hub, (perHub.get(hub) ?? 0) + 1);
+    kept.push(x);
+    if (kept.length >= 100) break;
+  }
+  return kept;
 }
 
 /** .portage/ holds working files only: make sure it is never committed. */

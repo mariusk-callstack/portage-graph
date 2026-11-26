@@ -1,0 +1,162 @@
+// L2 runtime wiring that call edges miss: delegate / data-source assignments (B calls back its delegate A through a protocol) and
+// I/O facilities (the network, databases, key-value stores, the keychain, the file system) a type uses directly.
+import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
+import type { Finding } from "../../model/claims.js";
+import { ensureExternal, type IosFacts } from "../extract.js";
+import { DATA_API, externalType } from "../frameworks.js";
+import type { Resolution } from "../symbols.js";
+import { findMember, localBinding, ownerTypeOf, typeOfIdent, wrappersOf } from "./language.js";
+import { ev } from "./structure.js";
+
+type Ctx = ClassifierContext<IosFacts>;
+
+const WIRING = /^(delegate|dataSource|searchResultsUpdater|\w+Delegate|\w+DataSource)$/;
+/** Properties a UIKit controller inherits, by name: `tableView.dataSource = self` inside a UITableViewController. */
+const INHERITED: Record<string, string> = { tableView: "UITableView", collectionView: "UICollectionView", navigationController: "UINavigationController", tabBarController: "UITabBarController", splitViewController: "UISplitViewController", searchBar: "UISearchBar", webView: "WKWebView", popoverPresentationController: "UIPopoverPresentationController", presentationController: "UIPresentationController", sheetPresentationController: "UISheetPresentationController", view: "UIView", window: "UIWindow", scrollView: "UIScrollView", textView: "UITextView", textField: "UITextField", pageViewController: "UIPageViewController" };
+
+/** The type an expression (`tableView`, `self.searchController.searchBar`, `cell.field`) has; Apple types included. */
+function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number): Resolution | undefined {
+  const facts = ctx.facts;
+  const { sym } = facts;
+  // a shared instance: `UNUserNotificationCenter.current()`, `WCSession.default`, `CLLocationManager.shared`
+  const single = /^([A-Z]\w*)\.(current|shared|default|standard|main|sharedInstance)(\(\))?[?!]?$/.exec(expr.trim());
+  if (single) return sym.resolveName(single[1]!, undefined, file, d);
+  const parts = expr.replace(/[?!]/g, "").split(".").filter(Boolean);
+  if (parts[0] === "self") parts.shift();
+  if (!parts.length) { const o = ownerTypeOf(facts, file, d); return o ? { id: o.id, external: false, confidence: 1, via: "syntax" } : undefined; }
+  const f = facts.files.get(file)!;
+  let cur: Resolution | undefined;
+  const first = parts[0]!;
+  const b = localBinding(f, d, first, line);
+  const btext = b ? (b.cast ?? b.t ?? (b.ctor ? (b.ctorQ ? `${b.ctorQ}.${b.ctor}` : b.ctor) : undefined)) : undefined;
+  if (btext) cur = sym.resolveTypeText(btext, file, d);
+  if (!cur && !b) { const p = f.decls[d]?.params?.find((x) => x.n === first); if (p?.t) cur = sym.resolveTypeText(p.t, file, d); }
+  if (!cur && !b) {
+    const o = ownerTypeOf(facts, file, d);
+    const m = o ? findMember(facts, o, first, undefined, ["var"]) : undefined;
+    if (m) cur = sym.propertyType(m);
+    else if (o && INHERITED[first] && ctx.hasLabel(o.id, "ios.uikit.view-controller")) cur = sym.resolveTypeText(INHERITED[first]!, file, d);
+  }
+  if (!cur) { const t = typeOfIdent(facts, file, d, first, line); if (t) cur = { id: t.id, external: false, confidence: 0.9, via: "syntax" }; }
+  for (const p of parts.slice(1)) {
+    if (!cur) return undefined;
+    if (cur.external) { cur = INHERITED[p] ? sym.resolveTypeText(INHERITED[p]!, file, d) : undefined; continue; }
+    const t = sym.typeById.get(cur.id);
+    const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined;
+    cur = m ? sym.propertyType(m) : undefined;
+  }
+  return cur;
+}
+
+export const delegateWiring: Classifier<IosFacts> = {
+  id: "ios.delegate.wiring",
+  after: ["swift.syntax.decls", "ios.rule.framework-supertypes", "swift.index.relations"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    const node = (r: Resolution) => (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id);
+    // 1. Swift assignments `x.delegate = y`
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      if (!s.callee.startsWith("=") || !WIRING.test(s.callee.slice(1))) continue;
+      const prop = s.callee.slice(1);
+      const a = s.args[0];
+      if (!a) continue;
+      const owner = ownerTypeOf(facts, file, s.d);
+      if (!owner) continue;
+      // the delegate: self, a local / property, or a construction
+      let del: string | undefined;
+      const text = a.text.trim();
+      if (text === "self" || a.ident === "self") del = owner.id;
+      else if (a.ctors?.length) { const r = sym.resolveName(a.ctors[0]!, undefined, file, s.d); if (r && !r.external) del = r.id; }
+      else if (a.ident) del = typeOfIdent(facts, file, s.d, a.ident, s.l)?.id;
+      if (!del) continue;
+      // whose delegate it is: the receiver expression, or the owner itself (`delegate = other`)
+      const recv = s.base && s.base !== "self" ? exprType(ctx, file, s.d, s.base, s.l) : { id: owner.id, external: false, confidence: 1, via: "syntax" as const };
+      if (!recv || recv.id === del) continue;
+      ctx.edge(del, "ios.uikit.delegate-wired", node(recv), recv.external ? 0.88 : 0.9, [ev(file, s, `${s.base ? `${s.base}.` : ""}${prop} = ${text}`, ctx.nodes.get(del)?.name)],
+        { basis: "fact", attrs: { property: prop, ...(del !== owner.id ? { setter: owner.id } : {}) } });
+    }
+    // 2. Objective-C `self.tableView.delegate = self;` / `[x setDelegate:self]`
+    const objcClass = new Map<string, string>();
+    for (const t of sym.types) if (t.language === "objc" && t.declKind !== "protocol" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
+    for (const s of facts.objcDelegates ?? []) {
+      const del = objcClass.get(s.owner);
+      if (!del || !s.objectType) continue;
+      const proj = objcClass.get(s.objectType);
+      let recv: string | undefined;
+      if (proj) recv = proj;
+      else if (!/^(id|NSObject)$/.test(s.objectType)) recv = ensureExternal(ctx.nodes, sym, sym.externalId(s.objectType)); // an SDK or package class
+      if (!recv || recv === del) continue;
+      ctx.edge(del, "ios.uikit.delegate-wired", recv, 0.85, [ev(s.file, s.line, `${s.object}.${s.property} = self`, s.owner)], { basis: "fact", attrs: { property: s.property, language: "objc" } });
+    }
+    // 3. delegate properties: `weak var delegate: ComposerDelegate?`
+    for (const t of sym.types) {
+      if (t.declKind === "protocol") continue;
+      for (const m of t.members) {
+        if (m.kind !== "var" || !WIRING.test(m.name) || !m.decl.t) continue;
+        const r = sym.resolveTypeText(m.decl.t, m.file, m.decl.i);
+        if (!r) continue;
+        const isProto = r.external ? externalType(r.id.split("/").pop()!)?.kind === "protocol" : sym.typeById.get(r.id)?.declKind === "protocol";
+        if (!isProto || r.id === t.id) continue;
+        ctx.edge(t.id, "ios.uikit.declares-delegate", node(r), 0.9, [ev(m.file, m.decl.l, `${m.name}: ${m.decl.t}`)], { basis: "fact", attrs: { property: m.name } });
+      }
+    }
+  },
+};
+
+const KEYCHAIN = new Set(["KeychainSwift", "Keychain", "SecItemAdd", "SecItemCopyMatching", "SecItemUpdate", "SecItemDelete", "KeychainWrapper", "Valet"]);
+const WRITE = /^(set|setValue|setObject|setBool|setInteger|setDouble|setFloat|setURL|removeObject|removePersistentDomain|save|insert|delete|write|createFile|createDirectory|removeItem|moveItem|copyItem|replaceItemAt|SecItemAdd|SecItemUpdate|SecItemDelete|add|update|execute|synchronize)$/;
+const READ = /^(object|string|bool|integer|double|float|url|data|array|dictionary|stringArray|value|fetch|fetchCount|count|contentsOfDirectory|contents|fileExists|attributesOfItem|SecItemCopyMatching|get|read|objects|existingObject|enumerator|urls)$/;
+
+export const ioFacilities: Classifier<IosFacts> = {
+  id: "ios.io.facilities",
+  after: ["swift.index.references", "swift.syntax.references", "swift.syntax.decls"],
+  run(ctx: Ctx) {
+    const facts = ctx.facts;
+    const { sym } = facts;
+    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? m.owner ?? (ctx.nodes.get(id)?.kind === "function" ? id : undefined) : sym.isProjectType(id) ? id : undefined; };
+    const facility = (name: string): [string, string] | undefined =>
+      DATA_API.api.has(name) ? ["ios.io.network", "network"] : DATA_API.database.has(name) ? ["ios.io.database", "database"] : KEYCHAIN.has(name) ? ["ios.io.keychain", "keychain"] : DATA_API.keyValue.has(name) ? ["ios.io.key-value", "key-value"] : DATA_API.file.has(name) ? ["ios.io.file", "file"] : undefined;
+    // calls each source makes (for read / write), by method name
+    const called = new Map<string, Set<string>>();
+    for (const [file, f] of facts.files) for (const r of f.refs) {
+      if (r.k !== "mcall" && r.k !== "call" && r.k !== "static") continue;
+      const o = ownerTypeOf(facts, file, r.d)?.id;
+      if (o) (called.get(o) ?? called.set(o, new Set()).get(o)!).add(r.n);
+    }
+    const access = (src: string) => {
+      const names = [...(called.get(src) ?? [])];
+      const w = names.some((n) => WRITE.test(n)), rd = names.some((n) => READ.test(n));
+      return w && rd ? "read-write" : w ? "write" : rd ? "read" : undefined;
+    };
+    const seen = new Map<string, Finding>();
+    for (const type of ["lang.references", "lang.calls", "lang.instantiates", "lang.has-type"]) for (const f of ctx.edges(type)) {
+      const { subject, object } = f.fact as { subject: string; object: string };
+      const n = ctx.nodes.get(object);
+      if (n?.kind !== "external") continue;
+      const fac = facility(n.name);
+      const src = ownerOf(subject);
+      if (!fac || !src) continue;
+      const key = `${src}|${fac[0]}|${object}`;
+      if (!seen.has(key)) seen.set(key, f);
+    }
+    for (const [key, f] of seen) {
+      const [src, type, target] = key.split("|") as [string, string, string];
+      const fac = type.slice("ios.io.".length);
+      const acc = fac === "network" ? undefined : access(src);
+      const e = ctx.claimsOf(f.key).flatMap((c) => c.evidence).find((x) => x.file);
+      ctx.edge(src, type, target, 0.9, [ev(e?.file, e?.line, `uses ${ctx.nodes.get(target)?.name}`, ctx.nodes.get(target)?.name)], { basis: "fact", derivedFrom: [f.key], attrs: { facility: fac, ...(acc ? { access: acc } : {}) } });
+    }
+    // property wrappers: @AppStorage (key-value), @FetchRequest / @Query (database reads)
+    for (const m of sym.members) {
+      if (m.kind !== "var" || !m.owner) continue;
+      for (const w of wrappersOf(m.decl)) {
+        const hit = w === "AppStorage" ? (["ios.io.key-value", "key-value", "read-write"] as const) : w === "FetchRequest" || w === "SectionedFetchRequest" || w === "Query" ? (["ios.io.database", "database", "read"] as const) : undefined;
+        if (!hit) continue;
+        const r = sym.resolveTypeText(w, m.file, m.decl.i);
+        if (!r?.external) continue; // a project wrapper of that name is not the SDK's
+        ctx.edge(m.owner, hit[0], ensureExternal(ctx.nodes, sym, r.id), 0.92, [ev(m.file, m.decl.l, `@${w}`, m.name)], { basis: "fact", attrs: { facility: hit[1], access: hit[2] } });
+      }
+    }
+  },
+};

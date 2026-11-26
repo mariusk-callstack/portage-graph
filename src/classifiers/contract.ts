@@ -55,10 +55,14 @@ export interface Classifier<F> {
 export class ContractViolation extends Error {}
 
 /** Runs classifiers in dependency order against one claim store, enforcing that each emits only what the ontology says it may. */
-export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number> }> {
+/** Does cited evidence exist (the file, and the line within it)? Claims whose every cited position fails are set aside. */
+export type EvidenceCheck = (file: string, line?: number) => boolean;
+
+export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number> }> {
   const order = topoSort(classifiers);
   const timings: Record<string, number> = {};
   const emitted: Record<string, number> = {};
+  const rejected: Record<string, number> = {};
   for (const k of order) {
     const spec = classifierSpec(k.id);
     if (!spec) throw new ContractViolation(`classifier ${k.id} is not in the catalog`);
@@ -69,6 +73,12 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       if (!nodes.has(fact.subject)) throw new ContractViolation(`${k.id}: unknown subject node ${fact.subject}`);
       if (fact.kind === "edge" && !nodes.has(fact.object)) throw new ContractViolation(`${k.id}: unknown object node ${fact.object}`);
       if (!(confidence >= 0 && confidence <= 1)) throw new ContractViolation(`${k.id}: confidence ${confidence} out of range`);
+      // mechanical evidence check: a cited file or line that does not exist cannot support a claim
+      if (checkEvidence && evidence.some((e) => e.file)) {
+        const ok = evidence.filter((e) => !e.file || checkEvidence(e.file, e.line));
+        if (!ok.some((e) => e.file)) { rejected[k.id] = (rejected[k.id] ?? 0) + 1; return; }
+        evidence = ok;
+      }
       if (fact.kind === "edge") {
         // one record per site: its own confidence and basis, and for runtime relationships whether it always runs
         const basis = opts.basis ?? basisOf(spec);
@@ -129,7 +139,7 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     emitted[k.id] = count;
     log(`  ${k.id}: ${count} claims, ${timings[k.id]} ms`);
   }
-  return { order: order.map((k) => k.id), timings, emitted };
+  return { order: order.map((k) => k.id), timings, emitted, rejected };
 }
 
 export function topoSort<F>(cs: Classifier<F>[]): Classifier<F>[] {

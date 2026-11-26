@@ -217,6 +217,23 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("FlowRoot", "ios.swiftui.stack-root", "FlowStep")).toBe(false);
     expect(edge("FlowRoot", "ios.swiftui.stack-root", "FlowStart")).toBe(true);
   });
+  it("back navigation, navigation wrappers, metatype pools and recursive drill-downs", () => {
+    expect(edge("ReaderController", "ios.uikit.dismiss", "LibraryController")).toBe(true); // returns to whoever presented it
+    expect(edge("LibraryController", "ios.uikit.present", "HelpController")).toBe(true); // through presentInNav(_:)
+    expect(edge("DemoListController", "ios.uikit.push", "ChartAController") && edge("DemoListController", "ios.uikit.push", "ChartBController")).toBe(true);
+    expect(edge("FolderController", "ios.uikit.push", "FolderController")).toBe(true);
+    expect(edge("EditorSheet", "ios.swiftui.dismiss", "EditorHost")).toBe(true);
+  });
+  it("delegate wiring, I/O facilities, evidence check and review queue", () => {
+    expect(edge("FormController", "ios.uikit.delegate-wired", "PickerController")).toBe(true);
+    expect(r.graph.edges().some((e) => e.type === "ios.uikit.delegate-wired" && e.source === id("FormController") && e.target.endsWith("/UITableView"))).toBe(true);
+    expect(edge("PickerController", "ios.uikit.declares-delegate", "PickerDelegate")).toBe(true);
+    const io = (type: string, ext: string) => r.graph.edges().find((e) => e.type === type && e.source === id("SettingsStore") && e.target.endsWith(`/${ext}`));
+    expect(io("ios.io.key-value", "UserDefaults")?.attrs?.access).toBe("read-write");
+    expect(io("ios.io.network", "URLSession")).toBeDefined();
+    expect(r.header.stats.evidenceRejected).toBeUndefined(); // every cited file and line exists
+    expect(Array.isArray(r.review)).toBe(true);
+  });
   it("relationship families: UI events, notifications, routes, exports", () => {
     const g = r.graph;
     const has = (type: string, from: string, to: string) => g.edges().some((e) => e.type === type && e.source === from && e.target === to);

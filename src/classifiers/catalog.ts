@@ -202,6 +202,18 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "AST", alternatives: [{ strategy: "index", note: "constructor references by position" }], reliability: "high", limitations: ["Views created in one function and added in another are linked only through a stored property."], status: "implemented",
   },
   {
+    id: "ios.delegate.wiring", name: "Delegate wiring", purpose: "Delegate / data-source assignments (`tableView.delegate = self`, Objective-C `self.x.delegate = self` and `setDelegate:`): the assigned object's type calls back the delegate; delegate properties typed by a protocol.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["assignment sites", "local bindings", "stored properties", "Objective-C delegate assignments"], labels: ["ios.uikit.view-controller"], relationships: [] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "the index records the delegate property's setter reference at the assignment" }], reliability: "high",
+    limitations: ["The receiver's type must be named by a local, parameter, property or a known inherited UIKit property; Objective-C receivers by a property, instance variable or local declaration."], status: "implemented",
+  },
+  {
+    id: "ios.io.facilities", name: "I/O facilities", purpose: "The networking, database, key-value, keychain and file APIs a type references directly (from the index's references to SDK and package types), with read / write from the calls it makes; @AppStorage, @FetchRequest and @Query properties.",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index references to external types", "call references", "property wrappers"], labels: [], relationships: ["lang.references", "lang.calls", "lang.instantiates", "lang.has-type"] },
+    strategy: "index", alternatives: [{ strategy: "AST", note: "names of the API types in the source" }], reliability: "high",
+    limitations: ["Objective-C code is not indexed: its I/O is not linked.", "Read / write is from the method names the type calls, not per call site."], status: "implemented",
+  },
+  {
     id: "ios.navigation.back", name: "Back navigation", purpose: "Where a screen returns the user: storyboard unwind segues to the controller declaring the unwind action; dismiss(animated:) / popViewController / popToRootViewController (Swift and Objective-C) and SwiftUI's dismiss action to the screens the graph knows show the screen.",
     layers: ["L2.framework"], scope: "ios", target: "edge", method: "rule", group: "rules", inputs: { facts: ["call sites", "storyboard unwind segues", "Objective-C navigation sites"], labels: ["ios.uikit.view-controller", "ios.swiftui.view"], relationships: ["app.navigates-to", "ios.ib.custom-class"] },
     strategy: "hybrid", alternatives: [], reliability: "medium",

@@ -298,7 +298,7 @@ const REFERS = ["lang.references", "lang.reads", "lang.writes"];
 
 export const dependencies: Classifier<IosFacts> = {
   id: "ios.arch.dependencies",
-  after: ["ios.arch.flow", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.di.injection", "ios.tca.rules", "ios.deeplink.rules", "ios.ib.storyboard", "swift.index.references", "swift.syntax.references"],
+  after: ["ios.arch.flow", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.di.injection", "ios.tca.rules", "ios.deeplink.rules", "ios.ib.storyboard", "swift.index.references", "swift.syntax.references", "ios.navigation.back", "ios.delegate.wiring", "ios.io.facilities"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? (m.owner ? ownerOf(m.owner) ?? m.owner : undefined) : sym.isProjectType(id) ? id : undefined; };
@@ -310,13 +310,13 @@ export const dependencies: Classifier<IosFacts> = {
       const s = ownerOf(subj(f)), o = ownerOf(obj(f));
       if (s && o) linked.add(`${s}>${o}`);
     }
-    const emit = (types: string[], rel: string, done: Set<string>) => {
+    const emit = (types: string[], rel: string, done: Set<string>, ignoreLinked = false) => {
       const best = new Map<string, { s: string; o: string; conf: number; ev: Finding[] }>();
       for (const t of types) for (const f of ctx.edges(t)) {
         const s = ownerOf(subj(f)), o = ownerOf(obj(f));
         if (!s || !o || s === o) continue;
         const key = `${s}>${o}`;
-        if (linked.has(key) || done.has(key) || !hasRole(s) || !hasRole(o)) continue;
+        if ((!ignoreLinked && linked.has(key)) || done.has(key) || !hasRole(s) || !hasRole(o)) continue;
         const b = best.get(key) ?? best.set(key, { s, o, conf: 0, ev: [] }).get(key)!;
         b.conf = Math.max(b.conf, f.confidence);
         if (b.ev.length < 3) b.ev.push(f);
@@ -329,7 +329,8 @@ export const dependencies: Classifier<IosFacts> = {
     const done = new Set<string>();
     emit(SPECIFIC, "ios.arch.calls", done);
     emit(REFERS, "ios.arch.uses", done);
-    emit(["lang.specializes"], "ios.arch.specializes", new Set());
+    // inheritance is another dimension than use: a platform edge between the two types does not replace it
+    emit(["lang.specializes"], "ios.arch.specializes", new Set(), true);
   },
 };
 

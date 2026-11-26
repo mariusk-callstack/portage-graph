@@ -719,7 +719,9 @@ final class Extractor: SyntaxVisitor {
       if let m = els[0].as(MemberAccessExprSyntax.self) { target = m.declName.baseName.text; base = m.base?.trimmedDescription }
       else if let d = els[0].as(DeclReferenceExprSyntax.self) { target = d.baseName.text }
       if let t = target, base == nil || base == "self" { recordFlow(els[2].is(ArrayExprSyntax.self) ? "add" : "set", t, ExprSyntax(els[2])) }
-      if let t = target, ["rootViewController", "viewControllers", "rootView", "contentViewController", "detailViewController", "presentedViewController"].contains(t) {
+      // delegate wiring: `tableView.delegate = self`, `searchController.searchResultsUpdater = self`
+      let wiring = { (t: String) in t == "delegate" || t == "dataSource" || t.hasSuffix("Delegate") || t.hasSuffix("DataSource") || t == "searchResultsUpdater" }
+      if let t = target, ["rootViewController", "viewControllers", "rootView", "contentViewController", "detailViewController", "presentedViewController"].contains(t) || wiring(t) {
         let (l, c) = pos(n)
         let key = "=\(t)@\(l):\(c)"
         if siteSeen.insert(key).inserted { out.sites.append(Site(d: curDecl, callee: "=" + t, base: base, l: l, c: c, args: [describeArg(nil, ExprSyntax(els[2]))], r: context(Syntax(n)).region)) }
@@ -812,7 +814,9 @@ final class Extractor: SyntaxVisitor {
     // any container built around a root (project UINavigationController / UIHostingController subclasses included)
     let wrapsRoot = n.arguments.contains { ["rootViewController", "rootView"].contains($0.label?.text ?? "") }
     let localized = name == "String" && n.arguments.first?.label?.text == "localized"
-    let ok = wrapsRoot || localized || siteCallees.contains(name) || siteRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+    // a labeled metatype argument (`DemoItem(name:, controllerClass: X.self)`): pools of classes chosen from data
+    let typeSelfArg = n.arguments.contains { $0.label != nil && $0.expression.trimmedDescription.hasSuffix(".self") }
+    let ok = wrapsRoot || localized || typeSelfArg || siteCallees.contains(name) || siteRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     guard ok else { return }
     let (l, c) = callPos(n)
     var base: String? = nil

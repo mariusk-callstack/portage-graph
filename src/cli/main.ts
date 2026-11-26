@@ -108,6 +108,7 @@ async function main() {
       const r = await build(root, { cache: !bool("no-cache"), ...(bool("delta") ? { delta: true } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("platform") ? { platforms: flag("platform")!.split(",") as PlatformId[] } : {}), ...(flag("index") ? { indexStore: flag("index")! } : {}), ...(bool("no-recorded-index") ? { useRecordedIndex: false } : {}), ...(flag("out") ? { out: flag("out")! } : {}), ...(disable ? { disable } : {}), log: (m) => process.stderr.write(m + "\n") });
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
+      if (r.files) writeFileSync(join(r.files.graphFile, "..", "review.json"), JSON.stringify(r.review, null, 1));
       return;
     }
     case "mcp": {

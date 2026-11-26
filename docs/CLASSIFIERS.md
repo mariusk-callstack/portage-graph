@@ -33,6 +33,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.swiftui.state`](#iosswiftuistate) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
+| [`ios.delegate.wiring`](#iosdelegatewiring) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
+| [`ios.io.facilities`](#iosiofacilities) | L2 | edge | index | compiler | implemented | 0 labels, 5 relationships |
 | [`ios.navigation.back`](#iosnavigationback) | L2 | edge | rule | rules | implemented | 0 labels, 3 relationships |
 | [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
@@ -55,7 +57,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.naming.roles`](#iosnamingroles) | L3 | node | naming | naming | implemented | 4 labels, 0 relationships |
 | [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 36 labels, 0 relationships |
 | [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 8 labels, 0 relationships |
-| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 19 relationships |
+| [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 21 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
 | [`model.domain`](#modeldomain) | L4 | node | model | llm | implemented | 1 labels, 0 relationships |
 | [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
@@ -373,6 +375,28 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Limitations: Views created in one function and added in another are linked only through a stored property.
 - Emits relationships: `ios.uikit.add-subview`, `ios.uikit.add-child`, `ios.uikit.registers-cell`, `ios.swiftui.hosts-root-view`, `ios.swiftui.wraps-uikit`, `ios.uikit.holds-view-model`
 
+## ios.delegate.wiring
+
+**Delegate wiring** — Delegate / data-source assignments (`tableView.delegate = self`, Objective-C `self.x.delegate = self` and `setDelegate:`): the assigned object's type calls back the delegate; delegate properties typed by a protocol.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: assignment sites, local bindings, stored properties, Objective-C delegate assignments; labels: `ios.uikit.view-controller`; relationships: —
+- Strategy: AST. Alternatives: index (the index records the delegate property's setter reference at the assignment)
+- Limitations: The receiver's type must be named by a local, parameter, property or a known inherited UIKit property; Objective-C receivers by a property, instance variable or local declaration.
+- Emits relationships: `ios.uikit.delegate-wired`°, `ios.uikit.declares-delegate`°
+
+## ios.io.facilities
+
+**I/O facilities** — The networking, database, key-value, keychain and file APIs a type references directly (from the index's references to SDK and package types), with read / write from the calls it makes; @AppStorage, @FetchRequest and @Query properties.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: index; correlation group: `compiler`; expected reliability: high
+- Inputs — facts: index references to external types, call references, property wrappers; labels: —; relationships: `lang.references`, `lang.calls`, `lang.instantiates`, `lang.has-type`
+- Strategy: index. Alternatives: AST (names of the API types in the source)
+- Limitations: Objective-C code is not indexed: its I/O is not linked. Read / write is from the method names the type calls, not per call site.
+- Emits relationships: `ios.io.network`°, `ios.io.database`°, `ios.io.key-value`°, `ios.io.keychain`°, `ios.io.file`°
+
 ## ios.navigation.back
 
 **Back navigation** — Where a screen returns the user: storyboard unwind segues to the controller declaring the unwind action; dismiss(animated:) / popViewController / popToRootViewController (Swift and Objective-C) and SwiftUI's dismiss action to the screens the graph knows show the screen.
@@ -626,7 +650,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.navigates-back`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
+- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.receives-callbacks`°, `app.performs-io`°, `app.navigates-back`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
 
 ## model.roles
 

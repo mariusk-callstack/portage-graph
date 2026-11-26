@@ -7,6 +7,7 @@ import { demangle } from "./index/demangle.js";
 import { findDataStore, readIndex, type IOcc } from "./index/indexstore.js";
 import { readObjc, readObjcImports, type ObjcDecl, type ObjcImport } from "./objc/reader.js";
 import { readObjcNavigation, type ObjcNavSite } from "./objc/navigation.js";
+import { readObjcDelegates, type ObjcDelegateSite } from "./objc/delegates.js";
 import { recordedIndex } from "./prepare.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
@@ -70,6 +71,8 @@ export interface IosFacts {
   objcImports: Map<string, ObjcImport[]>;
   /** Objective-C push / present / show sites, with the shown controller when the method makes it plain. */
   objcNav: ObjcNavSite[];
+  /** `self.tableView.delegate = self;` in Objective-C implementations */
+  objcDelegates: ObjcDelegateSite[];
   ib: IbDoc[];
   /** Asset catalog entries, localized string keys, Core Data entities. */
   resources: ResourceContents;
@@ -120,6 +123,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   t0 = performance.now();
   const objc = project.files.filter((f) => /\.(h|m|mm)$/.test(f)).flatMap((f) => readObjc(root, f));
   const objcNav = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcNavigation(root, f));
+  const objcDelegates = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcDelegates(root, f));
   const objcImports = new Map(project.files.filter((f) => /\.(h|m|mm)$/.test(f)).map((f) => [f, readObjcImports(root, f)] as const).filter(([, v]) => v.length));
   const ib = project.files.filter((f) => /\.(storyboard|xib)$/.test(f)).map((f) => readIb(root, f)).filter((x): x is IbDoc => !!x);
   const resources = readResourceContents(root, project.files);
@@ -190,7 +194,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   for (const [f, s] of files) if (GEN_PATH.test(f) || GEN_HEAD.test(s.head)) generatedFiles.add(f);
 
   if (cache) cache.last = last;
-  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
+  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, objcDelegates, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
   const nodes = createNodes(facts, opts.nodes);
   return { facts, nodes };
 }
