@@ -237,12 +237,28 @@ function closureParamType(facts: IosFacts, file: string, s: SSite): TypeSym | un
   if (!item || !/^\$?[\w.]+$/.test(item)) return undefined;
   const parts = item.replace(/^\$/, "").split(".").filter((x) => x !== "self");
   let t: TypeSym | undefined;
-  if (parts.length === 1) { const o = ownerTypeOf(facts, file, s.d); const m = o ? findMember(facts, o, parts[0]!, undefined, ["var"]) : undefined; t = m ? propType(facts, m) : undefined; }
+  if (parts.length === 1) {
+    const o = ownerTypeOf(facts, file, s.d); const m = o ? findMember(facts, o, parts[0]!, undefined, ["var"]) : undefined; t = m ? propType(facts, m) : undefined;
+    // the binding is a parameter of the enclosing function: `func withSheetDestinations(sheetDestinations: Binding<Route?>)`
+    if (!t) { const p = facts.files.get(file)?.decls[s.d]?.params?.find((x) => x.n === parts[0]); t = p?.t ? routeTypeOf(facts, file, s.d, p.t) : undefined; }
+  }
   else {
     t = typeOfIdent(facts, file, s.d, parts[0]!, s.l);
     for (const p of parts.slice(1)) { const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined; t = m ? propType(facts, m) : undefined; }
   }
   return t;
+}
+
+/** The value type a navigation-state declaration holds: `Binding<Route?>`, `Route?`, `[Route]`, `Route` → Route. */
+function routeTypeOf(facts: IosFacts, file: string, d: number, text: string): TypeSym | undefined {
+  let x = text.trim();
+  for (let i = 0; i < 4; i++) {
+    const m = /^(?:SwiftUI\.)?(?:Binding|Published|Optional|Array)<(.*)>$/.exec(x) ?? /^\[(.*)\]$/.exec(x);
+    x = (m ? m[1]! : x).trim().replace(/[?!]$/, "");
+    if (!m) break;
+  }
+  const r = facts.sym.resolveTypeText(x, file, d);
+  return r && !r.external ? facts.sym.typeById.get(r.id) : undefined;
 }
 
 /** For views constructed inside a `switch`, the enum case each one is built under: the nearest `case .name` line above it. */
@@ -278,6 +294,36 @@ function tcaFeatureOf(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym
   return out;
 }
 
+/** The type of a dotted receiver (`router`, `self.router`, `router.path`) at a site. */
+function receiverType(facts: IosFacts, file: string, s: SSite, text: string | undefined): { t?: TypeSym; decl?: string } {
+  const parts = (text ?? "self").split(".").filter((x) => x && x !== "self");
+  let t: TypeSym | undefined = ownerTypeOf(facts, file, s.d), decl: string | undefined;
+  for (const [i, p] of parts.entries()) {
+    if (i === 0) { const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined; if (m) { decl = m.decl.t; t = propType(facts, m) ?? (m.decl.t ? routeTypeOf(facts, m.file, m.decl.i, m.decl.t) : undefined); } else { t = typeOfIdent(facts, file, s.d, p, s.l); decl = undefined; } }
+    else { const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined; decl = m?.decl.t; t = m ? (propType(facts, m) ?? (m.decl.t ? routeTypeOf(facts, m.file, m.decl.i, m.decl.t) : undefined)) : undefined; }
+    if (!t) return {};
+  }
+  return { t, decl };
+}
+
+/** The declared type of a route value written as `.case`: the assigned property's, the parameter's, or a path's element. */
+function routeValueType(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym | undefined {
+  if (s.callee.startsWith("=")) {
+    const { t: owner } = receiverType(facts, file, s, s.base);
+    const m = owner ? findMember(facts, owner, s.callee.slice(1), undefined, ["var"]) : undefined;
+    return m?.decl.t ? routeTypeOf(facts, m.file, m.decl.i, m.decl.t) : undefined;
+  }
+  if (!s.callee.startsWith(".")) return undefined;
+  const name = s.callee.slice(1);
+  const { t: recv, decl } = receiverType(facts, file, s, s.base);
+  // `path.append(.x)` on `var path: [Route]` (or `NavigationPath`, which has no element type)
+  if ((name === "append" || name === "insert") && decl) return /^\s*\[/.test(decl) ? routeTypeOf(facts, file, s.d, decl) : undefined;
+  const m = recv ? findMember(facts, recv, name, undefined, ["func"]) : undefined;
+  const label = a.label ?? "_";
+  const p = m?.decl.params?.find((x) => (x.l ?? x.n) === label) ?? (m?.decl.params?.length === 1 ? m.decl.params[0] : undefined);
+  return p?.t ? routeTypeOf(facts, m!.file, m!.decl.i, p.t) : undefined;
+}
+
 export const swiftuiNavigation: Classifier<IosFacts> = {
   id: "ios.swiftui.navigation",
   after: ["ios.rule.framework-supertypes", "swift.index.references", "ios.tca.rules"],
@@ -292,6 +338,9 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
     // value links wait until every navigationDestination(for:) registration is known
     const registered = new Map<string, { src: string; file: string; targets: { t: TypeSym; line?: number }[] }[]>();
     const valueLinks: { file: string; s: SSite; src: string; t: TypeSym }[] = [];
+    // presentations driven by a route value, by route type: `.sheet(item: $router.sheet) { switch $0 { case .a: A() } }`,
+    // `.navigationDestination(for: Route.self)`; matched below with the code that sets or pushes a value of that type
+    const routeRegs = new Map<string, { type: string; fn: string; file: string; targets: { t: TypeSym; line?: number }[] }[]>();
     // views shown inside a presenting slot wrapper (`.sheet2 { modalDetailsView() }`, `.modifier(InspectableSheet(popupBuilder: { X() }))`)
     for (const [file, f] of facts.files) for (const r of f.refs) {
       if (r.k !== "construct" && r.k !== "call" && r.k !== "prop") continue;
@@ -332,6 +381,8 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l, r });
         }
         let targets: { t: TypeSym; conf: number; how: string; line?: number }[] = [];
+        // every construction line of a target (one view built under several `case`s), for matching route values to cases
+        const lined: { t: TypeSym; line: number }[] = [];
         if (cands.length) {
           const min = Math.min(...cands.map((c) => c.depth));
           const top = dedupe(cands.filter((c) => c.depth === min).map((c) => ({ type: c.t, line: c.line }))).map((x) => x.type);
@@ -339,6 +390,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           // unless the destination switches over a route (each case constructs one screen)
           const switching = top.length > 1 && cands.filter((c) => c.depth === min).every((c) => refs.find((r) => r.l === c.line && r.k === "construct")?.cond);
           targets = top.map((t) => ({ t, conf: top.length === 1 ? 0.92 : switching ? 0.85 : 0.5, how: "destination construction", line: cands.find((c) => c.t.id === t.id && c.depth === min)?.line }));
+          for (const c of cands) if (c.depth === min) lined.push({ t: c.t, line: c.line });
           // a project wrapper that places its content in a stack or tab (`.sheet { NavigationSheet { AboutView() } }`,
           // NavigationSheet's body is `NavigationStack { content() }`): the screen presented is the content as well
           const wrappers = slotWrappers(facts);
@@ -347,7 +399,10 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
             if (!kind || kind.startsWith(".") || kind === "NavigationLink") continue;
             const inner = cands.filter((c) => c.depth > min && container(c.r.path) === w.t.name && c.t.id !== w.t.id);
             const imin = Math.min(...inner.map((c) => c.depth));
-            for (const c of inner) if (c.depth === imin && !targets.some((x) => x.t.id === c.t.id)) targets.push({ t: c.t, conf: w.conf, how: `destination construction inside ${w.t.name}`, line: c.line });
+            for (const c of inner) if (c.depth === imin) {
+              lined.push({ t: c.t, line: c.line });
+              if (!targets.some((x) => x.t.id === c.t.id)) targets.push({ t: c.t, conf: w.conf, how: `destination construction inside ${w.t.name}`, line: c.line });
+            }
           }
         } else {
           // 2. destination built by a function / builder member it calls, or passed as a function reference
@@ -391,9 +446,17 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           if (va) { const vt = argValueType(facts, file, s, va); if (vt) valueLinks.push({ file, s, src, t: vt }); }
         }
         const kept = dedupe(targets.map((x) => ({ ...x, type: x.t })));
+        const strong = new Set(kept.filter((x) => x.conf >= 0.6).map((x) => x.t.id));
+        const caseLines = lined.length ? lined.filter((x) => strong.has(x.t.id)) : kept.filter((x) => x.conf >= 0.6).map((x) => ({ t: x.t, line: x.line }));
         if (s.callee === ".navigationDestination" && forType) {
           const rt = facts.sym.resolveTypeText(forType, file, s.d);
-          if (rt && !rt.external) (registered.get(rt.id) ?? registered.set(rt.id, []).get(rt.id)!).push({ src, file, targets: kept.filter((x) => x.conf >= 0.6).map((x) => ({ t: x.t, line: x.line })) });
+          if (rt && !rt.external) (registered.get(rt.id) ?? registered.set(rt.id, []).get(rt.id)!).push({ src, file, targets: caseLines });
+        }
+        {
+          const rt = s.callee === ".navigationDestination" ? (forType ? routeTypeOf(facts, file, s.d, forType) : undefined)
+            : s.callee === ".sheet" || s.callee === ".fullScreenCover" || s.callee === ".popover" ? (s.args.some((a) => a.label === "item") ? closureParamType(facts, file, s) : undefined) : undefined;
+          const ts = caseLines.filter((x) => x.line);
+          if (rt && rt.declKind === "enum" && ts.length) (routeRegs.get(rt.id) ?? routeRegs.set(rt.id, []).get(rt.id)!).push({ type: s.callee === ".navigationDestination" ? "ios.swiftui.route-push" : type, fn: sourceOf(facts, file, s.d), file, targets: ts });
         }
         // a route builder switching over its cases (`SettingsItem.destinationView`) shows one of its views per value
         const routed = kept.filter((x) => x.how.startsWith("builder ")).length > 1;
@@ -410,18 +473,38 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
       const regs = (registered.get(t.id) ?? []).filter((r) => r.targets.length);
       if (regs.length !== 1) continue;
       const reg = regs[0]!;
-      let ds = reg.targets.map((x) => x.t);
-      if (reg.targets.length > 1) {
+      let ds = dedupe(reg.targets.map((x) => ({ type: x.t }))).map((x) => x.type);
+      if (ds.length > 1) {
         // a route enum switched over in the destination: keep the views built under the link's case (`case .detail:`);
         // a link whose case cannot be read, or matches no branch, gets no edge rather than every destination
         const va = s.args.find((a) => a.label === "value")!;
         const kase = /^(?:[A-Z][\w.]*)?\.([a-z_]\w*)/.exec(va.text.trim())?.[1];
         const byCase = kase ? caseBranches(facts, reg.file, reg.targets) : undefined;
-        ds = (kase && byCase?.get(kase)) || [];
+        ds = dedupe(((kase && byCase?.get(kase)) || []).map((t) => ({ type: t }))).map((x) => x.type);
       }
       ds = ds.filter((d) => d.id !== src);
       for (const d of ds) ctx.edge(src, "ios.swiftui.navigation-link", d.id, ds.length === 1 ? 0.85 : 0.6, [ev(file, s, `NavigationLink(value:) ${t.name}, destination registered by navigationDestination(for:)`, d.name)],
         { basis: "inference", attrs: { presentation: "push", via: "route value", forType: t.name, fn: sourceOf(facts, file, s.d) }, ...(ds.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+    }
+    // route values set or pushed in code: `router.presentedSheet = .addAccount`, `router.navigate(to: .detail(id))`,
+    // `path.append(.settings)`. The value's type is the assigned property's or the parameter's; the case picks the view
+    // the registration builds under `case .name:`. A case that matches no branch gets no edge.
+    if (routeRegs.size) for (const [file, f] of facts.files) for (const s of f.sites) {
+      for (const a of s.args) {
+        const kase = /^\.([a-z_]\w*)/.exec(a.text.trim())?.[1];
+        if (!kase) continue;
+        const rt = routeValueType(facts, file, s, a);
+        const regs = rt ? routeRegs.get(rt.id) : undefined;
+        if (!rt || !regs) continue;
+        const src = uiSource(ctx, file, s.d);
+        for (const reg of regs) {
+          const ds = (caseBranches(facts, reg.file, reg.targets).get(kase) ?? []).filter((d) => d.id !== src);
+          const what = s.callee.startsWith("=") ? `${s.base ? `${s.base}.` : ""}${s.callee.slice(1)} = .${kase}` : `${s.base ? `${s.base}` : ""}${s.callee}(.${kase})`;
+          const presentation = reg.type === "ios.swiftui.route-push" ? "push" : reg.type === "ios.swiftui.sheet" ? "sheet" : reg.type === "ios.swiftui.full-screen-cover" ? "full-screen" : "popover";
+          for (const d of dedupe(ds.map((t) => ({ type: t }))).map((x) => x.type)) ctx.edge(src, reg.type, d.id, ds.length === 1 ? 0.85 : 0.7, [ev(file, s, `${what}: ${rt.name}.${kase}, built by the destination registered in ${ctx.nodes.get(reg.fn)?.name ?? reg.fn}`, d.name)],
+            { basis: "inference", attrs: { presentation, via: "route value", forType: rt.name, case: kase, registration: reg.fn, fn: sourceOf(facts, file, s.d) }, ...(ds.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+        }
+      }
     }
   },
 };

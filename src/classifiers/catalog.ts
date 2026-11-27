@@ -212,7 +212,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "ios.swiftui.navigation", name: "SwiftUI navigation", purpose: "NavigationLink, navigationDestination, sheet, fullScreenCover, popover and a NavigationStack's destination closure: the view constructed in the destination part of each call; NavigationLink(value:) paired with the navigationDestination(for:) registered for the value's type; TCA NavigationLink(state:) to the view that runs that feature's store.",
     layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["navigation sites"], labels: ["ios.swiftui.view"], relationships: ["ios.tca.store-of"] },
     strategy: "AST", alternatives: [{ strategy: "hybrid", note: "route enums: follow the `view` / `destination` builder of the route type" }], reliability: "high",
-    limitations: ["Destinations built by a router function in another type are reached through the route type, not directly."], status: "implemented",
+    limitations: ["Destinations built by a router function in another type are reached through the route type, not directly.", "Route values set or pushed in code (`router.sheet = .x`, `router.navigate(to: .x)`, `path.append(.x)`) are matched to the `case .x:` branch of the registration for their declared type; values whose type cannot be read (an untyped `NavigationPath`, a value passed through a variable) get no edge."], status: "implemented",
   },
   {
     id: "ios.swiftui.state", name: "SwiftUI state and environment", purpose: "Ownership and observation of state holders through property wrappers; environment provision and consumption.",

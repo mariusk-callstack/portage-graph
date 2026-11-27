@@ -65,6 +65,7 @@ export const RELATIONSHIP_MAPPINGS: RelationshipMapping[] = [
   { platform: "ios.swiftui.wraps-uikit", unified: "app.renders", attrs: { via: "representable", bridge: "swiftui→uikit" }, compatibility: "A representable renders the UIKit object it returns." },
   { platform: "ios.swiftui.navigation-link", unified: "app.navigates-to", attrs: { presentation: "push" }, compatibility: "Exact: a link pushes its destination." },
   { platform: "ios.swiftui.navigation-destination", unified: "app.navigates-to", attrs: { presentation: "push" }, compatibility: "Destination registered on a stack; the push happens when a matching value is appended. Scoped to the enclosing stack (kept as source)." },
+  { platform: "ios.swiftui.route-push", unified: "app.navigates-to", attrs: { presentation: "push" }, compatibility: "Exact: the pushed route value's registered destination is shown." },
   { platform: "ios.swiftui.sheet", unified: "app.navigates-to", attrs: { presentation: "sheet" }, compatibility: "Modal presentation in a new context; a sheet usually starts its own stack." },
   { platform: "ios.swiftui.full-screen-cover", unified: "app.navigates-to", attrs: { presentation: "full-screen" }, compatibility: "Modal presentation covering the screen." },
   { platform: "ios.swiftui.popover", unified: "app.navigates-to", attrs: { presentation: "popover" }, compatibility: "Popover; a sheet on compact width." },

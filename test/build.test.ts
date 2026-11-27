@@ -127,6 +127,16 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("SheetLauncherView", "ios.swiftui.sheet", "WrappedAboutView")).toBe(true);
     expect(edge("SheetLauncherView", "ios.swiftui.body-child", "WrappedAboutView")).toBe(false); // presented, not rendered
   });
+  it("route values set or pushed in code reach the view registered for their case", () => {
+    expect(edge("RouteMenuView", "ios.swiftui.route-push", "RouteProfileView")).toBe(true); // navigate(to: .profile)
+    expect(edge("RouteMenuView", "ios.swiftui.route-push", "RouteHistoryView")).toBe(false); // other case
+    expect(edge("RouteHistoryLinkView", "ios.swiftui.route-push", "RouteHistoryView")).toBe(true); // path.append(.history)
+    expect(edge("RouteMenuView", "ios.swiftui.sheet", "RouteComposeView")).toBe(true); // modal = .compose
+    expect(edge("RouteMenuView", "ios.swiftui.sheet", "RouteEditProfileView")).toBe(false);
+    // the host attaching the registrations is not what opens each screen
+    expect(edge("RouteHostView", "ios.arch.navigates-via-call", "RouteComposeView")).toBe(false);
+    expect(edge("RouteHostView", "ios.arch.navigates-via-call", "RouteProfileView")).toBe(false);
+  });
   it("UIKit relationships", () => {
     expect(edge("LegacyListViewController", "ios.uikit.push", "LegacyDetailViewController")).toBe(true);
     expect(r.store.edges("ios.uikit.present-dialog", { from: id("LegacyListViewController") }).length).toBe(1);

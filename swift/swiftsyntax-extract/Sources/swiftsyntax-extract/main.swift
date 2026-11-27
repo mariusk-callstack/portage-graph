@@ -725,9 +725,21 @@ final class Extractor: SyntaxVisitor {
         let (l, c) = pos(n)
         let key = "=\(t)@\(l):\(c)"
         if siteSeen.insert(key).inserted { out.sites.append(Site(d: curDecl, callee: "=" + t, base: base, l: l, c: c, args: [describeArg(nil, ExprSyntax(els[2]))], r: context(Syntax(n)).region)) }
+      } else if let t = target, isImplicitMember(ExprSyntax(els[2])) {
+        // a route value set on navigation state: `router.presentedSheet = .addAccount`, `route = .detail(id: x)`
+        let (l, c) = pos(n)
+        let key = "=\(t)@\(l):\(c)"
+        if siteSeen.insert(key).inserted { out.sites.append(Site(d: curDecl, callee: "=" + t, base: base, l: l, c: c, args: [describeArg(nil, ExprSyntax(els[2]))], r: context(Syntax(n)).region)) }
       }
     }
     return .visitChildren
+  }
+
+  /// `.case` or `.case(args)`: an enum value written with an implicit type (a member access with no base).
+  func isImplicitMember(_ v: ExprSyntax) -> Bool {
+    if let m = v.as(MemberAccessExprSyntax.self) { return m.base == nil && !isUpper(m.declName.baseName.text) }
+    if let f = v.as(FunctionCallExprSyntax.self), let m = f.calledExpression.as(MemberAccessExprSyntax.self) { return m.base == nil && !isUpper(m.declName.baseName.text) }
+    return false
   }
 
   func recordFlow(_ kind: String, _ name: String?, _ v: ExprSyntax) {
@@ -816,7 +828,14 @@ final class Extractor: SyntaxVisitor {
     let localized = name == "String" && n.arguments.first?.label?.text == "localized"
     // a labeled metatype argument (`DemoItem(name:, controllerClass: X.self)`): pools of classes chosen from data
     let typeSelfArg = n.arguments.contains { $0.label != nil && $0.expression.trimmedDescription.hasSuffix(".self") }
-    let ok = wrapsRoot || localized || typeSelfArg || siteCallees.contains(name) || siteRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
+    // a route value handed to navigation state: `path.append(.settings)`, `coordinator.handle(.detail(id))`. The receiver is
+    // a plain property path, so modifier chains (`Text(x).font(.headline)`) are not recorded
+    var routeValue = false
+    if name.hasPrefix("."), let m = n.calledExpression.as(MemberAccessExprSyntax.self), let b = m.base?.trimmedDescription,
+       b.range(of: "^(self\\.)?[a-z_][A-Za-z0-9_]*(\\.[a-z_][A-Za-z0-9_]*)*$", options: .regularExpression) != nil {
+      routeValue = n.arguments.contains { isImplicitMember($0.expression) }
+    }
+    let ok = wrapsRoot || localized || typeSelfArg || routeValue || siteCallees.contains(name) || siteRegex.firstMatch(in: name, range: NSRange(name.startIndex..., in: name)) != nil
     guard ok else { return }
     let (l, c) = callPos(n)
     var base: String? = nil

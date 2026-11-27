@@ -29,7 +29,7 @@ function vcBases(ctx: Ctx): Set<string> {
   return out;
 }
 
-const PRESENTING = ["ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-link", "ios.swiftui.navigation-destination"];
+const PRESENTING = ["ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.route-push"];
 /** Views shown by presentation or navigation (not as tab / scene roots). */
 const presented = (ctx: Ctx) => new Set(PRESENTING.flatMap((t) => ctx.edges(t).map(obj)));
 
@@ -57,7 +57,7 @@ export const containers: Classifier<IosFacts> = {
   },
 };
 
-const SWIFTUI_NAV = ["ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover"];
+const SWIFTUI_NAV = ["ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.route-push"];
 const HOSTS_SWIFTUI = ["ios.swiftui.tab", "ios.swiftui.stack-root", "ios.swiftui.scene-root"];
 const UIKIT_NAV = ["ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.uikit.root"];
 
@@ -238,9 +238,14 @@ export const flow: Classifier<IosFacts> = {
     const { sym } = facts;
     // function → navigation it performs, for functions of non-UI types (coordinators, routers, helpers)
     const performs = new Map<string, Finding[]>();
+    // a destination registered for a route type is reached through the code that sets or pushes that case (route-value
+    // edges); its registering function is not navigation its callers perform. Cases with no known trigger keep it.
+    const routed = new Set<string>();
+    for (const t of SWIFTUI_NAV) for (const f of ctx.edges(t)) if (f.attrs?.via === "route value" && typeof f.attrs?.registration === "string") routed.add(`${f.attrs.registration}|${obj(f)}`);
     for (const t of [...UIKIT_NAV, ...SWIFTUI_NAV]) for (const f of ctx.edges(t)) {
       const fn = f.attrs?.fn;
       if (typeof fn !== "string" || !sym.memberById.has(fn)) continue;
+      if (routed.has(`${fn}|${obj(f)}`)) continue;
       const owner = sym.memberById.get(fn)!.owner;
       if (owner && isUI(ctx, owner) && !ctx.hasLabel(owner, "ios.uikit.view-controller") && f.attrs?.presenter !== "parameter") continue;
       (performs.get(fn) ?? performs.set(fn, []).get(fn)!).push(f);
