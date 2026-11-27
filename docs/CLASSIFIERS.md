@@ -34,7 +34,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
 | [`ios.ib.storyboard`](#iosibstoryboard) | L2 | both | ib-xml | ib | implemented | 3 labels, 4 relationships |
 | [`ios.swiftui.composition`](#iosswiftuicomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 4 relationships |
-| [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
+| [`ios.swiftui.navigation`](#iosswiftuinavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 7 relationships |
 | [`ios.swiftui.state`](#iosswiftuistate) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.delegate.wiring`](#iosdelegatewiring) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
@@ -114,8 +114,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: .xcassets folders, .strings / .stringsdict / .xcstrings, .xcdatamodel contents; labels: —; relationships: —
 - Strategy: manifest. Alternatives: —
 - Limitations: Keys built at runtime and assets loaded from bundles outside catalogs are not declarations here.
-- Emits labels: `fs.asset`°, `fs.asset.image`°, `fs.asset.color`°, `fs.asset.app-icon`°, `fs.asset.symbol`°, `fs.asset.data`°, `fs.string-key`°, `fs.data-entity`°, `fs.entitlement`°, `fs.intent-definition`°
-- Emits relationships: `build.declares-url-scheme`, `fs.declares-resource`°, `build.generates`°, `fs.represented-by`°
+- Emits labels: `fs.asset`°, `fs.asset.image`, `fs.asset.color`, `fs.asset.app-icon`, `fs.asset.symbol`, `fs.asset.data`, `fs.string-key`, `fs.data-entity`°, `fs.entitlement`, `fs.intent-definition`°
+- Emits relationships: `build.declares-url-scheme`, `fs.declares-resource`, `build.generates`°, `fs.represented-by`°
 
 ## ios.entitlements.usage
 
@@ -126,7 +126,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: entitlements, Swift and Objective-C sources; labels: —; relationships: —
 - Strategy: text. Alternatives: —
 - Limitations: Identifiers assembled at runtime or read from Info.plist are not seen.
-- Emits relationships: `ios.uses-entitlement`°
+- Emits relationships: `ios.uses-entitlement`
 
 ## ios.sirikit.intents
 
@@ -173,7 +173,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: manifest. Alternatives: —
 - Limitations: $(PRODUCT_MODULE_NAME).Class is resolved by stripping the module prefix.
 - Emits labels: `ios.extension.principal`
-- Emits relationships: `build.principal-class`, `build.declares-url-scheme`, `ios.manifest.root`°
+- Emits relationships: `build.principal-class`, `build.declares-url-scheme`, `ios.manifest.root`
 
 ## ios.project.kind
 
@@ -196,7 +196,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
 - Limitations: #if branches are all read (inactive configurations included).
 - Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.main-actor`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`
-- Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.exports`°, `lang.imports`
+- Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.exports`, `lang.imports`
 
 ## swift.index.symbols
 
@@ -262,8 +262,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: call sites of runtime-name APIs, index occurrences, resource contents; labels: —; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: Names assembled from pieces are reported, never resolved. Unresolved names need an index (without one every SDK name would look unresolved).
-- Emits labels: `swift.dynamic-reference`°, `swift.unresolved`°
-- Emits relationships: `lang.loads-resource`°, `lang.references-by-name`°
+- Emits labels: `swift.dynamic-reference`, `swift.unresolved`°
+- Emits relationships: `lang.loads-resource`, `lang.references-by-name`°
 
 ## swift.rule.conformance
 
@@ -366,7 +366,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: member names, modifiers, attributes, types; labels: `ios.swiftui.view`, `ios.swiftui.app`, `ios.swiftui.scene`, `ios.swiftui.view-modifier`, `ios.uikit.view-controller`, `ios.uikit.view`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: Members of extensions on SDK types have no project owner and are not labelled.
-- Emits labels: `ios.swiftui.view-builder`°, `ios.swiftui.body`°, `ios.uikit.lifecycle-method`°, `ios.uikit.app-lifecycle-method`°
+- Emits labels: `ios.swiftui.view-builder`, `ios.swiftui.body`, `ios.uikit.lifecycle-method`, `ios.uikit.app-lifecycle-method`
 
 ## ios.ib.storyboard
 
@@ -377,7 +377,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: storyboard / xib XML; labels: —; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: performSegue(withIdentifier:) call sites are not linked to segues yet.
-- Emits labels: `ios.ib.scene`, `ios.ib.initial-scene`, `ios.ib.nib-view`°
+- Emits labels: `ios.ib.scene`, `ios.ib.initial-scene`, `ios.ib.nib-view`
 - Emits relationships: `ios.ib.custom-class`, `ios.ib.outlet`, `ios.ib.segue`°, `ios.ib.embed`
 
 ## ios.swiftui.composition
@@ -399,8 +399,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Method: syntax; correlation group: `syntax`; expected reliability: high
 - Inputs — facts: navigation sites; labels: `ios.swiftui.view`; relationships: `ios.tca.store-of`
 - Strategy: AST. Alternatives: hybrid (route enums: follow the `view` / `destination` builder of the route type)
-- Limitations: Destinations built by a router function in another type are reached through the route type, not directly.
-- Emits relationships: `ios.swiftui.registers-route`°, `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
+- Limitations: Destinations built by a router function in another type are reached through the route type, not directly. Route values set or pushed in code (`router.sheet = .x`, `router.navigate(to: .x)`, `path.append(.x)`) are matched to the `case .x:` branch of the registration for their declared type; values whose type cannot be read (an untyped `NavigationPath`, a value passed through a variable) get no edge.
+- Emits relationships: `ios.swiftui.registers-route`, `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.route-push`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
 
 ## ios.swiftui.state
 
@@ -433,7 +433,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: assignment sites, local bindings, stored properties, Objective-C delegate assignments; labels: `ios.uikit.view-controller`; relationships: —
 - Strategy: AST. Alternatives: index (the index records the delegate property's setter reference at the assignment)
 - Limitations: The receiver's type must be named by a local, parameter, property or a known inherited UIKit property; Objective-C receivers by a property, instance variable or local declaration.
-- Emits relationships: `ios.uikit.delegate-wired`°, `ios.uikit.declares-delegate`°
+- Emits relationships: `ios.uikit.delegate-wired`, `ios.uikit.declares-delegate`
 
 ## ios.io.facilities
 
@@ -444,7 +444,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: index references to external types, call references, property wrappers; labels: —; relationships: `lang.references`, `lang.calls`, `lang.instantiates`, `lang.has-type`
 - Strategy: index. Alternatives: AST (names of the API types in the source)
 - Limitations: Objective-C code is not indexed: its I/O is not linked. Read / write is from the method names the type calls, not per call site.
-- Emits relationships: `ios.io.network`°, `ios.io.database`°, `ios.io.key-value`°, `ios.io.keychain`°, `ios.io.file`°
+- Emits relationships: `ios.io.network`, `ios.io.database`, `ios.io.key-value`, `ios.io.keychain`, `ios.io.file`
 
 ## ios.navigation.back
 
@@ -455,7 +455,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: call sites, storyboard unwind segues, Objective-C navigation sites; labels: `ios.uikit.view-controller`, `ios.swiftui.view`; relationships: `app.navigates-to`, `ios.ib.custom-class`
 - Strategy: hybrid. Alternatives: —
 - Limitations: The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge.
-- Emits relationships: `ios.ib.unwind`°, `ios.uikit.dismiss`°, `ios.swiftui.dismiss`°
+- Emits relationships: `ios.ib.unwind`°, `ios.uikit.dismiss`, `ios.swiftui.dismiss`
 
 ## ios.uikit.navigation
 
@@ -477,7 +477,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: call sites, declarations; labels: `ios.uikit.view-controller`, `ios.uikit.view`, `ios.swiftui.view`; relationships: —
 - Strategy: AST. Alternatives: index (the index records the selector's method reference at the #selector site)
 - Limitations: Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge. Storyboard / xib actions start at the control that sends them (the outlet property holding it, or the control element); an @IBAction whose wiring is not found is attributed to its owner, and an action sent to the First Responder has no static receiver.
-- Emits relationships: `ios.uikit.target-action`°, `ios.swiftui.button-action`°, `ios.ib.action`°
+- Emits relationships: `ios.uikit.target-action`, `ios.swiftui.button-action`, `ios.ib.action`
 
 ## ios.notifications
 
@@ -488,8 +488,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: call sites; labels: —; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: A name computed at run time or passed in as a parameter is unknown and recorded as such (swift:DynamicReference). Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace.
-- Emits labels: `swift.dynamic-reference`°
-- Emits relationships: `ios.notification.posts`°, `ios.notification.observes`°
+- Emits labels: `swift.dynamic-reference`
+- Emits relationships: `ios.notification.posts`, `ios.notification.observes`
 
 ## ios.di.injection
 
@@ -578,7 +578,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`, `lang.reads`, `lang.writes`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Only as complete as the source graph's resolved references (index or syntax resolution).
-- Emits relationships: `ios.arch.calls`°, `ios.arch.uses`°, `ios.arch.specializes`°
+- Emits relationships: `ios.arch.calls`, `ios.arch.uses`, `ios.arch.specializes`
 
 ## ios.arch.reach
 
@@ -589,7 +589,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.depends-on`, `app.depends-on`, `ios.ib.custom-class`, `build.principal-class`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Reflection, selectors and string-keyed instantiation reach code statically invisible.
-- Emits labels: `ios.arch.test-only`°, `ios.arch.unreachable`°
+- Emits labels: `ios.arch.test-only`, `ios.arch.unreachable`
 
 ## ios.arch.errors
 
@@ -600,7 +600,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `swift.error`, `ios.arch.service`, `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits labels: `ios.arch.data.model.error`°
+- Emits labels: `ios.arch.data.model.error`
 
 ## ios.arch.flow
 
@@ -611,7 +611,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.calls`, `app.navigates-to`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Needs resolved calls (index); with syntax only, calls are matched by name and argument labels.
-- Emits relationships: `ios.arch.navigates-via-call`°
+- Emits relationships: `ios.arch.navigates-via-call`
 
 ## ios.arch.data
 
@@ -622,7 +622,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: references to Apple / third-party data APIs; labels: `swift.codable`, `swift.error`, `ios.swiftdata.model`, `ios.coredata.managed-object`; relationships: `lang.references`, `lang.calls`, `lang.instantiates`
 - Strategy: graph-structure. Alternatives: LLM (data-model boundary judgments)
 - Limitations: Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs.
-- Emits labels: `ios.arch.persistence-stack`, `ios.arch.data.repository`°, `ios.arch.data.source`°, `ios.arch.data.source.api`°, `ios.arch.data.source.database`°, `ios.arch.data.source.key-value`°, `ios.arch.data.source.file`°, `ios.arch.data.model`°, `ios.arch.data.model.dto`°
+- Emits labels: `ios.arch.persistence-stack`, `ios.arch.data.repository`, `ios.arch.data.source`°, `ios.arch.data.source.api`, `ios.arch.data.source.database`, `ios.arch.data.source.key-value`, `ios.arch.data.source.file`, `ios.arch.data.model`, `ios.arch.data.model.dto`
 
 ## ios.arch.services
 
@@ -633,7 +633,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.references`, `lang.calls`
 - Strategy: graph-structure. Alternatives: heuristic (Service/Manager/Client names)
 - Limitations: Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded.
-- Emits labels: `ios.arch.service`°, `ios.arch.service.use-case`°
+- Emits labels: `ios.arch.service`, `ios.arch.service.use-case`
 
 ## ios.arch.di
 
@@ -644,7 +644,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: `lang.references`, `ios.init-injection`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: —
-- Emits labels: `ios.arch.di.container`°
+- Emits labels: `ios.arch.di.container`
 
 ## ios.arch.tests
 
@@ -655,7 +655,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: `fs.test-source`, `ios.xctest.case`, `ios.swift-testing.suite`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits labels: `ios.arch.test`°, `ios.arch.test.mock`°
+- Emits labels: `ios.arch.test`, `ios.arch.test.mock`
 
 ## ios.naming.roles
 
@@ -666,7 +666,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: type names; labels: —; relationships: —
 - Strategy: heuristic. Alternatives: —
 - Limitations: Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did.
-- Emits labels: `ios.arch.service`°, `ios.arch.service.use-case`°, `ios.arch.data.repository`°, `ios.arch.di.container`°
+- Emits labels: `ios.arch.service`, `ios.arch.service.use-case`, `ios.arch.data.repository`, `ios.arch.di.container`
 
 ## unify.labels
 
@@ -699,7 +699,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
-- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`, `app.presents-dialog`°, `app.receives-callbacks`°, `app.performs-io`°, `app.navigates-back`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
+- Emits relationships: `app.depends-on`°, `app.extends`°, `app.calls`°, `app.renders`°, `app.navigates-to`°, `app.presents-dialog`°, `app.receives-callbacks`°, `app.performs-io`°, `app.navigates-back`°, `app.hosts`°, `app.owns-state`°, `app.observes-state`°, `app.injects`°, `app.provides`°, `app.handles-deeplink`°, `app.handles-event`°, `app.registers-route`°, `app.emits`°, `app.subscribes`°, `app.binds`°, `app.persists-to`°
 
 ## model.roles
 
