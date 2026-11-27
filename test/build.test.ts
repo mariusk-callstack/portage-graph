@@ -120,6 +120,13 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("DetailView", "ios.swiftui.environment-type", "SessionStore")).toBe(true);
     expect(edge("MiniApp", "ios.swiftui.provides-environment", "SessionStore")).toBe(true);
   });
+  it("render and presentation gaps: view modifiers, modified hosted roots, content inside a stack wrapper", () => {
+    expect(edge("BannerModifier", "ios.swiftui.body-child", "BannerHost")).toBe(true);
+    expect(edge("ShareHostController", "ios.swiftui.hosts-root-view", "ShareRootView")).toBe(true);
+    expect(edge("SheetLauncherView", "ios.swiftui.sheet", "StackSheet")).toBe(true);
+    expect(edge("SheetLauncherView", "ios.swiftui.sheet", "WrappedAboutView")).toBe(true);
+    expect(edge("SheetLauncherView", "ios.swiftui.body-child", "WrappedAboutView")).toBe(false); // presented, not rendered
+  });
   it("UIKit relationships", () => {
     expect(edge("LegacyListViewController", "ios.uikit.push", "LegacyDetailViewController")).toBe(true);
     expect(r.store.edges("ios.uikit.present-dialog", { from: id("LegacyListViewController") }).length).toBe(1);

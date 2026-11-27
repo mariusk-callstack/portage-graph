@@ -181,6 +181,9 @@ export const swiftuiComposition: Classifier<IosFacts> = {
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const presentedOnly = presentedOnlyBuilders(facts);
+    // a view, a ViewModifier (`body(content:)` adds `.background { X() }` to the view it modifies) or a non-type
+    // builder (an enum's makeView()) renders what it constructs; any other type does not
+    const rendersFrom = (src: string) => isView(ctx, src) || ctx.hasLabel(src, "ios.swiftui.view-modifier") || ctx.nodes.get(src)?.kind !== "type";
     for (const [file, f] of facts.files) {
       for (const r of f.refs) {
         if ((r.r && r.r !== "render" && r.r !== "label")) continue;
@@ -202,10 +205,10 @@ export const swiftuiComposition: Classifier<IosFacts> = {
         const cont = slot === "stack-root" ? "NavigationStack" : slot === "tab" ? "TabView" : container(r.path);
         const e = [ev(file, r, cont ? `${cont} content${slot ? " (through a slot wrapper)" : ""}` : "view builder construction", target.name)];
         const attrs: Record<string, string | boolean> = { via: decl?.n === "body" ? "body" : "builder" };
-        if (cont === "TabView" && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
-        else if ((cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView") && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.stack-root", target.id, 0.9 * k, e, { attrs: { slot: cont === "NavigationSplitView" ? "column" : "root" } });
+        if (cont === "TabView" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
+        else if ((cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView") && rendersFrom(src)) ctx.edge(src, "ios.swiftui.stack-root", target.id, 0.9 * k, e, { attrs: { slot: cont === "NavigationSplitView" ? "column" : "root" } });
         else if (cont && SCENE_CONTAINERS.has(cont) && (ctx.hasLabel(src, "ios.swiftui.app") || ctx.hasLabel(src, "ios.swiftui.scene"))) ctx.edge(src, "ios.swiftui.scene-root", target.id, 0.97 * k, e, { attrs: { slot: "scene-root" } });
-        else if (r.k === "construct" && (isView(ctx, src) || ctx.nodes.get(src)?.kind !== "type")) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs });
+        else if (r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs });
         }
       }
     }
@@ -322,11 +325,11 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           }
         }
         // 1. views constructed in the destination, minimal depth
-        const cands: { t: TypeSym; depth: number; line: number }[] = [];
+        const cands: { t: TypeSym; depth: number; line: number; r: SRef }[] = [];
         for (const r of refs) {
           if (r.k !== "construct") continue;
           const t = resolveConstruct(facts, file, r);
-          if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l });
+          if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l, r });
         }
         let targets: { t: TypeSym; conf: number; how: string; line?: number }[] = [];
         if (cands.length) {
@@ -336,6 +339,16 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           // unless the destination switches over a route (each case constructs one screen)
           const switching = top.length > 1 && cands.filter((c) => c.depth === min).every((c) => refs.find((r) => r.l === c.line && r.k === "construct")?.cond);
           targets = top.map((t) => ({ t, conf: top.length === 1 ? 0.92 : switching ? 0.85 : 0.5, how: "destination construction", line: cands.find((c) => c.t.id === t.id && c.depth === min)?.line }));
+          // a project wrapper that places its content in a stack or tab (`.sheet { NavigationSheet { AboutView() } }`,
+          // NavigationSheet's body is `NavigationStack { content() }`): the screen presented is the content as well
+          const wrappers = slotWrappers(facts);
+          for (const w of [...targets]) {
+            const kind = wrappers.get(w.t.name);
+            if (!kind || kind.startsWith(".") || kind === "NavigationLink") continue;
+            const inner = cands.filter((c) => c.depth > min && container(c.r.path) === w.t.name && c.t.id !== w.t.id);
+            const imin = Math.min(...inner.map((c) => c.depth));
+            for (const c of inner) if (c.depth === imin && !targets.some((x) => x.t.id === c.t.id)) targets.push({ t: c.t, conf: w.conf, how: `destination construction inside ${w.t.name}`, line: c.line });
+          }
         } else {
           // 2. destination built by a function / builder member it calls, or passed as a function reference
           for (const r of refs) {
@@ -507,6 +520,11 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
       }
     }
     if (b?.callBase && b.call && /^[A-Z]/.test(b.callBase)) {
+      // `let v = Feature.MainView(mode: x).environment(a).tint(c)`: the parser keeps the whole receiver chain as the
+      // base; a SwiftUI modifier wraps its receiver, so the view on screen is the leading construction
+      const lead = /^([A-Z][\w.]*)\s*\(/.exec(b.callBase)?.[1];
+      const leadId = lead ? byName(lead) : undefined;
+      if (lead && leadId && isView(ctx, leadId)) { const t = ok(leadId); if (t) return { t, conf: 0.88, how: `${ident}: ${lead} with modifiers` }; }
       const base = byName(b.callBase);
       const t = ok(base) ?? ok(factoryReturn(facts, base, b.call, file, s.d));
       if (t) return { t, conf: 0.88, how: `factory ${b.callBase}.${b.call}` };
