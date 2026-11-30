@@ -32,6 +32,15 @@ function vcBases(ctx: Ctx): Set<string> {
 const PRESENTING = ["ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.route-push"];
 /** Views shown by presentation or navigation (not as tab / scene roots). */
 const presented = (ctx: Ctx) => new Set(PRESENTING.flatMap((t) => ctx.edges(t).map(obj)));
+/** `host` is a hosting controller subclass whose generic argument (on itself or a project base) is `view`. */
+function isHostingSubclassOf(ctx: Ctx, host: string, view: string): boolean {
+  const t = ctx.facts.sym.typeById.get(host);
+  return !!t && t.inherits.some((s) => {
+    const a = parseTypeText(s.text)?.args[0];
+    const r = a ? ctx.facts.sym.resolveTypeText(a, s.file, s.decl ?? -1) : undefined;
+    return r?.id === view;
+  });
+}
 /** The body's TabView is paged (`.tabViewStyle(.page)` / `PageTabViewStyle()`): swipeable pages, not tabs. */
 function pagedBody(ctx: Ctx, t: TypeSym): boolean {
   const body = t.members.find((m) => m.kind === "var" && m.name === "body" && m.decl.bodyRoot);
@@ -113,6 +122,12 @@ export const screens: Classifier<IosFacts> = {
       if ((a.ctors ?? []).some((c) => /HostingController$/.test(c))) line = s.l;
       else if (a.ident) { const b = localBinding(fl, s.d, a.ident, s.l); if (b?.ctor && /HostingController$/.test(b.ctor)) line = b.l; }
       if (line === undefined) continue;
+      // the root view handed over by name: `UIHostingController(rootView: v)` where `v` is a local built just before
+      const host = fl.sites.find((h) => h.d === s.d && h.l === line && h.callee === "UIHostingController");
+      const rv = host?.args.find((x) => x.label === "rootView");
+      const rb = rv?.ident ? localBinding(fl, s.d, rv.ident, line) : undefined;
+      const rr = rb?.ctor ? sym.resolveTypeText(rb.ctor, file, s.d) : undefined;
+      if (rr && !rr.external && isView(ctx, rr.id)) mark(rr.id, "ios.arch.screen.hosted-view", 0.88, [ev(file, rb!.l, `rootView of a hosting controller passed to ${s.callee}`, rb!.ctor)]);
       for (const r of fl.refs) {
         if (r.k !== "construct" || r.d !== s.d || r.l < line || r.l > line + 3) continue;
         const res = sym.resolveAt(file, r.l, r.c, r.n, r.q, r.d);
@@ -121,6 +136,9 @@ export const screens: Classifier<IosFacts> = {
     }
     for (const f of ctx.edges("ios.swiftui.hosts-root-view")) {
       const host = subj(f);
+      // only when the host is the hosting controller (a subclass generic over the view): a screen that merely builds a
+      // UIHostingController may embed it (addChild, a header), and shown ones are found from the show call above
+      if (!isHostingSubclassOf(ctx, host, obj(f))) continue;
       if (screen.has(host) || ctx.hasLabel(host, "ios.arch.screen")) mark(obj(f), "ios.arch.screen.hosted-view", Math.min(0.9, f.confidence), [fromEvidence(f, "root view of a shown hosting controller")], f);
     }
     // 4. thin wrappers pass the screen to their single child; representables that are screens pass it to the controller
