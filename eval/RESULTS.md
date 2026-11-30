@@ -8,6 +8,40 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Intervals and macro-averages (2026-11-30, PG-005)
+
+Every sampled figure in this file is a proportion from a small sample, so each one is given here with its n and a 95% Wilson interval (`eval/stats.py`; Brown, Cai & DasGupta 2001). `eval/score.py` now prints the same intervals on every precision and recall row, and leads each table with the macro-average (every concept or role counts once). Read a difference between two runs as real only when it is larger than these widths: most ablation decisions in §00 are inside them.
+
+**Corpus (Discovery 6, 45 projects)**, rebuilt from the existing indexes at commit aba1b00 (scores identical to the 224a114 baseline built the same way; 0 regressions, 0 trusted edges lost or gained). The macro-average counts every category once; its interval is a BCa bootstrap over projects (items of one project are not independent). Per-category intervals are item-level Wilson intervals, which ignore that clustering and are therefore too narrow.
+
+| Figure | Value | 95% interval |
+|---|---|---|
+| **Macro-average over 59 categories** | **98.85%** | 98.69–99.01% (BCa) |
+| **Macro-average, semantic rows** (navigation, back navigation, delegate wiring, I/O) | **85.0%** | 83.0–87.5% (BCa) |
+| Micro-average over items (the former headline; dominated by string keys, Swift files and assets) | 76,696 / 77,045 = 99.55% | — |
+| Back navigation: types with back navigation → back edge | 209 / 328 = 63.7% | 58.4–68.7% |
+| Delegate wiring: types wiring a delegate → delegate edge | 484 / 552 = 87.7% | 84.7–90.2% |
+| Navigation: types with navigation calls → an edge | 520 / 583 = 89.2% | 86.4–91.5% |
+| Targets | 426 / 437 = 97.5% | 95.5–98.6% |
+
+These are recall figures only: the corpus truth has no precision side for navigation, and navigation counts a type as found when it has any navigation edge, whatever the target (PG-004, not fixed yet). Reproduce: `python3 -I "research/Discovery 6/scripts/aggregate.py" <results-dir>`.
+
+**Sampled figures** (all labels model- or assistant-made, one labeller per set; no inter-annotator agreement measured yet):
+
+| Measurement | n | Right | 95% Wilson |
+|---|---|---|---|
+| Roles, held-out (Signal + Pocket Casts), right / labelled | 52 | 43 (83%) | 70–91% |
+| Roles, Wikipedia, right / labelled | 39 | 37 (95%) | 83–99% |
+| Semantic edges, seed 11 (tuned on) | 50 | 49 (98%) | 90–100% |
+| Semantic edges, seed 23 (fresh when judged, since tuned on) | 30 | 28 (93%) | 79–98% |
+| Semantic edges, seed 47, tuning apps | 39 | 35 (90%) | 76–96% |
+| Semantic edges, seed 47, Wikipedia | 30 | 29 (97%) | 83–99% |
+| Semantic edges, seed 47, Signal | 15 | 15 (100%) | 80–100% |
+| Semantic edges, seed 47, Pocket Casts | 15 | 15 (100%) | 80–100% |
+| Screen-also-component labels (D1, judged against the source, 5 apps) | 15 | 13 (87%) | 62–96% |
+
+Per group, the seed samples have n = 3–10 and intervals 40–60 points wide (`python3 -I eval/stats.py judgments eval/edge-judgments-*.json`).
+
 ## 0. Held-out apps: Signal and Pocket Casts (2026-11-24)
 
 **Not clean held-out apps:** Signal (discovery-3 corpus) and Wikipedia (discovery rounds) appear in the earlier research that shaped the methods; Pocket Casts was a research held-out app. The first-pass rows predate any fix made from Signal or Pocket Casts in this library. **Reset:** the first runs reused existing checkouts; all three were repeated from fresh clones at the same commits with empty build folders, and every construct and role number was identical. Indexes come from `prepare` (build-for-testing), text and index truth were regenerated, and role labels (40 types per app) were made blind from source by one model each. Two apps is a small sample. Firefox was dropped (needs its bootstrap). Pocket Casts needed `make external_contributor`, `RBENV_VERSION`, and two scheme-picker fixes.
