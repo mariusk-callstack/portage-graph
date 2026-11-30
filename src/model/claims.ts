@@ -47,8 +47,15 @@ export interface Claim {
   /** True when the classifier is complete for this fact: its silence or denial is a "no" (e.g. the index for a type it compiled). */
   complete?: boolean;
   evidence: Evidence[];
-  /** Ids of findings (fact keys) this claim was derived from. */
+  /** Ids of findings (fact keys) this claim was derived from: alternatives, one trusted source is enough. */
   derivedFrom?: string[];
+  /**
+   * Preconditions the classifier checked on the fact's own nodes (Doyle's in-list), as label queries `L|node|label`
+   * answered like hasLabel (the label or a refinement): all must stay trusted for this claim to hold.
+   */
+  requires?: string[];
+  /** Label queries that were false when the claim was made (the out-list): if one becomes trusted the claim no longer holds. */
+  unless?: string[];
   /** This claim's basis when it differs from its classifier's (a navigation target reached through a variable is an inference). */
   basis?: "fact" | "inference";
   /** Attributes the classifier attaches (presentation, conditional, via, sourceSemantics, ...). */

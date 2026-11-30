@@ -147,6 +147,15 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("FilterHeaderView", "app.component")).toBe(true);
     expect(has("FilterSheetView", "app.screen")).toBe(true); // presented through a local name
   });
+  it("claims record the label conditions they were made under (truth maintenance in- and out-lists)", () => {
+    const [child] = r.store.edges("ios.swiftui.body-child", { from: id("FeedView"), to: id("RowView") });
+    const claims = r.store.claimsFor(child!.key);
+    expect(claims.some((c) => c.requires?.includes(`L|${id("FeedView")}|ios.swiftui.view`))).toBe(true);
+    // the unified screen rule's guards on this node, not the component rule's
+    const screen = r.store.claimsFor(`L|${id("DetailView")}|app.screen`).find((c) => c.classifier === "unify.labels")!;
+    expect(screen.unless).toContain(`L|${id("DetailView")}|ios.uikit.view-controller.alert`);
+    expect(screen.unless ?? []).not.toContain(`L|${id("DetailView")}|ios.swiftui.app`);
+  });
   it("route values set or pushed in code reach the view registered for their case", () => {
     expect(edge("RouteMenuView", "ios.swiftui.route-push", "RouteProfileView")).toBe(true); // navigate(to: .profile)
     expect(edge("RouteMenuView", "ios.swiftui.route-push", "RouteHistoryView")).toBe(false); // other case

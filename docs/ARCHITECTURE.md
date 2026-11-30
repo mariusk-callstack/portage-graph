@@ -86,7 +86,9 @@ interface Claim {
   confidence: number;                  // the classifier's own score; calibrated only where measured
   complete?: boolean;                  // this classifier would have seen it: its denial is a "no"
   evidence: Evidence[];
-  derivedFrom?: string[];              // finding keys this claim consumed (provenance across layers)
+  derivedFrom?: string[];              // finding keys this claim consumed (provenance across layers); alternatives
+  requires?: string[];                 // label queries L|node|label it checked and found true (in-list): all must hold
+  unless?: string[];                   // label queries it checked and found false (out-list): none may become true
   attrs?: Record<string, string | number | boolean>;   // presentation, conditional, via, sourceSemantics...
 }
 
@@ -319,7 +321,9 @@ Then **ontology constraints**, per node and per node pair:
 - A constraint's outcome is a pure function of the claims: every finding a constraint changed is recomputed from its claims whenever its node or pair changes, so overturning the winner restores the loser (PG-001).
 - These constraints apply between symbols, never to file-level aggregate edges (discovery 3: 1,264 false disputes came from that).
 
-Then **truth maintenance** (PG-007), once after the last classifier: a trusted finding stays trusted only when it is well-founded, that is, one of its supporting claims was not derived from other findings, or was derived from at least one well-founded finding (any one input is enough: merged claims list alternative inputs). This is a least fixpoint, so findings that only support each other do not keep each other alive (justification-based truth maintenance, Doyle 1979). The rest become `conditional`, naming the lost inputs. Only claims that record `derivedFrom` take part: 11 of the 30 classifiers that read findings record it (kickstarter, 2026-11-30).
+Then **truth maintenance** (PG-007), once after the last classifier: a trusted finding stays trusted only when it is well-founded, that is, one of its supporting claims holds. A claim holds when it has no recorded dependencies, or when all of these are true: one of its `derivedFrom` inputs is well-founded (any one input is enough: merged claims list alternative inputs), every `requires` query is answered by a well-founded finding (the label or a refinement, as `hasLabel` answers it), and no `unless` query is answered by a trusted finding. This is a least fixpoint, so findings that only support each other do not keep each other alive (justification-based truth maintenance, Doyle 1979, with in- and out-lists). Out-lists are read against the reconciled status rather than well-foundedness, which keeps the iteration monotone (stratified negation). The rest become `conditional`, naming the lost inputs and changed conditions.
+
+The context records `requires` and `unless` itself: the label queries a classifier made about the claim's own nodes since its previous claim about that node (a loop's guards for the candidate). Queries about the emitted label's own family on its subject ("already labelled?") are not conditions. A classifier may state them instead (`unify.labels` passes the queries each rule's condition made, through `ctx.queries`, so one rule's checks do not bind another rule's claim). Repeated sites of one claim keep only the conditions they share. Edge reads are not recorded as conditions: classifiers use them in counts and alternatives that neither a conjunction nor a disjunction captures, and `derivedFrom` names them where a claim rests on one edge. Coverage (icecubes, 2026-11-30): 23 of the 30 classifiers that read findings record dependencies; the other 7 read only edges and index facts (supertype closures, conformances, index relations, UIKit navigation). Simulated engineer decisions (deny 12 sampled preconditions, assert 6 sampled guards; icecubes and kickstarter) made 113 findings conditional in 48 distinct (classifier, fact type, condition) patterns, all real dependencies when checked against the classifier code. Without decisions no finding is conditional on 5 apps, and claims grow 0.7–1.6%.
 
 How each case the brief names is handled:
 

@@ -14,6 +14,10 @@ export interface EmitOptions {
   polarity?: Polarity;
   complete?: boolean;
   derivedFrom?: string[];
+  /** The claim's conditions as label queries `L|node|label` (see Claim.requires / unless); given, they replace the
+   *  conditions the context records from this classifier's queries. */
+  requires?: string[];
+  unless?: string[];
   /** Basis of this claim when it differs from the classifier's. */
   basis?: "fact" | "inference";
   attrs?: Record<string, string | number | boolean>;
@@ -37,6 +41,8 @@ export interface ClassifierContext<F> {
   edge(subject: string, type: string, object: string, confidence: number, evidence: Evidence[], opts?: EmitOptions): void;
   /** Reads (trusted findings by default). */
   hasLabel(node: string, label: string): boolean;
+  /** Run `fn` and return its result with the label queries it made: answered true, and answered false. */
+  queries<T>(fn: () => T): { value: T; held: string[]; failed: string[] };
   labels(node: string, includeUntrusted?: boolean): Finding[];
   nodesWithLabel(label: string): string[];
   edges(type: string, opts?: { from?: string; to?: string; includeUntrusted?: boolean }): Finding[];
@@ -64,6 +70,24 @@ export class ContractViolation extends Error {}
 /** Does cited evidence exist (the file, and the line within it)? Claims whose every cited position fails are set aside. */
 export type EvidenceCheck = (file: string, line?: number) => boolean;
 
+/**
+ * The label queries a claim depends on: those about the fact's own nodes asked since the classifier's previous claim
+ * about that node (a loop's guards for this candidate, or a rule's conditions checked in an earlier pass). Queries about the emitted label's own family on its subject are
+ * "already labelled?" checks, not conditions. Under-recording only weakens truth maintenance; it never invents a
+ * dependency between nodes the claim is not about.
+ */
+function conditionsOf(fact: Fact, recent: Map<string, Map<string, boolean>>): { requires: string[]; unless: string[] } {
+  const requires: string[] = [], unless: string[] = [];
+  const nodes = fact.kind === "edge" ? [fact.subject, fact.object] : [fact.subject];
+  const family = fact.kind === "label" ? conceptAncestors(fact.label) : [];
+  for (const [q, v] of nodes.flatMap((n) => [...(recent.get(n) ?? [])])) {
+    const i = q.lastIndexOf("|"), node = q.slice(2, i), label = q.slice(i + 1);
+    if (fact.kind === "label" && node === fact.subject && (family.includes(label) || conceptAncestors(label).includes(fact.label))) continue;
+    (v ? requires : unless).push(q);
+  }
+  return { requires: requires.slice(0, 16), unless: unless.slice(0, 16) };
+}
+
 export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]> }> {
   const order = topoSort(classifiers);
   const unordered = orderIssues(classifiers);
@@ -82,6 +106,9 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     const allowedLabels = new Set(allowed.labels), allowedRels = new Set(allowed.relationships);
     let count = 0;
     const read = new Set<string>();
+    /** Per node, label queries since this classifier's last claim about that node, and their answers. */
+    const recent = new Map<string, Map<string, boolean>>();
+    let tracking: Map<string, boolean> | undefined;
     const emit = (fact: Fact, confidence: number, evidence: Evidence[], opts: EmitOptions = {}) => {
       if (!nodes.has(fact.subject)) throw new ContractViolation(`${k.id}: unknown subject node ${fact.subject}`);
       if (fact.kind === "edge" && !nodes.has(fact.object)) throw new ContractViolation(`${k.id}: unknown object node ${fact.object}`);
@@ -118,6 +145,14 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       if (!v.success) throw new ContractViolation(`${k.id}: invalid claim about ${fact.subject}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
       if (opts.complete) c.complete = true;
       if (opts.derivedFrom?.length) c.derivedFrom = opts.derivedFrom;
+      if (k.id !== "human.assert") {
+        const auto = opts.requires || opts.unless ? undefined : conditionsOf(fact, recent);
+        const requires = opts.requires ?? auto?.requires ?? [], unless = opts.unless ?? auto?.unless ?? [];
+        if (requires.length) c.requires = requires;
+        if (unless.length) c.unless = unless;
+      }
+      recent.delete(fact.subject);
+      if (fact.kind === "edge") recent.delete(fact.object);
       if (opts.basis) c.basis = opts.basis;
       if (opts.attrs) c.attrs = opts.attrs;
       store.add(c);
@@ -139,7 +174,13 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
         const variant = ids.map((a) => `${a}=${opts!.attrs![a]}`).join(",");
         emit({ kind: "edge", subject, type, object, ...(variant ? { variant } : {}) }, confidence, evidence, opts);
       },
-      hasLabel: (n, l) => { read.add(l); return store.hasLabel(n, l); },
+      hasLabel: (n, l) => { read.add(l); const v = store.hasLabel(n, l); (recent.get(n) ?? recent.set(n, new Map()).get(n)!).set(`L|${n}|${l}`, v); tracking?.set(`L|${n}|${l}`, v); return v; },
+      queries: (fn) => {
+        const outer = tracking, mine = new Map<string, boolean>();
+        tracking = mine;
+        try { const value = fn(); return { value, held: [...mine].filter(([, v]) => v).map(([q]) => q), failed: [...mine].filter(([, v]) => !v).map(([q]) => q) }; }
+        finally { if (outer) for (const [q, v] of mine) outer.set(q, v); tracking = outer; }
+      },
       labels: (n, u) => { read.add("*label"); return store.labelFindings(n, u); },
       nodesWithLabel: (l) => { read.add(l); return store.nodesWithLabel(l); },
       edges: (t, o) => { read.add(t); return store.edges(t, o); },

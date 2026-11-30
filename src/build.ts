@@ -152,7 +152,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   if (rejectedEvidence) log(`evidence check: ${rejectedEvidence} claim(s) set aside (cited file or line missing): ${JSON.stringify(run.rejected)}`);
   // truth maintenance: findings derived only from inputs that later lost trust become conditional (PG-007)
   const tms = store.settleDerivations();
-  if (tms.conditional) log(`truth maintenance: ${tms.conditional} finding(s) conditional (derived only from findings no longer trusted)`);
+  if (tms.conditional) log(`truth maintenance: ${tms.conditional} finding(s) conditional (every justification lost an input or a condition)`);
   const tClassify = performance.now() - t1;
 
   const t2 = performance.now();

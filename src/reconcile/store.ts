@@ -45,6 +45,11 @@ export class ClaimStore {
       if (same.basis && c.basis !== same.basis) { if (c.basis === "fact") same.basis = "fact"; else if (!c.basis) delete same.basis; }
       if (c.attrs) same.attrs = { ...c.attrs, ...same.attrs };
       if (c.derivedFrom) same.derivedFrom = [...new Set([...(same.derivedFrom ?? []), ...c.derivedFrom])].slice(0, 16);
+      // each site is its own justification: only the conditions every site shares still bind the merged claim
+      for (const k of ["requires", "unless"] as const) {
+        const both = (same[k] ?? []).filter((q) => c[k]?.includes(q));
+        if (both.length) same[k] = both; else delete same[k];
+      }
       this.dirty.add(key);
       return same;
     }
@@ -185,24 +190,41 @@ export class ClaimStore {
     for (const list of this.claims.values()) for (const c of list) claimById.set(c.id, c);
     const trusted = [...this.findings.values()].filter((f) => isTrusted(f));
     const supportOf = new Map(trusted.map((f) => [f.key, f.support.map((id) => claimById.get(id)!).filter(Boolean)]));
+    // Well-founded support (Doyle 1979), computed as a least fixpoint. A claim holds when one of its sources is grounded
+    // (or it has none), every precondition is answered by a grounded finding, and nothing in its out-list is trusted.
+    // Out-lists are read against the reconciled status, not against groundedness, so the iteration stays monotone
+    // (stratified negation); a human assertion is grounded by itself.
     const grounded = new Set<string>();
-    // inputs → the findings whose support cites them, to propagate without rescanning everything
-    const dependents = new Map<string, string[]>();
-    const queue: string[] = [];
-    for (const f of trusted) {
+    const answers = (q: string): string[] => {
+      const i = q.lastIndexOf("|"), node = q.slice(2, i), label = q.slice(i + 1);
+      return [...(this.labelKeysByNode.get(node) ?? [])].filter((k) => { const g = this.findings.get(k); return !!g && isTrusted(g) && conceptAncestors((g.fact as LabelFact).label).includes(label); });
+    };
+    const held = new Map<string, boolean>();
+    const outOk = (c: Claim) => !(c.unless ?? []).some((q) => { const i = q.lastIndexOf("|"); return this.hasLabel(q.slice(2, i), q.slice(i + 1)); });
+    const holds = (c: Claim) =>
+      (!c.derivedFrom?.length || c.derivedFrom.some((k) => grounded.has(k))) &&
+      (c.requires ?? []).every((q) => answers(q).some((k) => grounded.has(k))) &&
+      (held.get(c.id) ?? (held.set(c.id, outOk(c)), held.get(c.id)!));
+    let pending = trusted.filter((f) => {
       const support = supportOf.get(f.key)!;
-      if (f.decidedBy === "human.assert" || !support.length || support.some((c) => !c.derivedFrom?.length)) { grounded.add(f.key); queue.push(f.key); continue; }
-      for (const c of support) for (const k of c.derivedFrom!) (dependents.get(k) ?? dependents.set(k, []).get(k)!).push(f.key);
+      if (f.decidedBy === "human.assert" || !support.length || support.some((c) => !c.derivedFrom?.length && !c.requires?.length && !c.unless?.length)) { grounded.add(f.key); return false; }
+      return true;
+    });
+    for (let changed = true; changed && pending.length;) {
+      changed = false;
+      pending = pending.filter((f) => {
+        if (!supportOf.get(f.key)!.some(holds)) return true;
+        grounded.add(f.key); changed = true; return false;
+      });
     }
-    while (queue.length) {
-      const k = queue.pop()!;
-      for (const d of dependents.get(k) ?? []) if (!grounded.has(d)) { grounded.add(d); queue.push(d); }
-    }
-    for (const f of trusted) {
-      if (grounded.has(f.key)) continue;
-      const lost = [...new Set(supportOf.get(f.key)!.flatMap((c) => c.derivedFrom ?? []))];
-      const why = lost.slice(0, 3).map((k) => { const g = this.findings.get(k); return `${k} (${g?.status ?? "no finding"})`; }).join(", ");
-      this.findings.set(f.key, { ...f, status: "conditional", reason: `derived only from findings no longer trusted: ${why}${lost.length > 3 ? ` and ${lost.length - 3} more` : ""}` });
+    for (const f of pending) {
+      const support = supportOf.get(f.key)!;
+      const why = [...new Set(support.flatMap((c) => [
+        ...(c.derivedFrom ?? []).filter((k) => !grounded.has(k)).map((k) => `${k} (${this.findings.get(k)?.status ?? "no finding"})`),
+        ...(c.requires ?? []).filter((q) => !answers(q).some((k) => grounded.has(k))).map((q) => `${q} (no longer holds)`),
+        ...(c.unless ?? []).filter((q) => { const i = q.lastIndexOf("|"); return this.hasLabel(q.slice(2, i), q.slice(i + 1)); }).map((q) => `${q} (now holds)`),
+      ]))];
+      this.findings.set(f.key, { ...f, status: "conditional", reason: `every justification lost an input no longer trusted or a condition that changed: ${why.slice(0, 3).join(", ")}${why.length > 3 ? ` and ${why.length - 3} more` : ""}` });
       this.conditional.set(f.key, f);
     }
     return { conditional: this.conditional.size };

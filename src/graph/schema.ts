@@ -32,6 +32,7 @@ export const FactSchema = z.discriminatedUnion("kind", [
 export const ClaimInputSchema = z.object({
   fact: FactSchema, classifier: z.string(), group: z.string(), polarity: z.enum(["affirm", "deny", "unknown"]), confidence: z.number().min(0).max(1),
   complete: z.boolean().optional(), evidence: z.array(EvidenceSchema), derivedFrom: z.array(z.string()).optional(), basis: z.enum(["fact", "inference"]).optional(),
+  requires: z.array(z.string()).optional(), unless: z.array(z.string()).optional(),
   attrs: z.record(z.string(), z.union([z.string(), z.number(), z.boolean()])).optional(), occ: z.object({ always: z.literal(true).optional(), may: z.literal(true).optional(), unknown: z.literal(true).optional() }).optional(),
 });
 export const ClaimSchema = ClaimInputSchema.extend({ id: z.string() });

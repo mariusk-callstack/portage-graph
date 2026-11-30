@@ -225,4 +225,53 @@ describe("PG-007 truth maintenance for derived claims", () => {
     s.settleDerivations();
     expect(st(s, B)).toBe("single");
   });
+
+  // preconditions (in-list) and guards (out-list) on the fact's own nodes
+  const VC: Fact = { kind: "label", subject: "t:A", label: "ios.uikit.view-controller" };
+  const SCREEN: Fact = { kind: "label", subject: "t:A", label: "ios.arch.screen.view-controller" };
+  const ALERT: Fact = { kind: "label", subject: "t:A", label: "ios.uikit.view-controller.alert" };
+
+  it("a precondition that loses trust makes the claim conditional", () => {
+    const s = new ClaimStore();
+    add(s, VC, "ios.rule.framework-supertypes", "rules", "affirm", 0.95);
+    add(s, SCREEN, "ios.arch.screens", "structure", "affirm", 0.9, { requires: ["L|t:A|ios.uikit.view-controller"] });
+    s.settleDerivations();
+    expect(st(s, SCREEN)).toBe("single");
+    add(s, VC, "human.assert", "human", "deny", 1);
+    s.settleDerivations();
+    expect(st(s, SCREEN)).toBe("conditional");
+    expect(s.finding(SCREEN)!.reason).toMatch(/L\|t:A\|ios.uikit.view-controller \(no longer holds\)/);
+  });
+
+  it("a precondition is answered by a refinement of the label, as hasLabel answers it", () => {
+    const s = new ClaimStore();
+    add(s, ALERT, "ios.rule.framework-supertypes", "rules", "affirm", 0.95); // an alert is a view controller
+    add(s, SCREEN, "ios.arch.screens", "structure", "affirm", 0.9, { requires: ["L|t:A|ios.uikit.view-controller"] });
+    s.settleDerivations();
+    expect(st(s, SCREEN)).toBe("single");
+  });
+
+  it("a guard that becomes true makes the claim conditional", () => {
+    const s = new ClaimStore();
+    add(s, SCREEN, "ios.arch.screens", "structure", "affirm", 0.9, { unless: ["L|t:A|ios.uikit.view-controller"] });
+    s.settleDerivations();
+    expect(st(s, SCREEN)).toBe("single");
+    add(s, ALERT, "human.assert", "human", "affirm", 1); // a refinement satisfies the guarded query
+    s.settleDerivations();
+    expect(st(s, SCREEN)).toBe("conditional");
+    expect(s.finding(SCREEN)!.reason).toMatch(/now holds/);
+  });
+
+  it("merged sites keep only the conditions they share", () => {
+    const s = new ClaimStore();
+    add(s, VC, "k1", "rules", "affirm", 0.95);
+    add(s, SCREEN, "ios.arch.screens", "structure", "affirm", 0.9, { requires: ["L|t:A|ios.uikit.view-controller"], unless: ["L|t:A|app.test"] });
+    add(s, SCREEN, "ios.arch.screens", "structure", "affirm", 0.9, { unless: ["L|t:A|app.test"] });
+    const merged = s.claimsFor(s.finding(SCREEN)!.key)[0]!;
+    expect(merged.requires).toBeUndefined();
+    expect(merged.unless).toEqual(["L|t:A|app.test"]);
+    add(s, VC, "human.assert", "human", "deny", 1);
+    s.settleDerivations();
+    expect(st(s, SCREEN)).toBe("single"); // the second site never needed it
+  });
 });

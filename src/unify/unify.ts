@@ -30,7 +30,7 @@ export function unifyClassifiers(packs: readonly PlatformPack[]): Classifier<Pac
       // several rules can project the same unified label (an XCTest case that is also declared in test code). Projections
       // whose platform findings rest on independent claim groups corroborate each other (combined as reconciliation
       // does); overlapping ones do not (the strongest counts).
-      type Cand = { rule: UnificationRule; conf: number; from: Finding; supporting: Finding[]; groups: Set<string> };
+      type Cand = { rule: UnificationRule; conf: number; from: Finding; supporting: Finding[]; groups: Set<string>; held: string[]; failed: string[] };
       const cands = new Map<string, { node: string; list: Cand[] }>();
       for (const rule of [...UNIFICATION_RULES].sort((a, b) => ORDER(a) - ORDER(b))) {
         const pack = active.get(platformOfRule(rule));
@@ -40,12 +40,16 @@ export function unifyClassifiers(packs: readonly PlatformPack[]): Classifier<Pac
         for (const from of rule.from) for (const node of ctx.nodesWithLabel(from)) {
           if (done.has(node)) continue;
           const supporting = ctx.labels(node).filter((f) => (rule.exact ? label(f) === from : conceptAncestors(label(f)).includes(from)));
-          if (!supporting.length || (pack.unify?.condition && !pack.unify.condition(pctx, rule, node))) continue;
+          if (!supporting.length) continue;
+          // the rule's condition, with the label queries it asked about this node: the claim's in- and out-list
+          const own = (q: string) => q.slice(2, q.lastIndexOf("|")) === node;
+          const cond = pack.unify?.condition ? ctx.queries(() => pack.unify!.condition!(pctx, rule, node)) : { value: true, held: [], failed: [] };
+          if (!cond.value) continue;
           done.add(node);
           const top = supporting.sort((a, b) => b.confidence - a.confidence)[0]!;
           const groups = new Set(ctx.claimsOf(top.key).filter((c) => top.support.includes(c.id)).map((c) => c.group));
           const key = `${node}|${rule.target}`;
-          (cands.get(key) ?? cands.set(key, { node, list: [] }).get(key)!).list.push({ rule, conf: Math.min(rule.ceiling, top.confidence), from: top, supporting, groups });
+          (cands.get(key) ?? cands.set(key, { node, list: [] }).get(key)!).list.push({ rule, conf: Math.min(rule.ceiling, top.confidence), from: top, supporting, groups, held: cond.held.filter(own), failed: cond.failed.filter(own) });
         }
       }
       for (const { node, list } of cands.values()) {
@@ -55,7 +59,9 @@ export function unifyClassifiers(packs: readonly PlatformPack[]): Classifier<Pac
         const best = list[0]!, n = ctx.nodes.get(node);
         const conf = Math.min(Math.max(...list.map((c) => c.rule.ceiling)), combineIndependent(ps));
         const platforms = [...new Set(list.map((c) => platformOfRule(c.rule)))].join(",");
-        ctx.label(node, best.rule.target, conf, list.map((c) => ev(n?.file, n?.line, `unified from ${label(c.from)}`, c.rule.id)), { derivedFrom: [...new Set(list.flatMap((c) => c.supporting.map((f) => f.key)))], attrs: { sourceSemantics: label(best.from), platform: platforms, rule: list.map((c) => c.rule.id).join(",") } });
+        // each candidate rule is its own justification: only the conditions they all share bind the claim
+        const shared = (k: "held" | "failed") => list.slice(1).reduce((acc, c) => acc.filter((q) => c[k].includes(q)), list[0]![k]);
+        ctx.label(node, best.rule.target, conf, list.map((c) => ev(n?.file, n?.line, `unified from ${label(c.from)}`, c.rule.id)), { derivedFrom: [...new Set(list.flatMap((c) => c.supporting.map((f) => f.key)))], requires: shared("held"), unless: shared("failed"), attrs: { sourceSemantics: label(best.from), platform: platforms, rule: list.map((c) => c.rule.id).join(",") } });
       }
     },
   };
