@@ -80,3 +80,79 @@ describe("ClaimStore constraints", () => {
     expect(s.edges("app.renders").length).toBe(0);
   });
 });
+
+describe("PG-001 constraint outcomes are a pure function of claims", () => {
+  type Spec = [label: string, group: string, confidence: number];
+  const lab = (s: ClaimStore, node: string, [label, group, confidence]: Spec, polarity: Claim["polarity"] = "affirm", classifier = `k.${group}`) =>
+    s.add({ fact: { kind: "label", subject: node, label }, classifier, group, polarity, confidence, evidence: [] });
+  const status = (s: ClaimStore, node: string) =>
+    Object.fromEntries(s.labelFindings(node, true).map((f) => [(f.fact as { label: string }).label, f.status]).sort());
+  const perms = <T>(xs: T[]): T[][] => (xs.length <= 1 ? [xs] : xs.flatMap((x, i) => perms([...xs.slice(0, i), ...xs.slice(i + 1)]).map((p) => [x, ...p])));
+
+  it("PG-001 stale denial: overturning the winner restores the loser", () => {
+    const s = new ClaimStore();
+    lab(s, "t", ["swift.class", "rules", 0.9]);
+    lab(s, "t", ["swift.struct", "structure", 0.6]);
+    expect(status(s, "t")).toEqual({ "swift.class": "single", "swift.struct": "denied" });
+    lab(s, "t", ["swift.class", "human", 0.99], "deny", "human.assert");
+    expect(status(s, "t")).toEqual({ "swift.class": "denied", "swift.struct": "single" });
+    expect(s.labelFindings("t", true).find((f) => (f.fact as { label: string }).label === "swift.struct")!.reason).not.toMatch(/excluded/);
+  });
+
+  it("PG-001 stale dispute: overturning one side of a dispute restores the other", () => {
+    const s = new ClaimStore();
+    lab(s, "t", ["app.screen", "g1", 0.7]);
+    lab(s, "t", ["app.navigator", "g2", 0.68]);
+    expect(status(s, "t")).toEqual({ "app.navigator": "disputed", "app.screen": "disputed" });
+    lab(s, "t", ["app.navigator", "human", 0.99], "deny", "human.assert");
+    expect(status(s, "t")).toEqual({ "app.navigator": "denied", "app.screen": "single" });
+  });
+
+  it("PG-001 three mutually exclusive labels: same result for every insertion order", () => {
+    const cases: Spec[][] = [
+      [["swift.class", "g1", 0.9], ["swift.struct", "g2", 0.6], ["swift.enum", "g3", 0.3]],
+      [["swift.class", "g1", 0.9], ["swift.struct", "g2", 0.85], ["swift.enum", "g3", 0.3]],
+      [["app.screen", "g1", 0.7], ["app.navigator", "g2", 0.65], ["app.dialog", "g3", 0.62]],
+    ];
+    for (const specs of cases) {
+      const results = perms(specs).map((order) => { const s = new ClaimStore(); for (const x of order) { lab(s, "t", x); s.flush(); } return status(s, "t"); });
+      for (const r of results) expect(r).toEqual(results[0]);
+    }
+    // the expected outcomes themselves
+    const one = (specs: Spec[]) => { const s = new ClaimStore(); for (const x of specs) lab(s, "t", x); return status(s, "t"); };
+    expect(one(cases[0]!)).toEqual({ "swift.class": "single", "swift.enum": "denied", "swift.struct": "denied" });
+    expect(one(cases[1]!)).toEqual({ "swift.class": "disputed", "swift.enum": "denied", "swift.struct": "disputed" });
+    expect(one(cases[2]!)).toEqual({ "app.dialog": "disputed", "app.navigator": "disputed", "app.screen": "disputed" });
+  });
+
+  it("PG-001 a denied label no longer excludes a third (chains resolve by priority, in any order)", () => {
+    // screen excludes navigator, navigator excludes component, screen does not exclude component: navigator loses to
+    // screen, so nothing standing excludes component (the pairwise pass denied component too when it came first)
+    const specs: Spec[] = [["app.component", "g3", 0.3], ["app.navigator", "g2", 0.6], ["app.screen", "g1", 0.9]];
+    for (const order of perms(specs)) {
+      const s = new ClaimStore();
+      for (const x of order) lab(s, "t", x);
+      expect(status(s, "t")).toEqual({ "app.component": "single", "app.navigator": "denied", "app.screen": "single" });
+    }
+  });
+
+  const edge = (s: ClaimStore, type: string, group: string, confidence: number, extra: Partial<Claim> = {}) =>
+    s.add({ fact: { kind: "edge", subject: "a", type, object: "b" }, classifier: extra.classifier ?? `k.${group}`, group, polarity: extra.polarity ?? "affirm", confidence, evidence: [], ...(extra.complete ? { complete: true } : {}) });
+  const estatus = (s: ClaimStore) => Object.fromEntries(s.edges("lang.specializes", { from: "a", includeUntrusted: true }).map((f) => [(f.fact as { type: string }).type, f.status]).sort());
+
+  it("PG-001 exclusive edges: overturning the winner restores the loser", () => {
+    const s = new ClaimStore();
+    edge(s, "lang.inherits", "syntax", 0.93);
+    edge(s, "lang.conforms", "compiler", 1, { complete: true });
+    expect(estatus(s)).toEqual({ "lang.conforms": "single", "lang.inherits": "denied" });
+    edge(s, "lang.conforms", "human", 0.99, { classifier: "human.assert", polarity: "deny" });
+    expect(estatus(s)).toEqual({ "lang.conforms": "denied", "lang.inherits": "single" });
+  });
+
+  it("PG-001 exclusive edges: same result for every insertion order", () => {
+    const specs: [string, string, number][] = [["lang.inherits", "syntax", 0.9], ["lang.conforms", "compiler", 0.6]];
+    const results = perms(specs).map((order) => { const s = new ClaimStore(); for (const [t, g, c] of order) { edge(s, t, g, c); s.flush(); } return estatus(s); });
+    for (const r of results) expect(r).toEqual(results[0]);
+    expect(results[0]).toEqual({ "lang.conforms": "denied", "lang.inherits": "single" });
+  });
+});

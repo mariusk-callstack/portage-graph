@@ -11,6 +11,8 @@ export class ClaimStore {
   private claims = new Map<string, Claim[]>();
   private findings = new Map<string, Finding>();
   private dirty = new Set<string>();
+  /** Findings whose status a constraint changed (recomputed from claims whenever their node or pair is touched). */
+  private constrained = new Set<string>();
   private labelKeysByNode = new Map<string, Set<string>>();
   private edgeKeysBySubject = new Map<string, Set<string>>();
   private edgeKeysByObject = new Map<string, Set<string>>();
@@ -60,56 +62,109 @@ export class ClaimStore {
     }
   }
 
-  /** Recompute dirty facts, then constraints on the nodes they touch. */
+  /**
+   * Recompute dirty facts, then constraints on the nodes and pairs they touch. A finding's status is a pure function of
+   * its own claims plus the constraint set over its node (or pair): every finding a constraint changed is recomputed
+   * from its claims before the constraints run again, so a constraint whose winner was later overturned leaves nothing
+   * behind (PG-001).
+   */
   flush(): void {
     if (!this.dirty.size) return;
     const nodes = new Set<string>();
     const pairs = new Set<string>();
     for (const key of this.dirty) {
+      const f = this.claims.get(key)?.[0]?.fact;
+      if (f?.kind === "label") nodes.add(f.subject);
+      else if (f?.kind === "edge") pairs.add(`${f.subject}|${f.object}`);
+    }
+    const recompute = (key: string) => {
       const f = reconcileFact(this.claims.get(key) ?? []);
       if (f) this.findings.set(key, f);
       else this.findings.delete(key);
-      if (f?.fact.kind === "label") nodes.add(f.fact.subject);
-      if (f?.fact.kind === "edge") pairs.add(`${f.fact.subject}|${f.fact.object}`);
-    }
+      this.constrained.delete(key);
+    };
+    for (const key of this.dirty) recompute(key);
     this.dirty.clear();
+    for (const n of nodes) for (const k of this.labelKeysByNode.get(n) ?? []) if (this.constrained.has(k)) recompute(k);
+    for (const p of pairs) for (const k of this.pairKeys(p)) if (this.constrained.has(k)) recompute(k);
     for (const n of nodes) this.applyLabelConstraints(n);
     for (const p of pairs) this.applyEdgeConstraints(p);
   }
 
-  private applyLabelConstraints(node: string) {
-    const keys = [...(this.labelKeysByNode.get(node) ?? [])];
-    const trusted = keys.map((k) => this.findings.get(k)!).filter((f) => f && isTrusted(f));
-    for (let i = 0; i < trusted.length; i++) for (let j = i + 1; j < trusted.length; j++) {
-      const a = trusted[i]!, b = trusted[j]!;
-      if (!isTrusted(a) || !isTrusted(b)) continue;
-      const la = (a.fact as LabelFact).label, lb = (b.fact as LabelFact).label;
-      if (!excludes(la, lb)) continue;
-      const ha = a.decidedBy === "human.assert", hb = b.decidedBy === "human.assert";
-      const [win, lose] = ha && !hb ? [a, b] : hb && !ha ? [b, a] : a.confidence - b.confidence >= MARGIN / 2 ? [a, b] : b.confidence - a.confidence >= MARGIN / 2 ? [b, a] : [undefined, undefined];
-      if (win && lose) {
-        lose.status = "denied";
-        lose.reason = `excluded by ${(win.fact as LabelFact).label} (${win.confidence.toFixed(2)} vs ${lose.confidence.toFixed(2)}): ontology constraint`;
-      } else {
-        for (const [x, y] of [[a, b], [b, a]] as const) {
-          x.status = "disputed";
-          x.reason = `contradicts ${(y.fact as LabelFact).label} (exclusive labels, confidences within margin)`;
-        }
-      }
+  private pairKeys(pair: string): string[] {
+    const [s, o] = pair.split("|") as [string, string];
+    const byObject = this.edgeKeysByObject.get(o);
+    return [...(this.edgeKeysBySubject.get(s) ?? [])].filter((k) => byObject?.has(k));
+  }
+
+  /** Replace a finding with a constrained copy (callers may hold the old object; it is never mutated). */
+  private constrain(f: Finding, status: Finding["status"], reason: string) {
+    this.findings.set(f.key, { ...f, status, reason });
+    this.constrained.add(f.key);
+  }
+
+  /**
+   * One pass in a fixed priority order (an engineer's finding first, then confidence, then fact key): a candidate is
+   * denied when a stronger exclusive alternative that is still standing leads it by the margin (or is an engineer's and
+   * it is not), disputed together with that alternative when within the margin, and kept otherwise. This picks the
+   * preferred consistent subset by priority (Brewka 1989, preferred subtheories), so the result does not depend on the
+   * order claims arrived in.
+   */
+  private resolveExclusive(
+    candidates: Finding[],
+    rivals: (a: Finding, b: Finding) => boolean,
+    beats: (a: Finding, b: Finding) => boolean | undefined,
+    why: { denied: (win: Finding, lose: Finding) => string; disputed: (other: Finding) => string },
+  ) {
+    const human = (f: Finding) => f.decidedBy === "human.assert";
+    const order = [...candidates].sort((a, b) => Number(human(b)) - Number(human(a)) || b.confidence - a.confidence || a.key.localeCompare(b.key));
+    const outcome = new Map<string, { status: "kept" | "denied" | "disputed"; reason?: string }>();
+    for (const c of order) {
+      const standing = order.filter((r) => outcome.has(r.key) && outcome.get(r.key)!.status !== "denied" && rivals(r, c));
+      if (!standing.length) { outcome.set(c.key, { status: "kept" }); continue; }
+      const winner = standing.find((r) => beats(r, c) === true);
+      if (winner) { outcome.set(c.key, { status: "denied", reason: why.denied(winner, c) }); continue; }
+      outcome.set(c.key, { status: "disputed", reason: why.disputed(standing[0]!) });
+      for (const r of standing) if (outcome.get(r.key)!.status === "kept") outcome.set(r.key, { status: "disputed", reason: why.disputed(c) });
+    }
+    for (const c of order) {
+      const o = outcome.get(c.key)!;
+      if (o.status !== "kept") this.constrain(c, o.status, o.reason!);
     }
   }
 
+  private applyLabelConstraints(node: string) {
+    const trusted = [...(this.labelKeysByNode.get(node) ?? [])].map((k) => this.findings.get(k)!).filter((f) => f && isTrusted(f));
+    if (trusted.length < 2) return;
+    const lab = (f: Finding) => (f.fact as LabelFact).label;
+    const human = (f: Finding) => f.decidedBy === "human.assert";
+    this.resolveExclusive(
+      trusted,
+      (a, b) => excludes(lab(a), lab(b)),
+      (a, b) => (human(a) && !human(b) ? true : human(b) && !human(a) ? false : a.confidence - b.confidence >= MARGIN / 2 ? true : undefined),
+      {
+        denied: (win, lose) => `excluded by ${lab(win)} (${win.confidence.toFixed(2)} vs ${lose.confidence.toFixed(2)}): ontology constraint`,
+        disputed: (other) => `contradicts ${lab(other)} (exclusive labels, confidences within margin)`,
+      },
+    );
+  }
+
   private applyEdgeConstraints(pair: string) {
-    const [s, o] = pair.split("|") as [string, string];
-    const keys = [...(this.edgeKeysBySubject.get(s) ?? [])].filter((k) => k.endsWith(`|${o}`));
-    for (const [ta, tb] of EXCLUSIVE_EDGES) {
-      const a = this.findings.get(`E|${s}|${ta}|${o}`), b = this.findings.get(`E|${s}|${tb}|${o}`);
-      if (!a || !b || !isTrusted(a) || !isTrusted(b) || !keys.length) continue;
-      const comp = (f: Finding) => (this.claims.get(f.key) ?? []).some((c) => c.complete && c.polarity === "affirm");
-      const [win, lose] = comp(a) && !comp(b) ? [a, b] : comp(b) && !comp(a) ? [b, a] : a.confidence - b.confidence >= MARGIN / 2 ? [a, b] : b.confidence - a.confidence >= MARGIN / 2 ? [b, a] : [undefined, undefined];
-      if (win && lose) { lose.status = "denied"; lose.reason = `excluded by ${(win.fact as EdgeFact).type}: a type cannot both inherit from and conform to the same type`; }
-      else { a.status = "disputed"; b.status = "disputed"; a.reason = b.reason = "inherits vs conforms, within margin"; }
-    }
+    const typ = (f: Finding) => (f.fact as EdgeFact).type;
+    const exclusive = new Set(EXCLUSIVE_EDGES.flat());
+    const trusted = this.pairKeys(pair).map((k) => this.findings.get(k)!).filter((f) => f && isTrusted(f) && exclusive.has(typ(f)) && !(f.fact as EdgeFact).variant);
+    if (trusted.length < 2) return;
+    const comp = (f: Finding) => (this.claims.get(f.key) ?? []).some((c) => c.complete && c.polarity === "affirm");
+    const human = (f: Finding) => f.decidedBy === "human.assert";
+    this.resolveExclusive(
+      trusted,
+      (a, b) => EXCLUSIVE_EDGES.some(([x, y]) => (typ(a) === x && typ(b) === y) || (typ(a) === y && typ(b) === x)),
+      (a, b) => (human(a) && !human(b) ? true : human(b) && !human(a) ? false : comp(a) && !comp(b) ? true : comp(b) && !comp(a) ? false : a.confidence - b.confidence >= MARGIN / 2 ? true : undefined),
+      {
+        denied: (win) => `excluded by ${typ(win)}: a type cannot both inherit from and conform to the same type`,
+        disputed: () => "inherits vs conforms, within margin",
+      },
+    );
   }
 
   finding(f: Fact): Finding | undefined { this.flush(); return this.findings.get(factKey(f)); }
