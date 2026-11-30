@@ -39,6 +39,15 @@ These are recall figures only: the corpus truth has no precision side for naviga
 | Semantic edges, seed 47, Signal | 15 | 15 (100%) | 80–100% |
 | Semantic edges, seed 47, Pocket Casts | 15 | 15 (100%) | 80–100% |
 | Screen-also-component labels (D1, judged against the source, 5 apps) | 15 | 13 (87%) | 62–96% |
+| Nodes whose screen / navigator / component labels changed with body roots and hosted-screen fixes (a6e775f..e0a5956), 5 apps, judged against the source | 12 | 11 (92%) | 65–99% |
+| Same, the 45-project corpus (every changed node) | 32 | 28 (88%) | 72–95% |
+| Truth-maintenance patterns from simulated engineer decisions (icecubes, kickstarter), real dependencies | 48 | 48 (100%) | 93–100% |
+
+Of the 5 wrong body-root / hosted nodes, 2 are screens now missed because only test code hosted them in a way the
+classifier resolves (Home Assistant's AssistView, built by a static factory, and ImprovDiscoverView, held in a property
+before it is shown); 3 come from inputs that were wrong before: two sheets owning their stack whose presentation is not
+detected (presented from UIKit through a project hosting subclass, or with `.sheet(item:content: T.init)`), so they read
+as navigators, and a toast whose wrapper was already a screen.
 
 Per group, the seed samples have n = 3–10 and intervals 40–60 points wide (`python3 -I eval/stats.py judgments eval/edge-judgments-*.json`).
 
@@ -317,4 +326,11 @@ Swift files without index data are all outside the shipped app: IceCubes 23 (tes
 - **Index preparation** (`portage-graph prepare`) runs one standard `xcodebuild`. Projects needing extra steps (pods, generated projects, special flags) must be built by hand and passed with `--index`.
 - **Objective-C** method bodies are read from the index (`objc.index.references`: sends, references, constructions, property reads / writes); without an index, declarations, supertypes and lexical references only. Objective-C edge precision is not measured yet.
 - **`unreachable` / `test-only`** are hints: reflection, selectors and string keys reach code invisibly.
+- **Presentation not seen**: a hosting controller held in a property before it is shown, a root view built by a static
+  factory (`AssistView.build(...)`), a project hosting subclass (`PCHostingController(rootView:)`) and
+  `.sheet(item:content: T.init)` make no presentation edge, so such screens are missed, and a sheet owning its stack
+  reads as a navigator.
+- **Truth maintenance does not see edge-only dependencies**: supertype closures, conformance rules, index relations and
+  UIKit navigation read edges, not labels, so an engineer's denial of an inheritance or call edge does not reach what was
+  derived from it unless the claim names the edge in `derivedFrom`.
 - **Not decided by evidence here.** The "state value" role, ToolbarContent as a UI concept, and calibrated confidences per (classifier, fact) cell. The last needs more gold labels than three apps provide.
