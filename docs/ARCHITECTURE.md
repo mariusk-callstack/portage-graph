@@ -57,7 +57,7 @@ classify (classifiers: claims)    — 46 classifiers, ordered by declared depend
 reconcile (findings)             — incremental per fact, then ontology constraints per node / node pair
 validate                         — every finding's label / relationship is declared in the ontology
 materialise                      — Graphology multigraph; edges carry unified type + normalised attributes
-snapshot                         — graph.ndjson (header, nodes, edges), claims.ndjson (every claim + evidence), escalations.json, review.json
+snapshot                         — graph.ndjson (header, vocabulary: the definition of every label / relationship type used, nodes, edges), claims.ndjson (every claim + evidence), escalations.json, review.json
 ```
 
 The build never runs project code. Package.swift is read as text, and there are no xcodebuild side effects. It writes only to its output folder.

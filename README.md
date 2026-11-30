@@ -49,7 +49,7 @@ npx tsx src/cli/main.ts docs --out docs                          # regenerate th
 ```
 
 The graph is written to `<root>/.portage/graph/` (or `--out`):
-- `graph.ndjson`: canonical NDJSON (header, nodes with labels, edges with unified type and attributes);
+- `graph.ndjson`: canonical NDJSON (header; the vocabulary: one `v` line per label and relationship type used, and each ancestor, with its written term, name, definition, layer, parents and exclusions, so the file explains itself; nodes with labels; edges with unified type and attributes);
 - `claims.ndjson`: every claim with evidence;
 - `escalations.json`: disputed facts worth a model's or an engineer's time.
 

@@ -56,8 +56,17 @@ export const SnapshotHeaderSchema = z.object({
   format: z.literal("portage-graph/1"), ontologyVersion: z.string(), createdAt: z.string(), root: z.string(), workspace: z.string(), revision: z.number().int().positive(),
   platforms: z.array(z.string()), unsupported: z.array(z.object({ id: z.string(), name: z.string(), evidence: z.string() })).optional(), stats: Attrs,
 });
+/**
+ * The meaning of one label or relationship type the snapshot uses (and of each of its ancestors), so that a reader of
+ * the snapshot alone has every label's definition for reference and context. Written after the header.
+ */
+export const VocabularyEntrySchema = z.object({
+  id: z.string(), kind: z.enum(["label", "relationship"]), term: z.string(), name: z.string(), definition: z.string(), layer: Layer.optional(),
+  graph: z.string().optional(), dimension: z.string().optional(), parents: z.array(z.string()), excludes: z.array(z.string()).optional(),
+  unified: z.string().optional(), family: z.string().optional(), notes: z.string().optional(),
+});
 /** One line of graph.ndjson. */
-export const SnapshotLineSchema = z.union([z.object({ h: SnapshotHeaderSchema }), z.object({ n: MaterialNodeSchema }), z.object({ e: MaterialEdgeSchema })]);
+export const SnapshotLineSchema = z.union([z.object({ h: SnapshotHeaderSchema }), z.object({ v: VocabularyEntrySchema }), z.object({ n: MaterialNodeSchema }), z.object({ e: MaterialEdgeSchema })]);
 /** One line of claims.ndjson. */
 export const ClaimLineSchema = z.object({ c: ClaimSchema });
 /** One line of delta.ndjson. */

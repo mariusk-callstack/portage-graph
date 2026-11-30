@@ -321,6 +321,19 @@ describe("end to end on a fixture app (syntax only)", () => {
     const denied = r.graph.edges().filter((e) => e.status === "denied");
     for (const e of denied.slice(0, 5)) expect(r.graph.neighbors(e.source, { includeUntrusted: true }).some((x) => x.edge.id === e.id)).toBe(false);
   });
+  it("every label and relationship type in the snapshot has a vocabulary entry with its definition", async () => {
+    const { mkdtempSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { writeSnapshot, readSnapshot } = await import("../src/graph/snapshot.js");
+    const f = writeSnapshot(mkdtempSync(`${tmpdir()}/pg-vocab-`), r.header, r.graph, r.store.allClaims());
+    const { vocabulary, graph } = await readSnapshot(f.graphFile);
+    const byId = new Map(vocabulary.map((v) => [`${v.kind}|${v.id}`, v]));
+    const used = [...new Set(graph.nodes().flatMap((n) => n.labels.map((l) => `label|${l.label}`)).concat(graph.edges().map((e) => `relationship|${e.type}`)))];
+    expect(used.length).toBeGreaterThan(20);
+    for (const k of used) { expect(byId.has(k), k).toBe(true); expect(byId.get(k)!.definition.length).toBeGreaterThan(10); }
+    // ancestors are described too: a reader can follow any label up to its roots
+    for (const v of vocabulary) for (const p of v.parents) expect(byId.has(`${v.kind}|${p}`), `${v.id} -> ${p}`).toBe(true);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

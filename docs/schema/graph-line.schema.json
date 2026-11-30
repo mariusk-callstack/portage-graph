@@ -86,6 +86,85 @@
   {
    "type": "object",
    "properties": {
+    "v": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "label",
+        "relationship"
+       ]
+      },
+      "term": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "definition": {
+       "type": "string"
+      },
+      "layer": {
+       "type": "string",
+       "enum": [
+        "L0.filesystem",
+        "L1.language",
+        "L2.framework",
+        "L3.architecture",
+        "L4.application"
+       ]
+      },
+      "graph": {
+       "type": "string"
+      },
+      "dimension": {
+       "type": "string"
+      },
+      "parents": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "excludes": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "unified": {
+       "type": "string"
+      },
+      "family": {
+       "type": "string"
+      },
+      "notes": {
+       "type": "string"
+      }
+     },
+     "required": [
+      "id",
+      "kind",
+      "term",
+      "name",
+      "definition",
+      "parents"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "v"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
     "n": {
      "type": "object",
      "properties": {
