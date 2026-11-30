@@ -20,7 +20,7 @@ struct InboxStackTab: View {
 struct OutboxInlineTab: View {
   var body: some View {
     NavigationStack {
-      List { Text("sent") }
+      CardFrame { List { Text("sent") } }
       InboxStackList()
     }
   }

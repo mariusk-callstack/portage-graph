@@ -67,7 +67,9 @@ function rootChildren(ctx: Ctx, t: TypeSym): (string | undefined)[] {
   refs.sort((a, b) => a.l - b.l || a.c - b.c);
   return refs.map((r) => {
     const res = r.k === "construct" ? sym.resolveAt(body.file, r.l, r.c, r.n, r.q, r.d) : undefined;
-    return res && !res.external && isView(ctx, res.id) ? res.id : undefined;
+    // a container generic over its content (`Observing(model) { ... }`) lays out inline content, it is not a root screen
+    const t = res && !res.external ? sym.typeById.get(res.id) : undefined;
+    return t && isView(ctx, t.id) && !isContentContainer(t) ? t.id : undefined;
   });
 }
 /** The body's TabView is paged (`.tabViewStyle(.page)` / `PageTabViewStyle()`): swipeable pages, not tabs. */
@@ -128,6 +130,8 @@ export const screens: Classifier<IosFacts> = {
     for (const type of [...SWIFTUI_NAV, ...HOSTS_SWIFTUI]) for (const f of ctx.edges(type)) {
       if (!isView(ctx, obj(f))) continue;
       if (type === "ios.swiftui.stack-root" && shown.has(subj(f))) continue;
+      // a container generic over its content at the stack's root lays out the stack's inline content: not a screen
+      if (type === "ios.swiftui.stack-root" && isContentContainer(sym.typeById.get(obj(f))!)) continue;
       const conf = Math.min(0.95, f.confidence * (type === "ios.swiftui.stack-root" ? 0.95 : 1));
       mark(obj(f), "ios.arch.screen.swiftui-destination", conf, [fromEvidence(f, type)], f);
     }
