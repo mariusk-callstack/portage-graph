@@ -156,3 +156,73 @@ describe("PG-001 constraint outcomes are a pure function of claims", () => {
     expect(results[0]).toEqual({ "lang.conforms": "denied", "lang.inherits": "single" });
   });
 });
+
+describe("PG-007 truth maintenance for derived claims", () => {
+  const A: Fact = { kind: "edge", subject: "t:A", type: "lang.conforms", object: "t:P" };
+  const B: Fact = { kind: "label", subject: "t:A", label: "ios.sirikit.intent-handler" };
+  const add = (s: ClaimStore, fact: Fact, classifier: string, group: string, polarity: Claim["polarity"], confidence: number, extra: Partial<Claim> = {}) =>
+    s.add({ fact, classifier, group, polarity, confidence, evidence: [], ...extra });
+  const st = (s: ClaimStore, f: Fact) => s.finding(f)!.status;
+
+  it("PG-007 confirm: B derives from A, then C denies A: B becomes conditional", () => {
+    const s = new ClaimStore();
+    add(s, A, "swift.syntax.supertypes", "syntax", "affirm", 0.9);
+    const aKey = s.finding(A)!.key;
+    add(s, B, "ios.sirikit.intents", "rules", "affirm", 0.95, { derivedFrom: [aKey] });
+    s.settleDerivations();
+    expect(st(s, B)).toBe("single");
+    add(s, A, "swift.index.relations", "compiler", "deny", 0.95, { complete: true });
+    expect(st(s, A)).toBe("denied");
+    expect(st(s, B)).toBe("single"); // before the pass: the stale trust PG-007 describes
+    s.settleDerivations();
+    expect(st(s, B)).toBe("conditional");
+    expect(s.finding(B)!.reason).toMatch(/no longer trusted/);
+  });
+
+  it("PG-007 any one trusted input is enough (merged claims list alternatives)", () => {
+    const s = new ClaimStore();
+    const A2: Fact = { ...A, object: "t:Q" };
+    add(s, A, "k1", "syntax", "affirm", 0.9); add(s, A2, "k1", "syntax", "affirm", 0.9);
+    add(s, B, "ios.sirikit.intents", "rules", "affirm", 0.95, { derivedFrom: [s.finding(A)!.key, s.finding(A2)!.key] });
+    add(s, A, "human.assert", "human", "deny", 0.99);
+    s.settleDerivations();
+    expect(st(s, B)).toBe("single");
+  });
+
+  it("PG-007 an independent, underived claim keeps the finding trusted", () => {
+    const s = new ClaimStore();
+    add(s, A, "k1", "syntax", "affirm", 0.9);
+    add(s, B, "ios.sirikit.intents", "rules", "affirm", 0.95, { derivedFrom: [s.finding(A)!.key] });
+    add(s, B, "k.direct", "structure", "affirm", 0.7);
+    add(s, A, "human.assert", "human", "deny", 0.99);
+    s.settleDerivations();
+    expect(st(s, B)).toBe("agreed");
+  });
+
+  it("PG-007 propagates through chains, and mutual support alone is not support", () => {
+    const s = new ClaimStore();
+    const C: Fact = { kind: "label", subject: "t:A", label: "app.screen" };
+    add(s, A, "k1", "syntax", "affirm", 0.9);
+    add(s, B, "kb", "rules", "affirm", 0.95, { derivedFrom: [s.finding(A)!.key] });
+    add(s, C, "kc", "rules", "affirm", 0.95, { derivedFrom: [s.finding(B)!.key] });
+    // a loop: B also derived from C
+    add(s, B, "kb2", "rules2", "affirm", 0.9, { derivedFrom: [s.finding(C)!.key] });
+    add(s, A, "human.assert", "human", "deny", 0.99);
+    s.settleDerivations();
+    expect(st(s, B)).toBe("conditional");
+    expect(st(s, C)).toBe("conditional");
+  });
+
+  it("PG-007 a later change reverts the pass: restoring the input restores trust", () => {
+    const s = new ClaimStore();
+    add(s, A, "k1", "syntax", "affirm", 0.6);
+    add(s, B, "kb", "rules", "affirm", 0.95, { derivedFrom: [s.finding(A)!.key] });
+    add(s, A, "k2", "compiler", "deny", 0.95);
+    s.settleDerivations();
+    expect(st(s, B)).toBe("conditional");
+    add(s, A, "human.assert", "human", "affirm", 0.99);
+    expect(st(s, B)).toBe("single");
+    s.settleDerivations();
+    expect(st(s, B)).toBe("single");
+  });
+});

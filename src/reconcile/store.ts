@@ -13,6 +13,8 @@ export class ClaimStore {
   private dirty = new Set<string>();
   /** Findings whose status a constraint changed (recomputed from claims whenever their node or pair is touched). */
   private constrained = new Set<string>();
+  /** Findings the last settleDerivations() marked conditional (reverted to their pure status on the next change). */
+  private conditional = new Map<string, Finding>();
   private labelKeysByNode = new Map<string, Set<string>>();
   private edgeKeysBySubject = new Map<string, Set<string>>();
   private edgeKeysByObject = new Map<string, Set<string>>();
@@ -70,6 +72,9 @@ export class ClaimStore {
    */
   flush(): void {
     if (!this.dirty.size) return;
+    // a change invalidates the derivation pass: every finding it marked goes back to what its claims say
+    for (const [k, base] of this.conditional) this.findings.set(k, base);
+    this.conditional.clear();
     const nodes = new Set<string>();
     const pairs = new Set<string>();
     for (const key of this.dirty) {
@@ -165,6 +170,42 @@ export class ClaimStore {
         disputed: () => "inherits vs conforms, within margin",
       },
     );
+  }
+
+  /**
+   * PG-007 truth maintenance, run once after the last classifier. A trusted finding is well-founded when one of its
+   * supporting claims was not derived from other findings, or was derived from at least one well-founded finding (any
+   * one reason is enough: merged claims list alternative inputs). Computed as a least fixpoint, so findings that only
+   * support each other do not keep each other alive (justification-based truth maintenance, Doyle 1979). Every trusted
+   * finding that is not well-founded becomes `conditional`: kept and shown, not trusted, its lost inputs named.
+   */
+  settleDerivations(): { conditional: number } {
+    this.flush();
+    const claimById = new Map<string, Claim>();
+    for (const list of this.claims.values()) for (const c of list) claimById.set(c.id, c);
+    const trusted = [...this.findings.values()].filter((f) => isTrusted(f));
+    const supportOf = new Map(trusted.map((f) => [f.key, f.support.map((id) => claimById.get(id)!).filter(Boolean)]));
+    const grounded = new Set<string>();
+    // inputs → the findings whose support cites them, to propagate without rescanning everything
+    const dependents = new Map<string, string[]>();
+    const queue: string[] = [];
+    for (const f of trusted) {
+      const support = supportOf.get(f.key)!;
+      if (f.decidedBy === "human.assert" || !support.length || support.some((c) => !c.derivedFrom?.length)) { grounded.add(f.key); queue.push(f.key); continue; }
+      for (const c of support) for (const k of c.derivedFrom!) (dependents.get(k) ?? dependents.set(k, []).get(k)!).push(f.key);
+    }
+    while (queue.length) {
+      const k = queue.pop()!;
+      for (const d of dependents.get(k) ?? []) if (!grounded.has(d)) { grounded.add(d); queue.push(d); }
+    }
+    for (const f of trusted) {
+      if (grounded.has(f.key)) continue;
+      const lost = [...new Set(supportOf.get(f.key)!.flatMap((c) => c.derivedFrom ?? []))];
+      const why = lost.slice(0, 3).map((k) => { const g = this.findings.get(k); return `${k} (${g?.status ?? "no finding"})`; }).join(", ");
+      this.findings.set(f.key, { ...f, status: "conditional", reason: `derived only from findings no longer trusted: ${why}${lost.length > 3 ? ` and ${lost.length - 3} more` : ""}` });
+      this.conditional.set(f.key, f);
+    }
+    return { conditional: this.conditional.size };
   }
 
   finding(f: Fact): Finding | undefined { this.flush(); return this.findings.get(factKey(f)); }

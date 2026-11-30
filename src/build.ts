@@ -150,6 +150,9 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const run = await runClassifiers(classifiers, facts, nodes, store, log, occurrence, checkEvidence);
   const rejectedEvidence = Object.values(run.rejected).reduce((a, b) => a + b, 0);
   if (rejectedEvidence) log(`evidence check: ${rejectedEvidence} claim(s) set aside (cited file or line missing): ${JSON.stringify(run.rejected)}`);
+  // truth maintenance: findings derived only from inputs that later lost trust become conditional (PG-007)
+  const tms = store.settleDerivations();
+  if (tms.conditional) log(`truth maintenance: ${tms.conditional} finding(s) conditional (derived only from findings no longer trusted)`);
   const tClassify = performance.now() - t1;
 
   const t2 = performance.now();
