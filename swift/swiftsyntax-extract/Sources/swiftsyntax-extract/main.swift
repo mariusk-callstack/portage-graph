@@ -133,6 +133,8 @@ let siteCallees: Set<String> = [
   ".setRoot", ".showViewController", ".pushOrPresent", ".presentViewController", ".rootViewController", "UIAlertController", ".dequeueReusableCell",
   ".dequeueReusableSupplementaryView", ".dequeueReusableHeaderFooterView", ".route", ".navigate", ".open", ".coordinate", ".start", ".presentSheet",
   ".presentFullScreen", "AnyView", ".makeUIViewController", "WindowGroup", ".modelContainer",
+  // a TabView's style decides tabs or pages
+  ".tabViewStyle",
   // back navigation: UIKit dismiss / pop, SwiftUI's dismiss action
   ".dismiss", ".popViewController", ".popToRootViewController", ".popToViewController",
   // reached by a runtime name (reflection, selectors, key-value coding, nibs) and resources looked up by name

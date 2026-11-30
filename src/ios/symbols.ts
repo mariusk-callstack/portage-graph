@@ -186,7 +186,7 @@ export class SymbolTable {
           attrs: d.attrs ?? [], mods: d.mods ?? [], ...(d.gen ? { gen: d.gen } : {}), ...(d.k === "typealias" && d.t ? { aliasOf: d.t } : {}),
           inherits: (d.inh ?? []).map((text) => ({ text, file, line: d.l, viaExtension: false, decl: d.i })), members: [], parts: [{ file, decl: d.i }],
           ...(parentDecl && (isTypeDecl(parentDecl) || parentDecl.k === "extension") ? { parent: `${file}#${parentDecl.i}` } : {}),
-          ...(d.bodyRoot ? { bodyRoot: d.bodyRoot } : {}),
+          // (bodyRoot comes from the body member, set after pass 2)
         });
       }
     }
@@ -273,6 +273,11 @@ export class SymbolTable {
       } else if (!parent && (d.k === "func")) {
         (this.topFuncs.get(module) ?? this.topFuncs.set(module, []).get(module)!).push(m);
       }
+    }
+    // the root call of a view's body: the extractor records it on the `body` property, the type carries it
+    for (const t of this.types) {
+      const root = t.members.find((m) => m.kind === "var" && m.name === "body" && m.decl.bodyRoot)?.decl.bodyRoot;
+      if (root) t.bodyRoot = root;
     }
   }
 

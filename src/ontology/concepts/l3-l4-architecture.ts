@@ -68,8 +68,8 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.container.tabs", name: "iOS tab container",
-    definition: "A UITabBarController subclass, or a SwiftUI view whose body root is TabView.",
-    parents: [], detection: [R("UITabBarController supertype"), S("body root call is TabView")], classifiers: ["ios.arch.containers"], examples: ["struct AppView: View { var body: some View { TabView { ... } } }"],
+    definition: "A UITabBarController subclass, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs.",
+    parents: [], detection: [R("UITabBarController supertype"), S("body root call is TabView without .tabViewStyle(.page)"), S("two or more ios.swiftui.tab edges")], classifiers: ["ios.arch.containers"], examples: ["struct AppView: View { var body: some View { TabView { ... } } }"],
   }),
   arch({
     id: "ios.arch.container.split", name: "iOS split container",
@@ -78,8 +78,8 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.container.pager", name: "iOS pager container",
-    definition: "A UIPageViewController subclass (pages are hosted children).",
-    parents: [], detection: [R("UIPageViewController supertype")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UIPageViewController subclass (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style.",
+    parents: [], detection: [R("UIPageViewController supertype"), S("body root call is TabView with .tabViewStyle(.page) / PageTabViewStyle()")], classifiers: ["ios.arch.containers"], examples: ["TabView { recentPage; followedPage }.tabViewStyle(.page)"],
   }),
 
   // ---- state ---------------------------------------------------------------------------------------------

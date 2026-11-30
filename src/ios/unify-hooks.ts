@@ -58,9 +58,7 @@ function composedByOtherUI(ctx: Ctx, node: string): boolean {
     const t = sym.typeById.get(owner);
     if (t && ctx.facts.testFiles.has(t.file)) continue;
     // a thin wrapper (a view whose body is this view) shows the same screen; it does not compose a part of itself
-    // (the body property's root call: the type-level bodyRoot is never filled, see symbols.ts)
-    const root = t?.members.find((m) => m.kind === "var" && m.name === "body")?.decl.bodyRoot;
-    if (type === "ios.swiftui.body-child" && root && sym.typeById.get(node)?.name === root) continue;
+    if (type === "ios.swiftui.body-child" && t?.bodyRoot && sym.typeById.get(node)?.name === t.bodyRoot) continue;
     const navigates = [...ctx.edges("app.navigates-to", { to: node }), ...ctx.edges("app.hosts", { to: node })].some((n) => ownerOf((n.fact as EdgeFact).subject) === owner);
     if (navigates) continue;
     return true;

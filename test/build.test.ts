@@ -131,6 +131,12 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("SheetLauncherView", "ios.swiftui.sheet", "WrappedAboutView")).toBe(true);
     expect(edge("SheetLauncherView", "ios.swiftui.body-child", "WrappedAboutView")).toBe(false); // presented, not rendered
   });
+  it("body roots: stack tabs, paged tab views, thin wrappers", () => {
+    expect(has("InboxStackTab", "app.navigator.stack")).toBe(true);
+    expect(has("TipsPager", "app.navigator.pager")).toBe(true);
+    expect(has("TipsPager", "app.navigator.tabs")).toBe(false);
+    expect(has("ReceiptContent", "app.screen")).toBe(true); // the single child of a presented thin wrapper
+  });
   it("route values set or pushed in code reach the view registered for their case", () => {
     expect(edge("RouteMenuView", "ios.swiftui.route-push", "RouteProfileView")).toBe(true); // navigate(to: .profile)
     expect(edge("RouteMenuView", "ios.swiftui.route-push", "RouteHistoryView")).toBe(false); // other case

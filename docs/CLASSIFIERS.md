@@ -541,7 +541,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: rule; correlation group: `structure`; expected reliability: high
-- Inputs — facts: body roots; labels: `ios.swiftui.view`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.page`, `ios.uikit.view-controller.split`, `ios.uikit.view-controller.tab-bar`; relationships: `ios.swiftui.full-screen-cover`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.popover`, `ios.swiftui.route-push`, `ios.swiftui.sheet`, `ios.swiftui.tab`
+- Inputs — facts: body roots; labels: `ios.swiftui.view`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.page`, `ios.uikit.view-controller.split`, `ios.uikit.view-controller.tab-bar`; relationships: `ios.swiftui.full-screen-cover`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.popover`, `ios.swiftui.route-push`, `ios.swiftui.sheet`, `ios.swiftui.stack-root`, `ios.swiftui.tab`
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
 - Emits labels: `ios.arch.container.navigation-stack`, `ios.arch.container.tabs`, `ios.arch.container.split`°, `ios.arch.container.pager`°

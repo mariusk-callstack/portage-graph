@@ -32,6 +32,12 @@ function vcBases(ctx: Ctx): Set<string> {
 const PRESENTING = ["ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.route-push"];
 /** Views shown by presentation or navigation (not as tab / scene roots). */
 const presented = (ctx: Ctx) => new Set(PRESENTING.flatMap((t) => ctx.edges(t).map(obj)));
+/** The body's TabView is paged (`.tabViewStyle(.page)` / `PageTabViewStyle()`): swipeable pages, not tabs. */
+function pagedBody(ctx: Ctx, t: TypeSym): boolean {
+  const body = t.members.find((m) => m.kind === "var" && m.name === "body" && m.decl.bodyRoot);
+  const sites = body ? ctx.facts.files.get(body.file)?.sites ?? [] : [];
+  return sites.some((s) => s.d === body!.decl.i && s.callee === ".tabViewStyle" && /^(\.page\b|PageTabViewStyle\b)/.test(s.args[0]?.text ?? ""));
+}
 
 export const containers: Classifier<IosFacts> = {
   id: "ios.arch.containers",
@@ -50,7 +56,8 @@ export const containers: Classifier<IosFacts> = {
       // a view that hosts tabs is a tab container wherever its TabView is written (body root or a builder property)
       if (t.bodyRoot !== "TabView" && ctx.edges("ios.swiftui.tab", { from: t.id }).length >= 2) { ctx.label(t.id, "ios.arch.container.tabs", 0.9, e("hosts two or more tabs")); continue; }
       if (!t.bodyRoot) continue;
-      if (t.bodyRoot === "TabView") ctx.label(t.id, "ios.arch.container.tabs", 0.95, e("body root TabView"));
+      if (t.bodyRoot === "TabView" && pagedBody(ctx, t)) ctx.label(t.id, "ios.arch.container.pager", 0.9, e("body root TabView with the page style"));
+      else if (t.bodyRoot === "TabView") ctx.label(t.id, "ios.arch.container.tabs", 0.95, e("body root TabView"));
       else if (t.bodyRoot === "NavigationSplitView") ctx.label(t.id, "ios.arch.container.split", 0.9, e("body root NavigationSplitView"));
       else if ((t.bodyRoot === "NavigationStack" || t.bodyRoot === "NavigationView") && !shown.has(t.id) && ctx.edges("ios.swiftui.stack-root", { from: t.id }).length) ctx.label(t.id, "ios.arch.container.navigation-stack", 0.85, e(`body root ${t.bodyRoot} hosting a project view`));
     }

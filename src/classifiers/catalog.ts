@@ -286,7 +286,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.arch.containers", name: "Navigation containers", purpose: "Stack / tab / split / pager containers from supertypes and body roots.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "structure", inputs: { facts: ["body roots"], labels: ["ios.swiftui.view", "ios.uikit.view-controller.navigation", "ios.uikit.view-controller.page", "ios.uikit.view-controller.split", "ios.uikit.view-controller.tab-bar"], relationships: ["ios.swiftui.full-screen-cover", "ios.swiftui.navigation-destination", "ios.swiftui.navigation-link", "ios.swiftui.popover", "ios.swiftui.route-push", "ios.swiftui.sheet", "ios.swiftui.tab"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "structure", inputs: { facts: ["body roots"], labels: ["ios.swiftui.view", "ios.uikit.view-controller.navigation", "ios.uikit.view-controller.page", "ios.uikit.view-controller.split", "ios.uikit.view-controller.tab-bar"], relationships: ["ios.swiftui.full-screen-cover", "ios.swiftui.navigation-destination", "ios.swiftui.navigation-link", "ios.swiftui.popover", "ios.swiftui.route-push", "ios.swiftui.sheet", "ios.swiftui.stack-root", "ios.swiftui.tab"] },
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
   },
   {
