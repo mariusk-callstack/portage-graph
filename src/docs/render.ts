@@ -71,7 +71,7 @@ function ontologyDoc(em?: Emission): string {
   L.push("**Rules (enforced):**", "");
   L.push("- Every label and relationship type the library emits is declared here; an undeclared id is a build error, and a classifier may only emit what the ontology lists it as a classifier for.");
   L.push("- IS-A is a DAG with multiple inheritance; a label implies its ancestors. A parent is never on a higher layer than its child.");
-  L.push("- `excludes` are hard constraints used by reconciliation (a screen is not a component).");
+  L.push("- `excludes` are hard constraints used by reconciliation between alternatives of one kind (a screen is not a navigator); roles that co-occur, such as screen and component, do not exclude each other.");
   L.push("- Relationship refinements (`parent`) are declared only when the platform relationship entails the unified one in every case. A platform relationship without a unified ancestor must say why (`noUnifiedEquivalent`).");
   L.push("- Endpoint labels (`expect`) are consistency checks, never gates: research round 3 measured 6,141 false disputes when derived labels gated relationships.");
   L.push("- Status is measured, never claimed.", "");
@@ -142,7 +142,7 @@ const UNIFY_PROSE = `Unification follows the knowledge-graph design: **annotate 
 - **Multi-hop unified relationships** are derived edges with provenance. Example: a view controller calls a coordinator method that pushes a screen. The classifier \`ios.arch.flow\` writes \`app.navigates-to\` with \`via=flow\` and \`derivedFrom\` the push.
 - **No equivalent.** A platform relationship that has no compatible unified meaning keeps \`noUnifiedEquivalent\` with the reason. A unified concept is never introduced because names are similar.
 - **Confidence.** A unified claim's confidence is min(rule ceiling, best platform finding). A derived claim never exceeds its inputs, and classifiers read trusted findings only, so uncertainty propagates instead of being laundered.
-- **Contradictions.** Unified labels carry \`excludes\` (screen vs component vs navigator vs dialog). Reconciliation resolves them by a clear margin or keeps both as \`disputed\`.
+- **Contradictions.** Unified labels carry \`excludes\` (screen vs navigator vs dialog; component vs navigator vs dialog). Reconciliation resolves them by a clear margin or keeps both as \`disputed\`.
 - **New platforms and layers** add their own L2/L3 concepts and map them to the same \`app.*\` concepts with their own rules. Nothing in the unified layer is iOS-specific.`;
 
 function classifierDoc(em?: Emission): string {

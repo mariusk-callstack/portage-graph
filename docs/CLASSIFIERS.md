@@ -674,7 +674,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L4.application; scope unified; target node; status **implemented**
 - Method: derived; correlation group: `derived`; expected reliability: high
-- Inputs — facts: —; labels: `ios.arch.screen`, `swift.main-entry`; relationships: —
+- Inputs — facts: —; labels: `ios.arch.screen`, `ios.swiftui.preview`, `swift.main-entry`; relationships: `app.hosts`, `app.navigates-to`, `ios.swiftui.body-child`, `ios.uikit.add-child`, `ios.uikit.add-subview`, `ios.uikit.registers-cell`
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Unified confidence never exceeds the platform finding's.
 - Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.service`, `app.service.use-case`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`, `app.di.container`, `app.test`, `app.test.mock`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.test-only`, `app.unreachable`

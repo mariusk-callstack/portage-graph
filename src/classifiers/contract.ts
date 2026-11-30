@@ -198,7 +198,7 @@ export function topoSort<F>(cs: Classifier<F>[]): Classifier<F>[] {
 export function declaredReads(id: string): string[] {
   const spec = classifierSpec(id);
   if (!spec) return [];
-  if (id === "unify.labels") return [...new Set([...spec.inputs.labels, ...UNIFICATION_RULES.flatMap((u) => u.from)])];
+  if (id === "unify.labels") return [...new Set([...spec.inputs.labels, ...spec.inputs.relationships, ...UNIFICATION_RULES.flatMap((u) => u.from)])];
   return [...spec.inputs.labels, ...spec.inputs.relationships];
 }
 

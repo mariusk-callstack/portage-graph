@@ -61,3 +61,18 @@ describe("ontology: room for more platforms", () => {
   });
 });
 
+
+describe("D1 roles that co-occur do not exclude each other", () => {
+  it("D1 a type may be both screen and component, and both state holder and service", () => {
+    expect(excludes("app.screen", "app.component")).toBe(false);
+    expect(excludes("app.state.holder", "app.service")).toBe(false);
+    // alternatives of one kind still do
+    expect(excludes("app.screen", "app.navigator")).toBe(true);
+    expect(excludes("app.state.holder.view-model", "app.state.holder.store")).toBe(true);
+  });
+  it("D1 definitions say so (no 'never shown as a screen', no 'not itself state')", () => {
+    const def = (id: string) => CONCEPTS.find((c) => c.id === id)!.definition;
+    expect(def("app.component")).not.toMatch(/never itself shown as a screen/);
+    expect(def("app.service")).not.toMatch(/not itself state/);
+  });
+});

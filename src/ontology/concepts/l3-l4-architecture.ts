@@ -146,13 +146,13 @@ export const L4_CONCEPTS: Concept[] = [
     parents: ["app.ui", "app.navigation-destination"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("from ios.arch.screen.* (any route)")], classifiers: ["unify.labels"],
     examples: ["CountryDetails (pushed by NavigationLink)", "ProjectPageViewController (pushed)"],
-    notes: "If an artifact is used both as a screen and inside another screen, it is a screen (screen takes precedence over component).",
+    notes: "Screen and component are roles, not kinds: an artifact navigated to as a whole and also composed into another UI artifact's content carries both labels. A consumer that needs one role per artifact takes screen as the primary one.",
   }),
   app({
     id: "app.component", appliesTo: ["type", "function", "file"], name: "Component",
-    definition: "A reusable UI piece composed into screens and never itself shown as a screen.",
+    definition: "A UI piece composed into another UI artifact's content (a view in a body, a subview, a child controller, a cell). It may also be a screen elsewhere: an artifact can play both roles. A wrapper that shows a screen (a hosting controller, a representable) does not make that screen a component.",
     parents: ["app.ui"], excludes: ["app.navigator", "app.dialog"],
-    detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence")], classifiers: ["unify.labels"],
+    detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence"), D("a screen that another UI type composes into its content (not from previews or tests, and not from a parent that also navigates to or hosts it)")], classifiers: ["unify.labels"],
     examples: ["StatusRowView", "ProjectCardView"],
   }),
   app({
@@ -200,7 +200,7 @@ export const L4_CONCEPTS: Concept[] = [
 
   // ---- logic and data -----------------------------------------------------------------------------------------
   app({
-    id: "app.service", name: "Service", definition: "A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.",
+    id: "app.service", name: "Service", definition: "A non-UI object that performs work for others (networking, persistence, business logic). It may also be a state holder: an observable store or a reactive view model that performs work for others plays both roles.",
     parents: [], detection: [S("behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence", "medium"), N("name ends Service / Manager / Client / Provider")],
     classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["CountriesWebRepository", "StreamWatcher"],
   }),

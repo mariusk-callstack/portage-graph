@@ -281,6 +281,6 @@ Swift files without index data are all outside the shipped app: IceCubes 23 (tes
 ## 7. Known limits
 
 - **Index preparation** (`portage-graph prepare`) runs one standard `xcodebuild`. Projects needing extra steps (pods, generated projects, special flags) must be built by hand and passed with `--index`.
-- **Objective-C** is read for declarations and supertypes only.
+- **Objective-C** method bodies are read from the index (`objc.index.references`: sends, references, constructions, property reads / writes); without an index, declarations, supertypes and lexical references only. Objective-C edge precision is not measured yet.
 - **`unreachable` / `test-only`** are hints: reflection, selectors and string keys reach code invisibly.
 - **Not decided by evidence here.** The "state value" role, ToolbarContent as a UI concept, and calibrated confidences per (classifier, fact) cell. The last needs more gold labels than three apps provide.

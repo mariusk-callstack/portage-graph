@@ -21,10 +21,10 @@ function condition(ctx: Ctx, rule: UnificationRule, node: string): boolean {
       return !inTests && !isNavigator() && !has("ios.uikit.view-controller.alert");
     case "u.component": {
       if (inTests || has("ios.swiftui.preview-provider") || isNavigator() || has("ios.uikit.view-controller.alert")) return false;
-      // a controller embedded somewhere is a component there, even when it is also shown as a screen elsewhere
-      if (has("ios.uikit.view-controller")) return has("ios.arch.embedded-controller");
-      if (has("ios.arch.screen")) return false;
       if (has("ios.swiftui.app")) return false;
+      // a screen is also a component when other UI composes it as part of its own content (D1: roles co-occur)
+      if (has("ios.uikit.view-controller")) return has("ios.arch.embedded-controller") || (has("ios.arch.screen") && composedByOtherUI(ctx, node));
+      if (has("ios.arch.screen")) return composedByOtherUI(ctx, node);
       return true;
     }
     case "u.coordinator": return !has("ios.swiftui.view") && !has("ios.uikit.view-controller") && !has("ios.uikit.view");
@@ -35,6 +35,37 @@ function condition(ctx: Ctx, rule: UnificationRule, node: string): boolean {
     case "u.vm.observable": return !inTests;
     default: return true;
   }
+}
+
+/** Relationships by which one UI artifact includes another as part of its own content (not wrappers, which are the same screen). */
+const COMPOSES = ["ios.swiftui.body-child", "ios.uikit.add-subview", "ios.uikit.add-child", "ios.uikit.registers-cell"];
+const UI_KINDS = ["ios.swiftui.view", "ios.uikit.view", "ios.uikit.view-controller", "ios.texture.node"];
+
+/**
+ * Is `node` composed into another UI type's content? Not counted: composition from previews or tests (design-time),
+ * from its own type, or from a parent that also navigates to or hosts it (there it is a destination, not a part).
+ */
+function composedByOtherUI(ctx: Ctx, node: string): boolean {
+  const { sym } = ctx.facts;
+  const ownerOf = (id: string) => sym.memberById.get(id)?.owner ?? id;
+  for (const type of COMPOSES) for (const f of ctx.edges(type, { to: node })) {
+    const src = (f.fact as EdgeFact).subject, owner = ownerOf(src);
+    if (owner === node) continue;
+    // the composer must be UI: a non-UI builder (an app environment's root view, a tab enum's content switch) hosts
+    // screens, it does not compose them
+    if (!UI_KINDS.some((l) => ctx.hasLabel(owner, l))) continue;
+    if (["ios.swiftui.preview", "ios.swiftui.preview-provider"].some((l) => ctx.hasLabel(src, l) || ctx.hasLabel(owner, l))) continue;
+    const t = sym.typeById.get(owner);
+    if (t && ctx.facts.testFiles.has(t.file)) continue;
+    // a thin wrapper (a view whose body is this view) shows the same screen; it does not compose a part of itself
+    // (the body property's root call: the type-level bodyRoot is never filled, see symbols.ts)
+    const root = t?.members.find((m) => m.kind === "var" && m.name === "body")?.decl.bodyRoot;
+    if (type === "ios.swiftui.body-child" && root && sym.typeById.get(node)?.name === root) continue;
+    const navigates = [...ctx.edges("app.navigates-to", { to: node }), ...ctx.edges("app.hosts", { to: node })].some((n) => ownerOf((n.fact as EdgeFact).subject) === owner);
+    if (navigates) continue;
+    return true;
+  }
+  return false;
 }
 
 /** Navigation destinations among project types, and the root views scenes and app delegates show. */

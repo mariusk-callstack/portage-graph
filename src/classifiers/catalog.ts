@@ -355,7 +355,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   // ======================= L4 =======================
   {
     id: "unify.labels", name: "Label unification", purpose: "Derive unified node labels from trusted platform findings using the unification rules; keep provenance.",
-    layers: ["L4.application"], scope: "unified", target: "node", method: "derived", group: "derived", inputs: { ...NONE, labels: ["ios.arch.screen", "swift.main-entry"] }, // plus every unification rule's source labels (declaredReads)
+    layers: ["L4.application"], scope: "unified", target: "node", method: "derived", group: "derived", inputs: { ...NONE, labels: ["ios.arch.screen", "ios.swiftui.preview", "swift.main-entry"], relationships: ["app.hosts", "app.navigates-to", "ios.swiftui.body-child", "ios.uikit.add-child", "ios.uikit.add-subview", "ios.uikit.registers-cell"] }, // plus every unification rule's source labels (declaredReads)
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Unified confidence never exceeds the platform finding's."], status: "implemented",
   },
   {

@@ -111,6 +111,7 @@ interface Finding {
 interface Classifier<F> {
   id: string;                 // must exist in the catalog
   after?: string[];           // classifiers whose findings it consumes
+  before?: string[];          // emitters of something it reads that it deliberately runs before (must not see their output)
   run(ctx: ClassifierContext<F>): void | Promise<void>;
 }
 interface ClassifierContext<F> {
@@ -130,6 +131,7 @@ The runtime enforces the contract on every call:
 - An undeclared label or relationship is rejected.
 - A label or relationship the ontology does not list for this classifier is rejected. During development this caught two real ontology gaps: the macro-synthesised `Observable` conformance, and unification targets with no emitter.
 - Unknown nodes and out-of-range confidences are rejected.
+- **Order (PG-002).** Every classifier that emits something another declares as an input (refinements included) must be ordered against the reader, either way (`after`, or `before` / the emitter's own `after`). An unordered pair is refused before anything runs, and an `after` or `before` naming an id outside the catalog is an error (a known but absent one, disabled or of another pack, is skipped). Reads are recorded; a read the catalog `inputs` do not declare is reported (`BuildResult.undeclaredReads`) and fails the fixture test, so the declared inputs stay what the order check relies on. Measured when introduced: 27 of 32 reading classifiers read undeclared inputs. One deliberate `before`: `swift.index.relations` runs before `swift.macro.expansion`, because after it the index check denies macro-added conformances the index does not record (6 `@Observable` conformances in icecubes).
 
 What the contract supports:
 
@@ -312,9 +314,12 @@ Deterministic and order-independent (`src/reconcile/reconcile.ts`, `store.ts`). 
 6. **Contradiction between groups.** The side with the higher combined confidence wins only by a clear margin (0.25) → `resolved` (affirmed) or `denied`, with the losers named. Within the margin → `disputed`: the finding is kept and shown, but not trusted, and it is escalated (§10).
 
 Then **ontology constraints**, per node and per node pair:
-- **Exclusive labels** (`app.screen` vs `app.component`, `app.state.holder` vs `app.service`). A margin of half the base margin (0.125) denies the weaker label, with the reason "excluded by …"; otherwise both are disputed.
-- **Exclusive relationship types.** `lang.inherits` vs `lang.conforms` between the same pair: the complete source wins, else by margin, else disputed.
+- **Exclusive labels.** Only alternatives of one kind exclude each other (the validator requires excluded labels to be siblings): `swift.class` vs `swift.struct`, `app.screen` vs `app.navigator` vs `app.dialog`, `app.state.holder.view-model` vs `.store`. Roles that co-occur do not: a type can be both `app.screen` and `app.component` (navigated to as a whole, and composed into another UI type's content), and both `app.state.holder` and `app.service`. Exclusivity is resolved in one pass per node in a fixed priority order (an engineer's finding, then confidence, then fact key): a label is denied by a stronger standing alternative that leads by half the base margin (0.125), with the reason "excluded by …"; disputed with it within that margin; kept otherwise. The result does not depend on the order claims arrived in.
+- **Exclusive relationship types.** `lang.inherits` vs `lang.conforms` between the same pair: an engineer's finding wins, then the complete source, else by margin, else disputed.
+- A constraint's outcome is a pure function of the claims: every finding a constraint changed is recomputed from its claims whenever its node or pair changes, so overturning the winner restores the loser (PG-001).
 - These constraints apply between symbols, never to file-level aggregate edges (discovery 3: 1,264 false disputes came from that).
+
+Then **truth maintenance** (PG-007), once after the last classifier: a trusted finding stays trusted only when it is well-founded, that is, one of its supporting claims was not derived from other findings, or was derived from at least one well-founded finding (any one input is enough: merged claims list alternative inputs). This is a least fixpoint, so findings that only support each other do not keep each other alive (justification-based truth maintenance, Doyle 1979). The rest become `conditional`, naming the lost inputs. Only claims that record `derivedFrom` take part: 11 of the 30 classifiers that read findings record it (kickstarter, 2026-11-30).
 
 How each case the brief names is handled:
 
@@ -376,5 +381,5 @@ Specified with its full tables in [ONTOLOGY.md § Unification](ONTOLOGY.md#unifi
 
 - **Projects whose build needs extra steps** (pod install, Tuist / XcodeGen generation, special flags). `prepare` runs one standard `xcodebuild` and reports why it failed. Projects that need more pass an explicit `--index`, or build syntax-only.
 - **Build-free index** (swiftc with stub modules). Measured in research to improve edges (recall 0.68 → 0.82) but not roles. It is a proposed classifier in the same correlation group as the index.
-- **Objective-C references.** Declarations and supertypes are read; method bodies are not (`objc.index` proposed).
+- **Objective-C references.** With an index, method bodies are read: `objc.index.references` records message sends, class references, constructions and property reads / writes from clang's index. Without one, only declarations, supertypes and lexical references (`objc.text.*`). Messages to `id` and through `performSelector:` are not resolved to a class. The precision of Objective-C reference edges is not yet measured (the L1 edge table in RESULTS §2 is Swift-only).
 - **Runtime evidence and joint whole-graph inference.** Proposed (`ios.runtime.trace`). The constraint pass is the deterministic subset of joint inference.

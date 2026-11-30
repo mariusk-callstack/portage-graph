@@ -21,7 +21,7 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   {
     id: "u.component", target: "app.component",
     from: ["ios.swiftui.view", "ios.uikit.view", "ios.arch.embedded-controller", "ios.swiftui.representable", "ios.texture.node", "ios.uikit.view-controller"],
-    condition: "no screen, navigator or dialog finding on the artifact; for a plain view controller only when it is embedded or held by another UI type", preserved: ["toolkit (SwiftUI, UIKit, Texture)", "embedding route"],
+    condition: "no navigator or dialog finding on the artifact; a screen only when another UI type composes it into its content (not from previews or tests, and not from a parent that also navigates to or hosts it); a plain view controller only when it is embedded or held by another UI type", preserved: ["toolkit (SwiftUI, UIKit, Texture)", "embedding route"],
     lossy: "the unified label does not say which toolkit; read the L2 label", ceiling: 0.9,
   },
   // ---- navigators ----
