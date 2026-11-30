@@ -68,5 +68,5 @@ export interface PrepareOutcome { ok: boolean; /** usable facts even when not ok
 
 /** A pack's classifier, bound to the facts it reads (the store and nodes are shared by all packs). */
 export function bindFacts<F>(c: Classifier<F>, facts: F): Classifier<unknown> {
-  return { id: c.id, ...(c.after ? { after: c.after } : {}), run: (ctx) => c.run({ ...(ctx as ClassifierContext<F>), facts }) };
+  return { id: c.id, ...(c.after ? { after: c.after } : {}), ...(c.before ? { before: c.before } : {}), run: (ctx) => c.run({ ...(ctx as ClassifierContext<F>), facts }) };
 }

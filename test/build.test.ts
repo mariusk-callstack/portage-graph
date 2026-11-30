@@ -15,6 +15,10 @@ const edge = (from: string, type: string, to: string) => r.store.edges(type, { f
 describe("end to end on a fixture app (syntax only)", () => {
   beforeAll(async () => { r = await build(ROOT, { out: false }); }, 300_000);
 
+  it("PG-002 every classifier read only what its catalog inputs declare", () => {
+    expect(r.undeclaredReads).toEqual({});
+  });
+
   it("the workspace's platform is detected and recorded", () => {
     expect(r.header.platforms).toEqual(["ios"]);
     expect(r.packs.map((p) => p.id)).toEqual(["ios"]);

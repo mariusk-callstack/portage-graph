@@ -153,7 +153,7 @@ export const screens: Classifier<IosFacts> = {
 
 export const stateHolders: Classifier<IosFacts> = {
   id: "ios.arch.state-holders",
-  after: ["ios.swiftui.state", "ios.uikit.composition", "ios.rule.framework-attributes", "ios.rule.framework-supertypes", "ios.arch.screens"],
+  after: ["ios.swiftui.state", "ios.uikit.composition", "ios.rule.framework-attributes", "ios.rule.framework-supertypes", "ios.arch.screens", "ios.di.injection"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -303,7 +303,7 @@ const REFERS = ["lang.references", "lang.reads", "lang.writes"];
 
 export const dependencies: Classifier<IosFacts> = {
   id: "ios.arch.dependencies",
-  after: ["ios.arch.flow", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.di.injection", "ios.tca.rules", "ios.deeplink.rules", "ios.ib.storyboard", "swift.index.references", "swift.syntax.references", "ios.navigation.back", "ios.delegate.wiring", "ios.io.facilities"],
+  after: ["ios.arch.flow", "ios.arch.data", "ios.arch.services", "ios.arch.di", "ios.arch.tests", "ios.naming.roles", "ios.di.injection", "ios.tca.rules", "ios.deeplink.rules", "ios.ib.storyboard", "swift.index.references", "swift.syntax.references", "ios.navigation.back", "ios.delegate.wiring", "ios.io.facilities", "ios.ui.events", "ios.notifications", "ios.entitlements.usage"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? (m.owner ? ownerOf(m.owner) ?? m.owner : undefined) : sym.isProjectType(id) ? id : undefined; };
@@ -342,7 +342,7 @@ export const dependencies: Classifier<IosFacts> = {
 /** Reach: types only test code references, and types nothing references (iOS reading of the source graph). */
 export const reach: Classifier<IosFacts> = {
   id: "ios.arch.reach",
-  after: ["ios.arch.dependencies", "swift.dynamic-references", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated"],
+  after: ["ios.arch.dependencies", "swift.dynamic-references", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated", "ios.notifications", "ios.ui.events", "ios.entitlements.usage"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -509,7 +509,7 @@ export const services: Classifier<IosFacts> = {
 
 export const diContainers: Classifier<IosFacts> = {
   id: "ios.arch.di",
-  after: ["ios.di.injection", "ios.arch.state-holders", "ios.arch.coordinators", "ios.arch.screens"],
+  after: ["ios.di.injection", "ios.arch.state-holders", "ios.arch.coordinators", "ios.arch.screens", "swift.rule.conformance"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -541,7 +541,7 @@ export const diContainers: Classifier<IosFacts> = {
 
 export const tests: Classifier<IosFacts> = {
   id: "ios.arch.tests",
-  after: ["ios.rule.framework-supertypes", "swift.syntax.supertypes", "swift.index.relations", "ios.fs.test-paths"],
+  after: ["ios.rule.framework-supertypes", "swift.syntax.supertypes", "swift.index.relations", "ios.fs.test-paths", "ios.rule.framework-attributes"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;

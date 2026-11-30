@@ -4,7 +4,8 @@
 // reconciled; the catalog says which correlation group each belongs to.
 import type { Claim, Evidence, Fact, Finding, Occ, Polarity } from "../model/claims.js";
 import type { GraphNode, NodeRegistry } from "../model/nodes.js";
-import { classifierSpec, emissionsOf, identityOf, isConcept, isRelationship, isRuntimeRelationship, onlyWhenOf } from "../ontology/index.js";
+import { classifierSpec, concept, conceptAncestors, conceptDescendants, emissionsOf, identityOf, isConcept, isRelationship, isRuntimeRelationship, onlyWhenOf, relationship, relationshipAncestors, relationshipDescendants } from "../ontology/index.js";
+import { UNIFICATION_RULES } from "../ontology/unification.js";
 import { basisOf } from "./catalog.js";
 import { ClaimInputSchema } from "../graph/schema.js";
 import type { ClaimStore } from "../reconcile/store.js";
@@ -49,6 +50,11 @@ export interface Classifier<F> {
   id: string;
   /** Classifiers that must run before this one (their findings are inputs). */
   after?: string[];
+  /**
+   * Classifiers this one deliberately runs before, although they emit something it reads: it must not see their output
+   * (the index's supertype check runs before macro expansion, whose conformances it does not record).
+   */
+  before?: string[];
   run(ctx: ClassifierContext<F>): void | Promise<void>;
 }
 
@@ -58,8 +64,14 @@ export class ContractViolation extends Error {}
 /** Does cited evidence exist (the file, and the line within it)? Claims whose every cited position fails are set aside. */
 export type EvidenceCheck = (file: string, line?: number) => boolean;
 
-export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number> }> {
+export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]> }> {
   const order = topoSort(classifiers);
+  const unordered = orderIssues(classifiers);
+  if (unordered.length) throw new ContractViolation(`classifier order: ${unordered.join("; ")}`);
+  /** What each classifier actually read (label and relationship ids it queried): checked against its declared inputs. */
+  const reads: Record<string, string[]> = {};
+  /** Reads the catalog does not declare: the order check above cannot see them. */
+  const undeclaredReads: Record<string, string[]> = {};
   const timings: Record<string, number> = {};
   const emitted: Record<string, number> = {};
   const rejected: Record<string, number> = {};
@@ -69,6 +81,7 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     const allowed = emissionsOf(k.id);
     const allowedLabels = new Set(allowed.labels), allowedRels = new Set(allowed.relationships);
     let count = 0;
+    const read = new Set<string>();
     const emit = (fact: Fact, confidence: number, evidence: Evidence[], opts: EmitOptions = {}) => {
       if (!nodes.has(fact.subject)) throw new ContractViolation(`${k.id}: unknown subject node ${fact.subject}`);
       if (fact.kind === "edge" && !nodes.has(fact.object)) throw new ContractViolation(`${k.id}: unknown object node ${fact.object}`);
@@ -126,24 +139,46 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
         const variant = ids.map((a) => `${a}=${opts!.attrs![a]}`).join(",");
         emit({ kind: "edge", subject, type, object, ...(variant ? { variant } : {}) }, confidence, evidence, opts);
       },
-      hasLabel: (n, l) => store.hasLabel(n, l),
-      labels: (n, u) => store.labelFindings(n, u),
-      nodesWithLabel: (l) => store.nodesWithLabel(l),
-      edges: (t, o) => store.edges(t, o),
-      finding: (f) => store.finding(f),
+      hasLabel: (n, l) => { read.add(l); return store.hasLabel(n, l); },
+      labels: (n, u) => { read.add("*label"); return store.labelFindings(n, u); },
+      nodesWithLabel: (l) => { read.add(l); return store.nodesWithLabel(l); },
+      edges: (t, o) => { read.add(t); return store.edges(t, o); },
+      finding: (f) => { read.add(f.kind === "label" ? f.label : f.type); return store.finding(f); },
       claimsOf: (key) => store.claimsFor(key),
     };
     const t0 = performance.now();
     await k.run(ctx);
     timings[k.id] = Math.round(performance.now() - t0);
     emitted[k.id] = count;
+    reads[k.id] = [...read].sort();
+    const declared = declaredReads(k.id);
+    const undeclared = reads[k.id]!.filter((x) => !readCovered(declared, x));
+    if (undeclared.length) { undeclaredReads[k.id] = undeclared; log(`  warning: ${k.id} read ${undeclared.join(", ")}, which its catalog inputs do not declare`); }
     log(`  ${k.id}: ${count} claims, ${timings[k.id]} ms`);
   }
-  return { order: order.map((k) => k.id), timings, emitted, rejected };
+  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads };
+}
+
+/** Run-order edges: `after`, plus the reverse of `before`. Ids not in the catalog are errors; known but absent ones (disabled, another pack) are skipped. */
+function predecessors<F>(cs: Classifier<F>[]): Map<string, string[]> {
+  const ids = new Set(cs.map((c) => c.id));
+  const preds = new Map<string, string[]>(cs.map((c) => [c.id, []]));
+  for (const c of cs) {
+    for (const d of c.after ?? []) {
+      if (!classifierSpec(d)) throw new ContractViolation(`${c.id}: after names ${d}, which is not in the classifier catalog`);
+      if (ids.has(d)) preds.get(c.id)!.push(d);
+    }
+    for (const d of c.before ?? []) {
+      if (!classifierSpec(d)) throw new ContractViolation(`${c.id}: before names ${d}, which is not in the classifier catalog`);
+      if (ids.has(d)) preds.get(d)!.push(c.id);
+    }
+  }
+  return preds;
 }
 
 export function topoSort<F>(cs: Classifier<F>[]): Classifier<F>[] {
   const byId = new Map(cs.map((c) => [c.id, c]));
+  const preds = predecessors(cs);
   const out: Classifier<F>[] = [];
   const state = new Map<string, number>();
   const visit = (c: Classifier<F>, path: string[]) => {
@@ -151,12 +186,55 @@ export function topoSort<F>(cs: Classifier<F>[]): Classifier<F>[] {
     if (s === 2) return;
     if (s === 1) throw new ContractViolation(`classifier cycle: ${[...path, c.id].join(" → ")}`);
     state.set(c.id, 1);
-    for (const d of c.after ?? []) { const dep = byId.get(d); if (dep) visit(dep, [...path, c.id]); }
+    for (const d of preds.get(c.id)!) visit(byId.get(d)!, [...path, c.id]);
     state.set(c.id, 2);
     out.push(c);
   };
   for (const c of cs) visit(c, []);
   return out;
+}
+
+/** The label and relationship ids a classifier declares it reads (unify.labels reads every unification rule's sources). */
+export function declaredReads(id: string): string[] {
+  const spec = classifierSpec(id);
+  if (!spec) return [];
+  if (id === "unify.labels") return [...new Set([...spec.inputs.labels, ...UNIFICATION_RULES.flatMap((u) => u.from)])];
+  return [...spec.inputs.labels, ...spec.inputs.relationships];
+}
+
+const descendantsOf = (x: string) => (concept(x) ? conceptDescendants(x) : relationship(x) ? relationshipDescendants(x) : []);
+const ancestorsOf = (x: string) => (concept(x) ? conceptAncestors(x) : relationship(x) ? relationshipAncestors(x) : [x]);
+/** Is reading `x` covered by a declared input (the input itself or one of its refinements)? */
+export const readCovered = (declared: readonly string[], x: string): boolean => x === "*label" || ancestorsOf(x).some((a) => declared.includes(a));
+
+/**
+ * PG-002: every classifier that emits something another reads (its declared inputs, refinements included) must be
+ * ordered against the reader, either way: before it (`after`), or deliberately after it (`before`, or the emitter's own
+ * `after` naming the reader). An unordered pair is correct only by the accident of array order.
+ */
+export function orderIssues<F>(cs: Classifier<F>[]): string[] {
+  const preds = predecessors(cs);
+  const closure = new Map<string, Set<string>>();
+  const up = (id: string): Set<string> => {
+    let s = closure.get(id);
+    if (s) return s;
+    s = new Set();
+    closure.set(id, s);
+    for (const d of preds.get(id) ?? []) { s.add(d); for (const x of up(d)) s.add(x); }
+    return s;
+  };
+  const present = new Set(cs.map((c) => c.id));
+  const issues: string[] = [];
+  for (const c of cs) {
+    for (const input of declaredReads(c.id)) {
+      const emitters = new Set(descendantsOf(input).flatMap((d) => concept(d)?.classifiers ?? relationship(d)?.classifiers ?? []));
+      for (const e of emitters) {
+        if (e === c.id || !present.has(e) || up(c.id).has(e) || up(e).has(c.id)) continue;
+        issues.push(`${c.id} reads ${input}, which ${e} emits, but the two are not ordered (add ${e} to its after, or to its before if it must not see that output)`);
+      }
+    }
+  }
+  return issues;
 }
 
 export type { GraphNode };

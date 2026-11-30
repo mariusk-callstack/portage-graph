@@ -17,7 +17,7 @@ const MODAL = new Set(["modal", "sheet", "full-screen", "popover", "detail"]);
 
 export const backNavigation: Classifier<IosFacts> = {
   id: "ios.navigation.back",
-  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.ib.storyboard", "ios.arch.flow", "swift.syntax.decls", "ios.rule.framework-supertypes"],
+  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.ib.storyboard", "ios.arch.flow", "swift.syntax.decls", "ios.rule.framework-supertypes", "ios.swiftui.composition"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;

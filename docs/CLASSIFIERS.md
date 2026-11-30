@@ -215,7 +215,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L1.language; scope ios; target edge; status **implemented**
 - Method: index; correlation group: `compiler`; expected reliability: exact; complete for: supertypes of types defined in indexed files
-- Inputs — facts: index store; labels: —; relationships: —
+- Inputs — facts: index store; labels: —; relationships: `lang.specializes`
 - Strategy: index. Alternatives: AST (syntax supertypes + name resolution (swift.syntax.supertypes))
 - Limitations: Conformances added by macros are missing if the macro never ran.
 - Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.inherits`, `lang.conforms`, `lang.overrides`
@@ -226,7 +226,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L1.language; scope ios; target edge; status **implemented**
 - Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references between indexed files
-- Inputs — facts: index store; labels: —; relationships: —
+- Inputs — facts: index store; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`
 - Strategy: index. Alternatives: AST (syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)); index (build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here))
 - Limitations: Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation.
 - Emits relationships: `lang.depends-on`°, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`
@@ -271,7 +271,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L1.language; scope ios; target node; status **implemented**
 - Method: rule; correlation group: `rules`; expected reliability: high
-- Inputs — facts: —; labels: —; relationships: `lang.inherits`, `lang.conforms`
+- Inputs — facts: —; labels: —; relationships: `lang.specializes`
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Synthesised conformances (e.g. enums without associated values are Hashable) are not labels.
 - Emits labels: `swift.objc-exposed`, `swift.codable`°, `swift.codable.decodable`, `swift.codable.encodable`, `swift.error`, `swift.identifiable`, `swift.sendable`
@@ -329,7 +329,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L1.language; scope ios; target both; status **implemented**
 - Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references in indexed Objective-C files
-- Inputs — facts: index store (Objective-C files); labels: —; relationships: —
+- Inputs — facts: index store (Objective-C files); labels: —; relationships: `lang.instantiates`, `lang.references`
 - Strategy: index. Alternatives: text (objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build); AST (libclang (needs header search paths))
 - Limitations: Messages to id or through performSelector: are not resolved to a class. C functions and enums declared in the project have no nodes yet.
 - Emits labels: `objc.method`°, `objc.enum-case`°, `objc.function`°, `objc.property`°
@@ -341,7 +341,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target node; status **implemented**
 - Method: rule; correlation group: `rules`; expected reliability: exact; complete for: framework labels of types whose supertypes are fully resolved
-- Inputs — facts: —; labels: —; relationships: `lang.inherits`, `lang.conforms`
+- Inputs — facts: —; labels: —; relationships: `lang.specializes`
 - Strategy: framework-rules. Alternatives: LLM (not needed: exact given the closure)
 - Limitations: App-private UI frameworks (Telegram ComponentFlow) need a user table entry.
 - Emits labels: `ios.swiftui.view`, `ios.swiftui.native-view`, `ios.swiftui.view-modifier`, `ios.swiftui.style`, `ios.swiftui.shape`°, `ios.swiftui.layout`, `ios.swiftui.app`, `ios.swiftui.scene`°, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`°, `ios.swiftui.representable`°, `ios.swiftui.representable.view`, `ios.swiftui.representable.view-controller`, `ios.swiftui.hosting-controller`°, `ios.swiftui.preview-provider`, `ios.uikit.view-controller`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`°, `ios.uikit.view-controller.page`°, `ios.uikit.view-controller.table`, `ios.uikit.view-controller.collection`, `ios.uikit.view-controller.alert`°, `ios.uikit.view`, `ios.uikit.view.table-cell`, `ios.uikit.view.collection-cell`, `ios.uikit.view.control`, `ios.uikit.view.scroll`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.external.delegate`°, `ios.thirdparty.delegate`, `ios.framework.delegate`, `ios.uikit.delegate`, `ios.uikit.data-source`, `ios.combine.observable-object`, `ios.observation.observable`, `ios.coredata.managed-object`°, `ios.grdb.record`°, `ios.realm.object`°, `ios.tca.reducer`°, `ios.tca.dependency-client`°, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.widgetkit.timeline-provider`, `ios.widgetkit.timeline-entry`, `ios.activitykit.attributes`°, `ios.appintents.intent`, `ios.sirikit.intent`°, `ios.sirikit.intent-response`°, `ios.appintents.entity`, `ios.appintents.shortcuts-provider`, `ios.extension.principal`, `ios.xctest.case`, `ios.texture.node`°
@@ -386,7 +386,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: view-builder sites; labels: `ios.swiftui.view`, `ios.swiftui.app`, `ios.swiftui.scene`; relationships: —
+- Inputs — facts: view-builder sites; labels: `ios.swiftui.app`, `ios.swiftui.scene`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.uikit.view-controller`; relationships: —
 - Strategy: AST. Alternatives: index (index constructor references give the target type exactly (joined by position))
 - Limitations: Views passed in as generic content or closures are not followed to their call sites.
 - Emits relationships: `ios.swiftui.body-child`, `ios.swiftui.scene-root`, `ios.swiftui.tab`°, `ios.swiftui.stack-root`
@@ -397,7 +397,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: navigation sites; labels: `ios.swiftui.view`; relationships: `ios.tca.store-of`
+- Inputs — facts: navigation sites; labels: `ios.swiftui.app`, `ios.swiftui.scene`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.uikit.view-controller`; relationships: `ios.tca.store-of`
 - Strategy: AST. Alternatives: hybrid (route enums: follow the `view` / `destination` builder of the route type)
 - Limitations: Destinations built by a router function in another type are reached through the route type, not directly. Route values set or pushed in code (`router.sheet = .x`, `router.navigate(to: .x)`, `path.append(.x)`) are matched to the `case .x:` branch of the registration for their declared type; values whose type cannot be read (an untyped `NavigationPath`, a value passed through a variable) get no edge.
 - Emits relationships: `ios.swiftui.registers-route`, `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.route-push`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`
@@ -408,7 +408,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: wrapped properties, modifier sites; labels: `ios.swiftui.view`; relationships: —
+- Inputs — facts: wrapped properties, modifier sites; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.swiftui.view`; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: @Environment(\.keyPath) values are not linked to their EnvironmentKey type.
 - Emits relationships: `ios.swiftui.owns-state-object`, `ios.swiftui.state-observable`, `ios.swiftui.observes-object`, `ios.swiftui.reads-environment-object`°, `ios.swiftui.environment-type`, `ios.swiftui.provides-environment`
@@ -419,7 +419,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: call sites, stored properties; labels: `ios.uikit.view`, `ios.uikit.view-controller`, `ios.swiftui.representable`; relationships: —
+- Inputs — facts: call sites, stored properties; labels: `ios.swiftui.view`, `ios.uikit.view`, `ios.uikit.view-controller`; relationships: —
 - Strategy: AST. Alternatives: index (constructor references by position)
 - Limitations: Views created in one function and added in another are linked only through a stored property.
 - Emits relationships: `ios.uikit.add-subview`, `ios.uikit.add-child`, `ios.uikit.registers-cell`, `ios.swiftui.hosts-root-view`, `ios.swiftui.wraps-uikit`, `ios.uikit.holds-view-model`
@@ -452,7 +452,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: rule; correlation group: `rules`; expected reliability: medium
-- Inputs — facts: call sites, storyboard unwind segues, Objective-C navigation sites; labels: `ios.uikit.view-controller`, `ios.swiftui.view`; relationships: `app.navigates-to`, `ios.ib.custom-class`
+- Inputs — facts: call sites, storyboard unwind segues, Objective-C navigation sites; labels: `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: `app.navigates-to`, `ios.ib.custom-class`, `ios.swiftui.body-child`
 - Strategy: hybrid. Alternatives: —
 - Limitations: The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge.
 - Emits relationships: `ios.ib.unwind`°, `ios.uikit.dismiss`, `ios.swiftui.dismiss`
@@ -463,7 +463,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: call sites, local bindings, storyboard segues; labels: `ios.uikit.view-controller`; relationships: —
+- Inputs — facts: call sites, local bindings, storyboard segues; labels: `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: `lang.calls`
 - Strategy: AST. Alternatives: index (the index's type of the argument expression is not stored; a constructor occurrence by position is)
 - Limitations: A controller passed through parameters is resolved at the wrapper's callers (three levels); through stored closures it is not.
 - Emits relationships: `ios.uikit.root`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`, `ios.ib.segue`°
@@ -508,7 +508,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: medium
-- Inputs — facts: call sites, stored properties; labels: `ios.tca.reducer`; relationships: —
+- Inputs — facts: call sites, stored properties; labels: `ios.swiftui.view`, `ios.tca.reducer`; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: Child reducers referenced by key path only (Scope(state: \.child)) are resolved through the state's property type.
 - Emits relationships: `ios.tca.scope`°, `ios.tca.store-of`°
@@ -519,7 +519,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: modifier sites, method names; labels: —; relationships: —
+- Inputs — facts: modifier sites, method names; labels: `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: The URL → screen mapping inside the handler is not followed.
 - Emits relationships: `ios.swiftui.on-open-url`, `ios.uikit.open-url-delegate`
@@ -530,7 +530,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: high
-- Inputs — facts: —; labels: `ios.swiftui.view`, `ios.uikit.view-controller`, `ios.swiftui.hosting-controller`, `ios.swiftui.representable`, `ios.ib.scene`; relationships: `app.navigates-to`, `app.hosts`, `ios.swiftui.hosts-root-view`, `ios.swiftui.wraps-uikit`, `ios.uikit.add-child`, `app.renders`
+- Inputs — facts: —; labels: `ios.arch.container.navigation-stack`, `ios.arch.container.pager`, `ios.arch.container.split`, `ios.arch.container.tabs`, `ios.arch.screen`, `ios.ib.scene`, `ios.swiftui.app`, `ios.swiftui.preview-provider`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`; relationships: `app.hosts`, `app.navigates-to`, `app.renders`, `build.principal-class`, `ios.ib.custom-class`, `lang.inherits`, `lang.instantiates`
 - Strategy: graph-structure. Alternatives: LLM (role votes on open cases (Apex, 3 votes, unanimous 0.9) — cached answers as a second correlation group); heuristic (names (*Screen, *ViewController): weak prior only)
 - Limitations: Screens reached only through runtime-chosen factories or string-keyed instantiation are missed.
 - Emits labels: `ios.arch.screen`°, `ios.arch.screen.swiftui-destination`, `ios.arch.screen.view-controller`, `ios.arch.screen.hosted-view`, `ios.arch.screen.wrapped-controller`°, `ios.arch.embedded-controller`
@@ -541,7 +541,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: rule; correlation group: `structure`; expected reliability: high
-- Inputs — facts: body roots; labels: `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.tab-bar`, `ios.uikit.view-controller.split`, `ios.uikit.view-controller.page`, `ios.swiftui.view`; relationships: —
+- Inputs — facts: body roots; labels: `ios.swiftui.view`, `ios.uikit.view-controller.navigation`, `ios.uikit.view-controller.page`, `ios.uikit.view-controller.split`, `ios.uikit.view-controller.tab-bar`; relationships: `ios.swiftui.full-screen-cover`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.popover`, `ios.swiftui.route-push`, `ios.swiftui.sheet`, `ios.swiftui.tab`
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
 - Emits labels: `ios.arch.container.navigation-stack`, `ios.arch.container.tabs`, `ios.arch.container.split`°, `ios.arch.container.pager`°
@@ -552,7 +552,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: high
-- Inputs — facts: —; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.tca.reducer`; relationships: `app.owns-state`, `app.observes-state`, `app.injects`, `app.provides`
+- Inputs — facts: —; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.tca.reducer`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`; relationships: `app.injects`, `app.observes-state`, `app.owns-state`, `app.provides`, `lang.conforms`
 - Strategy: graph-structure. Alternatives: heuristic (*ViewModel / *Store names)
 - Limitations: A view model created by a parent and passed as a plain stored property is seen only through the parent's construction site.
 - Emits labels: `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.arch.environment-state`, `ios.arch.tca.feature`°
@@ -563,7 +563,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target both; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: stored properties; labels: `ios.uikit.view-controller`; relationships: `app.navigates-to`
+- Inputs — facts: stored properties; labels: `ios.combine.observable-object`, `ios.observation.observable`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`; relationships: `ios.swiftui.navigation-destination`, `ios.uikit.present`, `ios.uikit.push`, `ios.uikit.root`, `ios.uikit.show-detail`
 - Strategy: graph-structure. Alternatives: heuristic (name *Coordinator / *Router only: precision about 0.5)
 - Limitations: A coordinator that only delegates to child coordinators, with no push of its own, is seen only by name.
 - Emits labels: `ios.arch.coordinator`, `ios.arch.router`, `ios.arch.route`
@@ -575,7 +575,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target edge; status **implemented**
 - Method: derived; correlation group: `structure`; expected reliability: high
-- Inputs — facts: —; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`, `lang.reads`, `lang.writes`
+- Inputs — facts: —; labels: —; relationships: `ios.arch.coordinator-starts`, `ios.arch.navigates-via-call`, `ios.ib.action`, `ios.ib.custom-class`, `ios.ib.embed`, `ios.ib.outlet`, `ios.ib.segue`, `ios.ib.unwind`, `ios.init-injection`, `ios.io.database`, `ios.io.file`, `ios.io.key-value`, `ios.io.keychain`, `ios.io.network`, `ios.manifest.root`, `ios.notification.observes`, `ios.notification.posts`, `ios.swiftui.body-child`, `ios.swiftui.button-action`, `ios.swiftui.dismiss`, `ios.swiftui.environment-type`, `ios.swiftui.full-screen-cover`, `ios.swiftui.hosts-root-view`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.observes-object`, `ios.swiftui.on-open-url`, `ios.swiftui.owns-state-object`, `ios.swiftui.popover`, `ios.swiftui.provides-environment`, `ios.swiftui.reads-environment-object`, `ios.swiftui.registers-route`, `ios.swiftui.route-push`, `ios.swiftui.scene-root`, `ios.swiftui.sheet`, `ios.swiftui.stack-root`, `ios.swiftui.state-observable`, `ios.swiftui.tab`, `ios.swiftui.wraps-uikit`, `ios.tca.dependency`, `ios.tca.scope`, `ios.tca.store-of`, `ios.uikit.add-child`, `ios.uikit.add-subview`, `ios.uikit.declares-delegate`, `ios.uikit.delegate-wired`, `ios.uikit.dismiss`, `ios.uikit.holds-view-model`, `ios.uikit.open-url-delegate`, `ios.uikit.present`, `ios.uikit.present-dialog`, `ios.uikit.push`, `ios.uikit.registers-cell`, `ios.uikit.root`, `ios.uikit.show-detail`, `ios.uikit.target-action`, `ios.uses-entitlement`, `lang.calls`, `lang.instantiates`, `lang.reads`, `lang.references`, `lang.specializes`, `lang.writes`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Only as complete as the source graph's resolved references (index or syntax resolution).
 - Emits relationships: `ios.arch.calls`, `ios.arch.uses`, `ios.arch.specializes`
@@ -586,7 +586,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: —; labels: —; relationships: `lang.depends-on`, `app.depends-on`, `ios.ib.custom-class`, `build.principal-class`
+- Inputs — facts: —; labels: `ios.appintents.entity`, `ios.appintents.intent`, `ios.appintents.shortcuts-provider`, `ios.coredata.managed-object`, `ios.extension.principal`, `ios.swift-testing.suite`, `ios.swiftui.app`, `ios.swiftui.environment-key`, `ios.swiftui.preference-key`, `ios.swiftui.preview-provider`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.widgetkit.widget`, `ios.widgetkit.widget-bundle`, `ios.xctest.case`, `swift.dynamic-reference`, `swift.main-entry`, `swift.objc-exposed`; relationships: `app.depends-on`, `build.principal-class`, `ios.ib.custom-class`, `lang.depends-on`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Reflection, selectors and string-keyed instantiation reach code statically invisible.
 - Emits labels: `ios.arch.test-only`, `ios.arch.unreachable`
@@ -608,7 +608,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target edge; status **implemented**
 - Method: derived; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: —; labels: —; relationships: `lang.calls`, `app.navigates-to`
+- Inputs — facts: —; labels: `ios.arch.coordinator`, `ios.arch.router`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`; relationships: `ios.swiftui.full-screen-cover`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.popover`, `ios.swiftui.route-push`, `ios.swiftui.sheet`, `ios.uikit.present`, `ios.uikit.push`, `ios.uikit.root`, `ios.uikit.show-detail`, `lang.calls`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Needs resolved calls (index); with syntax only, calls are matched by name and argument labels.
 - Emits relationships: `ios.arch.navigates-via-call`
@@ -619,7 +619,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: references to Apple / third-party data APIs; labels: `swift.codable`, `swift.error`, `ios.swiftdata.model`, `ios.coredata.managed-object`; relationships: `lang.references`, `lang.calls`, `lang.instantiates`
+- Inputs — facts: references to Apple / third-party data APIs; labels: `ios.arch.coordinator`, `ios.arch.di.container`, `ios.arch.environment-state`, `ios.arch.router`, `ios.arch.tca.feature`, `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.coredata.managed-object`, `ios.swiftdata.model`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`, `ios.uikit.view`, `ios.uikit.view-controller`, `swift.codable`, `swift.error`; relationships: `ios.init-injection`, `lang.calls`, `lang.conforms`, `lang.instantiates`, `lang.references`
 - Strategy: graph-structure. Alternatives: LLM (data-model boundary judgments)
 - Limitations: Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs.
 - Emits labels: `ios.arch.persistence-stack`, `ios.arch.data.repository`, `ios.arch.data.source`°, `ios.arch.data.source.api`, `ios.arch.data.source.database`, `ios.arch.data.source.key-value`, `ios.arch.data.source.file`, `ios.arch.data.model`, `ios.arch.data.model.dto`
@@ -630,7 +630,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: —; labels: —; relationships: `lang.references`, `lang.calls`
+- Inputs — facts: —; labels: `ios.arch.service`, `ios.combine.observable-object`, `ios.coredata.managed-object`, `ios.framework.delegate`, `ios.observation.observable`, `ios.swiftdata.model`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`, `swift.codable`; relationships: `lang.calls`, `lang.conforms`, `lang.inherits`, `lang.instantiates`, `lang.references`
 - Strategy: graph-structure. Alternatives: heuristic (Service/Manager/Client names)
 - Limitations: Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded.
 - Emits labels: `ios.arch.service`, `ios.arch.service.use-case`
@@ -641,7 +641,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: structure; correlation group: `structure`; expected reliability: medium
-- Inputs — facts: —; labels: —; relationships: `lang.references`, `ios.init-injection`
+- Inputs — facts: —; labels: `ios.arch.coordinator`, `ios.arch.environment-state`, `ios.arch.router`, `ios.arch.view-model.observable`, `ios.arch.view-model.reactive`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`, `swift.codable`; relationships: `ios.init-injection`, `lang.references`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: —
 - Emits labels: `ios.arch.di.container`
@@ -652,7 +652,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: rule; correlation group: `manifest`; expected reliability: high
-- Inputs — facts: —; labels: `fs.test-source`, `ios.xctest.case`, `ios.swift-testing.suite`; relationships: —
+- Inputs — facts: —; labels: `fs.test-source`, `ios.swift-testing.suite`, `ios.xctest.case`; relationships: `lang.specializes`
 - Strategy: framework-rules. Alternatives: —
 - Limitations: —
 - Emits labels: `ios.arch.test`, `ios.arch.test.mock`
@@ -663,7 +663,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target node; status **implemented**
 - Method: naming; correlation group: `naming`; expected reliability: low
-- Inputs — facts: type names; labels: —; relationships: —
+- Inputs — facts: type names; labels: `ios.arch.test`, `ios.swiftui.app`, `ios.swiftui.view`, `ios.swiftui.view-modifier`, `ios.texture.node`, `ios.uikit.view`, `ios.uikit.view-controller`; relationships: —
 - Strategy: heuristic. Alternatives: —
 - Limitations: Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did.
 - Emits labels: `ios.arch.service`, `ios.arch.service.use-case`, `ios.arch.data.repository`, `ios.arch.di.container`
@@ -674,7 +674,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L4.application; scope unified; target node; status **implemented**
 - Method: derived; correlation group: `derived`; expected reliability: high
-- Inputs — facts: —; labels: `(every rule's from labels)`; relationships: —
+- Inputs — facts: —; labels: `ios.arch.screen`, `swift.main-entry`; relationships: —
 - Strategy: framework-rules. Alternatives: —
 - Limitations: Unified confidence never exceeds the platform finding's.
 - Emits labels: `app.ui`°, `app.screen`, `app.component`, `app.navigator`°, `app.navigator.stack`, `app.navigator.tabs`, `app.navigator.split`°, `app.navigator.pager`°, `app.dialog`°, `app.preview`, `app.navigation.coordinator`, `app.route`, `app.state.holder`°, `app.state.holder.view-model`, `app.state.holder.store`, `app.service`, `app.service.use-case`, `app.data.repository`, `app.data.source`°, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`, `app.di.container`, `app.test`, `app.test.mock`, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.test-only`, `app.unreachable`
@@ -685,7 +685,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L4.application; scope unified; target node; status **implemented**
 - Method: structure; correlation group: `derived`; expected reliability: high
-- Inputs — facts: —; labels: —; relationships: `app.depends-on`, `app.navigates-to`, `app.hosts`
+- Inputs — facts: —; labels: `ios.uikit.app-delegate`, `ios.uikit.scene-delegate`; relationships: `app.depends-on`, `app.handles-deeplink`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Reflection, selectors and string keys reach code invisibly: unreachable is a hint.
 - Emits labels: `app.entry`°, `app.entry.app`, `app.entry.lifecycle`, `app.entry.extension`, `app.entry.intent`, `app.root-view`, `app.navigation-destination`, `app.deeplink-handler`

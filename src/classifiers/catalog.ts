@@ -116,13 +116,13 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "swift.index.relations", name: "Index supertypes and overrides", purpose: "Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).",
-    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] },
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index store"], labels: [], relationships: ["lang.specializes"] },
     strategy: "index", alternatives: [{ strategy: "AST", note: "syntax supertypes + name resolution (swift.syntax.supertypes)" }], reliability: "exact",
     complete: "supertypes of types defined in indexed files", limitations: ["Conformances added by macros are missing if the macro never ran."], status: "implemented",
   },
   {
     id: "swift.index.references", name: "Index references", purpose: "Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.",
-    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] },
+    layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index store"], labels: [], relationships: ["lang.calls", "lang.instantiates", "lang.references"] },
     strategy: "index", alternatives: [{ strategy: "AST", note: "syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)" }, { strategy: "index", note: "build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here)" }],
     reliability: "exact", complete: "references between indexed files", limitations: ["Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation."], status: "implemented",
   },
@@ -145,7 +145,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "swift.rule.conformance", name: "Standard-library conformances", purpose: "Codable, Error, Identifiable, Sendable, NSObject exposure from the transitive supertype closure.",
-    layers: ["L1.language"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, relationships: ["lang.inherits", "lang.conforms"] },
+    layers: ["L1.language"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, labels: [], relationships: ["lang.specializes"] },
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Synthesised conformances (e.g. enums without associated values are Hashable) are not labels."], status: "implemented",
   },
   {
@@ -175,7 +175,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "objc.index.references", name: "Objective-C index", purpose: "Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method.",
-    layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store (Objective-C files)"] },
+    layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { facts: ["index store (Objective-C files)"], labels: [], relationships: ["lang.instantiates", "lang.references"] },
     strategy: "index", alternatives: [{ strategy: "text", note: "objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
     reliability: "exact", complete: "references in indexed Objective-C files", limitations: ["Messages to id or through performSelector: are not resolved to a class.", "C functions and enums declared in the project have no nodes yet."], status: "implemented",
   },
@@ -183,7 +183,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   // ======================= L2 =======================
   {
     id: "ios.rule.framework-supertypes", name: "Framework supertypes", purpose: "Label types by the framework types they reach in the transitive supertype closure (table in frameworks.ts: SwiftUI, UIKit, Combine, Core Data, WidgetKit, AppIntents, XCTest, Texture, GRDB, Realm, TCA).",
-    layers: ["L2.framework"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, relationships: ["lang.inherits", "lang.conforms"] },
+    layers: ["L2.framework"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, labels: [], relationships: ["lang.specializes"] },
     strategy: "framework-rules", alternatives: [{ strategy: "LLM", note: "not needed: exact given the closure" }], reliability: "exact",
     complete: "framework labels of types whose supertypes are fully resolved", limitations: ["App-private UI frameworks (Telegram ComponentFlow) need a user table entry."], status: "implemented",
   },
@@ -204,24 +204,24 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.swiftui.composition", name: "SwiftUI composition", purpose: "Body children, view-builder children, tabs, navigation-stack roots, scene roots, from the parser's view-builder sites resolved to view types.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["view-builder sites"], labels: ["ios.swiftui.view", "ios.swiftui.app", "ios.swiftui.scene"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["view-builder sites"], labels: ["ios.swiftui.app", "ios.swiftui.scene", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.uikit.view-controller"], relationships: [] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "index constructor references give the target type exactly (joined by position)" }], reliability: "high",
     limitations: ["Views passed in as generic content or closures are not followed to their call sites."], status: "implemented",
   },
   {
     id: "ios.swiftui.navigation", name: "SwiftUI navigation", purpose: "NavigationLink, navigationDestination, sheet, fullScreenCover, popover and a NavigationStack's destination closure: the view constructed in the destination part of each call; NavigationLink(value:) paired with the navigationDestination(for:) registered for the value's type; TCA NavigationLink(state:) to the view that runs that feature's store.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["navigation sites"], labels: ["ios.swiftui.view"], relationships: ["ios.tca.store-of"] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["navigation sites"], labels: ["ios.swiftui.app", "ios.swiftui.scene", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.uikit.view-controller"], relationships: ["ios.tca.store-of"] },
     strategy: "AST", alternatives: [{ strategy: "hybrid", note: "route enums: follow the `view` / `destination` builder of the route type" }], reliability: "high",
     limitations: ["Destinations built by a router function in another type are reached through the route type, not directly.", "Route values set or pushed in code (`router.sheet = .x`, `router.navigate(to: .x)`, `path.append(.x)`) are matched to the `case .x:` branch of the registration for their declared type; values whose type cannot be read (an untyped `NavigationPath`, a value passed through a variable) get no edge."], status: "implemented",
   },
   {
     id: "ios.swiftui.state", name: "SwiftUI state and environment", purpose: "Ownership and observation of state holders through property wrappers; environment provision and consumption.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["wrapped properties", "modifier sites"], labels: ["ios.swiftui.view"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["wrapped properties", "modifier sites"], labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.swiftui.view"], relationships: [] },
     strategy: "AST", alternatives: [], reliability: "high", limitations: ["@Environment(\\.keyPath) values are not linked to their EnvironmentKey type."], status: "implemented",
   },
   {
     id: "ios.uikit.composition", name: "UIKit composition", purpose: "addSubview / addChild / cell registration / hosting root views / representable wrapping / view-model holding.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.uikit.view", "ios.uikit.view-controller", "ios.swiftui.representable"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.swiftui.view", "ios.uikit.view", "ios.uikit.view-controller"], relationships: [] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "constructor references by position" }], reliability: "high", limitations: ["Views created in one function and added in another are linked only through a stored property."], status: "implemented",
   },
   {
@@ -238,13 +238,13 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.navigation.back", name: "Back navigation", purpose: "Where a screen returns the user: storyboard unwind segues to the controller declaring the unwind action; dismiss(animated:) / popViewController / popToRootViewController (Swift and Objective-C) and SwiftUI's dismiss action to the screens the graph knows show the screen.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "rule", group: "rules", inputs: { facts: ["call sites", "storyboard unwind segues", "Objective-C navigation sites"], labels: ["ios.uikit.view-controller", "ios.swiftui.view"], relationships: ["app.navigates-to", "ios.ib.custom-class"] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "rule", group: "rules", inputs: { facts: ["call sites", "storyboard unwind segues", "Objective-C navigation sites"], labels: ["ios.swiftui.view", "ios.uikit.view-controller"], relationships: ["app.navigates-to", "ios.ib.custom-class", "ios.swiftui.body-child"] },
     strategy: "hybrid", alternatives: [], reliability: "medium",
     limitations: ["The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge."], status: "implemented",
   },
   {
     id: "ios.uikit.navigation", name: "UIKit navigation", purpose: "push / present / showDetail / root assignment, with the target resolved from the argument (construction, local variable, factory call, stored property, inline navigation controller root); performSegue(withIdentifier:) resolved through the storyboard segue of the calling class's scene; functions that show a controller they are handed resolved at each caller; controllers built from a metatype chosen from data.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "local bindings", "storyboard segues"], labels: ["ios.uikit.view-controller"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "local bindings", "storyboard segues"], labels: ["ios.swiftui.view", "ios.uikit.view-controller"], relationships: ["lang.calls"] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "the index's type of the argument expression is not stored; a constructor occurrence by position is" }], reliability: "high",
     limitations: ["A controller passed through parameters is resolved at the wrapper's callers (three levels); through stored closures it is not."], status: "implemented",
   },
@@ -267,12 +267,12 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.tca.rules", name: "TCA composition", purpose: "Reducer composition (Scope / ifLet / forEach) and views holding a Store of a reducer.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.tca.reducer"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.swiftui.view", "ios.tca.reducer"], relationships: [] },
     strategy: "AST", alternatives: [], reliability: "medium", limitations: ["Child reducers referenced by key path only (Scope(state: \\.child)) are resolved through the state's property type."], status: "implemented",
   },
   {
     id: "ios.deeplink.rules", name: "Deep links", purpose: "onOpenURL / onContinueUserActivity and open-URL delegate methods.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["modifier sites", "method names"] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["modifier sites", "method names"], labels: ["ios.uikit.app-delegate", "ios.uikit.scene-delegate"], relationships: [] },
     strategy: "AST", alternatives: [], reliability: "high", limitations: ["The URL → screen mapping inside the handler is not followed."], status: "implemented",
   },
 
@@ -280,36 +280,36 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   {
     id: "ios.arch.screens", name: "Screens", purpose: "Which UI types are screens, and by which route; embedded controllers.",
     layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
-    inputs: { facts: [], labels: ["ios.swiftui.view", "ios.uikit.view-controller", "ios.swiftui.hosting-controller", "ios.swiftui.representable", "ios.ib.scene"], relationships: ["app.navigates-to", "app.hosts", "ios.swiftui.hosts-root-view", "ios.swiftui.wraps-uikit", "ios.uikit.add-child", "app.renders"] },
+    inputs: { ...NONE, labels: ["ios.arch.container.navigation-stack", "ios.arch.container.pager", "ios.arch.container.split", "ios.arch.container.tabs", "ios.arch.screen", "ios.ib.scene", "ios.swiftui.app", "ios.swiftui.preview-provider", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["app.hosts", "app.navigates-to", "app.renders", "build.principal-class", "ios.ib.custom-class", "lang.inherits", "lang.instantiates"] },
     strategy: "graph-structure", alternatives: [{ strategy: "LLM", note: "role votes on open cases (Apex, 3 votes, unanimous 0.9) — cached answers as a second correlation group" }, { strategy: "heuristic", note: "names (*Screen, *ViewController): weak prior only" }],
     reliability: "high", limitations: ["Screens reached only through runtime-chosen factories or string-keyed instantiation are missed."], status: "implemented",
   },
   {
     id: "ios.arch.containers", name: "Navigation containers", purpose: "Stack / tab / split / pager containers from supertypes and body roots.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "structure", inputs: { facts: ["body roots"], labels: ["ios.uikit.view-controller.navigation", "ios.uikit.view-controller.tab-bar", "ios.uikit.view-controller.split", "ios.uikit.view-controller.page", "ios.swiftui.view"], relationships: [] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "structure", inputs: { facts: ["body roots"], labels: ["ios.swiftui.view", "ios.uikit.view-controller.navigation", "ios.uikit.view-controller.page", "ios.uikit.view-controller.split", "ios.uikit.view-controller.tab-bar"], relationships: ["ios.swiftui.full-screen-cover", "ios.swiftui.navigation-destination", "ios.swiftui.navigation-link", "ios.swiftui.popover", "ios.swiftui.route-push", "ios.swiftui.sheet", "ios.swiftui.tab"] },
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
   },
   {
     id: "ios.arch.state-holders", name: "State holders", purpose: "View models (owned or observed by UI), environment-shared stores, TCA features.",
     layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
-    inputs: { facts: [], labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.tca.reducer"], relationships: ["app.owns-state", "app.observes-state", "app.injects", "app.provides"] },
+    inputs: { ...NONE, labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.tca.reducer", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["app.injects", "app.observes-state", "app.owns-state", "app.provides", "lang.conforms"] },
     strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "*ViewModel / *Store names" }], reliability: "high", limitations: ["A view model created by a parent and passed as a plain stored property is seen only through the parent's construction site."], status: "implemented",
   },
   {
     id: "ios.arch.coordinators", name: "Coordinators and routers", purpose: "Non-UI types that perform navigation; route value types; observable routers.",
-    layers: ["L3.architecture"], scope: "ios", target: "both", method: "structure", group: "structure", inputs: { facts: ["stored properties"], labels: ["ios.uikit.view-controller"], relationships: ["app.navigates-to"] },
+    layers: ["L3.architecture"], scope: "ios", target: "both", method: "structure", group: "structure", inputs: { facts: ["stored properties"], labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["ios.swiftui.navigation-destination", "ios.uikit.present", "ios.uikit.push", "ios.uikit.root", "ios.uikit.show-detail"] },
     strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "name *Coordinator / *Router only: precision about 0.5" }], reliability: "medium",
     limitations: ["A coordinator that only delegates to child coordinators, with no push of its own, is seen only by name."], status: "implemented",
   },
   {
     id: "ios.arch.dependencies", name: "Dependencies between roles", purpose: "Read the source graph's calls and references at type level (members roll up to their type) and keep those between two project types that both carry a platform role, as ios.arch.calls / ios.arch.uses, so the unified graph gets them through the platform layer.",
-    layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "lang.instantiates", "lang.references", "lang.reads", "lang.writes"] },
+    layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, labels: [], relationships: ["ios.arch.coordinator-starts", "ios.arch.navigates-via-call", "ios.ib.action", "ios.ib.custom-class", "ios.ib.embed", "ios.ib.outlet", "ios.ib.segue", "ios.ib.unwind", "ios.init-injection", "ios.io.database", "ios.io.file", "ios.io.key-value", "ios.io.keychain", "ios.io.network", "ios.manifest.root", "ios.notification.observes", "ios.notification.posts", "ios.swiftui.body-child", "ios.swiftui.button-action", "ios.swiftui.dismiss", "ios.swiftui.environment-type", "ios.swiftui.full-screen-cover", "ios.swiftui.hosts-root-view", "ios.swiftui.navigation-destination", "ios.swiftui.navigation-link", "ios.swiftui.observes-object", "ios.swiftui.on-open-url", "ios.swiftui.owns-state-object", "ios.swiftui.popover", "ios.swiftui.provides-environment", "ios.swiftui.reads-environment-object", "ios.swiftui.registers-route", "ios.swiftui.route-push", "ios.swiftui.scene-root", "ios.swiftui.sheet", "ios.swiftui.stack-root", "ios.swiftui.state-observable", "ios.swiftui.tab", "ios.swiftui.wraps-uikit", "ios.tca.dependency", "ios.tca.scope", "ios.tca.store-of", "ios.uikit.add-child", "ios.uikit.add-subview", "ios.uikit.declares-delegate", "ios.uikit.delegate-wired", "ios.uikit.dismiss", "ios.uikit.holds-view-model", "ios.uikit.open-url-delegate", "ios.uikit.present", "ios.uikit.present-dialog", "ios.uikit.push", "ios.uikit.registers-cell", "ios.uikit.root", "ios.uikit.show-detail", "ios.uikit.target-action", "ios.uses-entitlement", "lang.calls", "lang.instantiates", "lang.reads", "lang.references", "lang.specializes", "lang.writes"] },
     basis: "fact", strategy: "graph-structure", alternatives: [], reliability: "high",
     limitations: ["Only as complete as the source graph's resolved references (index or syntax resolution)."], status: "implemented",
   },
   {
     id: "ios.arch.reach", name: "Reach", purpose: "Types referenced only from test code, and types nothing in the workspace, Interface Builder or the manifest references and no framework entry explains (the iOS reading of source dependencies).",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.depends-on", "app.depends-on", "ios.ib.custom-class", "build.principal-class"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.appintents.entity", "ios.appintents.intent", "ios.appintents.shortcuts-provider", "ios.coredata.managed-object", "ios.extension.principal", "ios.swift-testing.suite", "ios.swiftui.app", "ios.swiftui.environment-key", "ios.swiftui.preference-key", "ios.swiftui.preview-provider", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.widgetkit.widget", "ios.widgetkit.widget-bundle", "ios.xctest.case", "swift.dynamic-reference", "swift.main-entry", "swift.objc-exposed"], relationships: ["app.depends-on", "build.principal-class", "ios.ib.custom-class", "lang.depends-on"] },
     strategy: "graph-structure", alternatives: [], reliability: "medium",
     limitations: ["Reflection, selectors and string-keyed instantiation reach code statically invisible."], status: "implemented",
   },
@@ -320,47 +320,47 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.arch.flow", name: "Navigation through calls", purpose: "Derive app.navigates-to from a UI type to the screen that a function it calls pushes / presents (one or two call hops, through coordinators and helpers).",
-    layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, relationships: ["lang.calls", "app.navigates-to"] },
+    layers: ["L3.architecture"], scope: "ios", target: "edge", method: "derived", group: "structure", inputs: { ...NONE, labels: ["ios.arch.coordinator", "ios.arch.router", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["ios.swiftui.full-screen-cover", "ios.swiftui.navigation-destination", "ios.swiftui.navigation-link", "ios.swiftui.popover", "ios.swiftui.route-push", "ios.swiftui.sheet", "ios.uikit.present", "ios.uikit.push", "ios.uikit.root", "ios.uikit.show-detail", "lang.calls"] },
     strategy: "graph-structure", alternatives: [], reliability: "medium",
     limitations: ["Needs resolved calls (index); with syntax only, calls are matched by name and argument labels."], status: "implemented",
   },
   {
     id: "ios.arch.data", name: "Data roles", purpose: "API clients, databases, key-value and file stores (by the APIs they call), repositories (wrap a data source), data models (Codable / persistence / error types used across boundaries).",
     layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure",
-    inputs: { facts: ["references to Apple / third-party data APIs"], labels: ["swift.codable", "swift.error", "ios.swiftdata.model", "ios.coredata.managed-object"], relationships: ["lang.references", "lang.calls", "lang.instantiates"] },
+    inputs: { facts: ["references to Apple / third-party data APIs"], labels: ["ios.arch.coordinator", "ios.arch.di.container", "ios.arch.environment-state", "ios.arch.router", "ios.arch.tca.feature", "ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.coredata.managed-object", "ios.swiftdata.model", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.uikit.view", "ios.uikit.view-controller", "swift.codable", "swift.error"], relationships: ["ios.init-injection", "lang.calls", "lang.conforms", "lang.instantiates", "lang.references"] },
     strategy: "graph-structure", alternatives: [{ strategy: "LLM", note: "data-model boundary judgments" }], reliability: "medium", limitations: ["Data-model recall is low against model-made labels (0.33–0.43 in v0.3); definitions differ on UI-state structs."], status: "implemented",
   },
   {
     id: "ios.arch.services", name: "Behaviour services", purpose: "A class or actor with no other role that has methods, uses two or more project types and is used by others.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "lang.calls"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.arch.service", "ios.combine.observable-object", "ios.coredata.managed-object", "ios.framework.delegate", "ios.observation.observable", "ios.swiftdata.model", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller", "swift.codable"], relationships: ["lang.calls", "lang.conforms", "lang.inherits", "lang.instantiates", "lang.references"] },
     strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "Service/Manager/Client names" }], reliability: "medium",
     limitations: ["Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded."], status: "implemented",
   },
   {
     id: "ios.arch.di", name: "DI containers", purpose: "Types that hold many service-typed properties and are passed to many others.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, relationships: ["lang.references", "ios.init-injection"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.arch.coordinator", "ios.arch.environment-state", "ios.arch.router", "ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller", "swift.codable"], relationships: ["ios.init-injection", "lang.references"] },
     strategy: "graph-structure", alternatives: [], reliability: "medium", limitations: [], status: "implemented",
   },
   {
     id: "ios.arch.tests", name: "Tests and mocks", purpose: "Test code and test doubles.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "manifest", inputs: { ...NONE, labels: ["fs.test-source", "ios.xctest.case", "ios.swift-testing.suite"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "rule", group: "manifest", inputs: { ...NONE, labels: ["fs.test-source", "ios.swift-testing.suite", "ios.xctest.case"], relationships: ["lang.specializes"] },
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: [], status: "implemented",
   },
   {
     id: "ios.naming.roles", name: "Naming priors", purpose: "Weak role priors from type names (…Service, …Repository, …Interactor, …Container). Never decisive alone against structure.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { ...NONE, facts: ["type names"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { facts: ["type names"], labels: ["ios.arch.test", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: [] },
     strategy: "heuristic", alternatives: [], reliability: "low", limitations: ["Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did."], status: "implemented",
   },
 
   // ======================= L4 =======================
   {
     id: "unify.labels", name: "Label unification", purpose: "Derive unified node labels from trusted platform findings using the unification rules; keep provenance.",
-    layers: ["L4.application"], scope: "unified", target: "node", method: "derived", group: "derived", inputs: { ...NONE, labels: ["(every rule's from labels)"] },
+    layers: ["L4.application"], scope: "unified", target: "node", method: "derived", group: "derived", inputs: { ...NONE, labels: ["ios.arch.screen", "swift.main-entry"] }, // plus every unification rule's source labels (declaredReads)
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Unified confidence never exceeds the platform finding's."], status: "implemented",
   },
   {
     id: "unify.reach", name: "Reach", purpose: "Entry points, root views, navigation destinations, deep-link handlers, test-only and unreachable code.",
-    layers: ["L4.application"], scope: "unified", target: "node", method: "structure", group: "derived", inputs: { ...NONE, relationships: ["app.depends-on", "app.navigates-to", "app.hosts"] },
+    layers: ["L4.application"], scope: "unified", target: "node", method: "structure", group: "derived", inputs: { ...NONE, labels: ["ios.uikit.app-delegate", "ios.uikit.scene-delegate"], relationships: ["app.depends-on", "app.handles-deeplink"] },
     strategy: "graph-structure", alternatives: [], reliability: "high", limitations: ["Reflection, selectors and string keys reach code invisibly: unreachable is a hint."], status: "implemented",
   },
   {

@@ -271,7 +271,7 @@ export const entitlementUsage: Classifier<IosFacts> = {
 /** Types that implement a generated SiriKit handler protocol (`XIntentHandling`). */
 export const intentHandlers: Classifier<IosFacts> = {
   id: "ios.sirikit.intents",
-  after: ["swift.syntax.supertypes", "swift.index.relations", "objc.text.decls", "objc.index.references", "ios.resources.contents"],
+  after: ["swift.syntax.supertypes", "swift.index.relations", "objc.text.decls", "objc.index.references", "ios.resources.contents", "swift.macro.expansion"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const handling = new Set([...sym.intentTypes].filter(([n]) => n.endsWith("IntentHandling")).map(([, id]) => id));

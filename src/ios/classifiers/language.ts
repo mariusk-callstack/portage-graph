@@ -174,7 +174,9 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
 
 export const indexRelations: Classifier<IosFacts> = {
   id: "swift.index.relations",
-  after: ["swift.syntax.supertypes", "objc.text.decls"],
+  after: ["swift.syntax.supertypes", "objc.text.decls", "objc.index.references"],
+  // its supertype check must not see macro-added conformances: the index records none, so it would deny them (measured: 6 @Observable conformances in icecubes)
+  before: ["swift.macro.expansion"],
   run(ctx: Ctx) {
     const { index, sym } = ctx.facts;
     if (!index) return;

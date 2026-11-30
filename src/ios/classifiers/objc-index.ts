@@ -76,6 +76,8 @@ export const objcTextReferences: Classifier<IosFacts> = {
 export const objcIndexReferences: Classifier<IosFacts> = {
   id: "objc.index.references",
   after: ["objc.text.decls", "objc.text.references"],
+  // it re-checks only references every claim of which is Objective-C text; Swift syntax output is irrelevant to it
+  before: ["swift.syntax.references"],
   run(ctx: Ctx) {
     const { index, sym } = ctx.facts;
     if (!index) return;

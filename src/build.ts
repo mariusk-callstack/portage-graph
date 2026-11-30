@@ -67,6 +67,10 @@ export interface BuildResult {
   escalations: Escalation[];
   files?: { graphFile: string; claimsFile: string };
   timings: Record<string, number>;
+  /** Label and relationship ids each classifier queried during this build (checked against declared inputs). */
+  reads: Record<string, string[]>;
+  /** Reads a classifier made that its catalog inputs do not declare (empty when the catalog is honest). */
+  undeclaredReads: Record<string, string[]>;
 }
 
 /** Facts whose disputes are worth a model's or an engineer's time: the ones that decide migration seams (packs add their own). */
@@ -175,7 +179,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   if (out && !opts.out) ensureGitignore(root);
   const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
   if (out && before) { const d = diffGraphs(before, graph, previous!.revision ?? 0, header.revision); writeFileSync(join(out, "delta.ndjson"), deltaToNdjson(d)); log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}`); }
-  return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings };
+  return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings, reads: run.reads, undeclaredReads: run.undeclaredReads };
 }
 
 /** Structure layers whose findings a reviewer does not need ranked (files, declarations, build wiring). */
