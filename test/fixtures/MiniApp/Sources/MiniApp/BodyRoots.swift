@@ -7,8 +7,20 @@ struct InboxStackList: View {
 }
 
 struct InboxStackTab: View {
+  @State private var path = NavigationPath()
+  var body: some View {
+    // the path argument is not the stack's content
+    NavigationStack(path: Binding(get: { path }, set: { path = $0 })) {
+      InboxStackList()
+    }
+  }
+}
+
+// A tab whose stack content is written inline is the screen; the stack hosts no other screen.
+struct OutboxInlineTab: View {
   var body: some View {
     NavigationStack {
+      List { Text("sent") }
       InboxStackList()
     }
   }
@@ -18,13 +30,27 @@ struct InboxTabsView: View {
   var body: some View {
     TabView {
       InboxStackTab().tabItem { Text("inbox") }
-      Text("other").tabItem { Text("other") }
+      OutboxInlineTab().tabItem { Text("outbox") }
     }
   }
 }
 
-// A paged TabView is a pager inside its parent, not a tab container.
+// A paged TabView is a pager inside its parent, not a tab container; with inline pages it is not a navigator at all.
+struct TipPage: View {
+  var body: some View { Text("tip") }
+}
+
 struct TipsPager: View {
+  var body: some View {
+    TabView {
+      TipPage()
+      TipPage()
+    }
+    .tabViewStyle(.page)
+  }
+}
+
+struct InlinePager: View {
   var body: some View {
     TabView {
       Text("one")
@@ -36,7 +62,7 @@ struct TipsPager: View {
 
 struct TipsHostView: View {
   var body: some View {
-    VStack { TipsPager() }
+    VStack { TipsPager(); InlinePager() }
   }
 }
 
@@ -51,11 +77,43 @@ struct ReceiptWrapper: View {
   }
 }
 
+// Not passed on: a container generic over its content, and a view other UI reuses as a part.
+struct CardFrame<Content: View>: View {
+  var content: () -> Content
+  var body: some View { VStack { content() } }
+}
+
+struct CardWrapper: View {
+  var body: some View {
+    CardFrame { Text("card") }
+  }
+}
+
+struct AvatarImage: View {
+  var body: some View { Text("avatar") }
+}
+
+struct AvatarWrapper: View {
+  var body: some View {
+    AvatarImage()
+  }
+}
+
+struct ProfileHeader: View {
+  var body: some View {
+    HStack { AvatarImage(); Text("name") }
+  }
+}
+
 struct ReceiptLauncherView: View {
   @State private var shown = false
+  @State private var card = false
+  @State private var avatar = false
   var body: some View {
     Button("receipt") { shown = true }
       .sheet(isPresented: $shown) { ReceiptWrapper() }
+      .sheet(isPresented: $card) { CardWrapper() }
+      .sheet(isPresented: $avatar) { AvatarWrapper() }
   }
 }
 

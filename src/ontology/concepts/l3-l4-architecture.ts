@@ -34,7 +34,7 @@ export const L3_CONCEPTS: Concept[] = [
     definition: "A SwiftUI view constructed as the destination of NavigationLink, the content of .navigationDestination, .sheet, .fullScreenCover or .popover, a NavigationStack / TabView root, or a WindowGroup root.",
     parents: ["ios.arch.screen"], detection: [S("the view is the target of an ios.swiftui navigation / hosting edge")], classifiers: ["ios.arch.screens"],
     examples: ["NavigationLink(destination: CountryDetails(country: c))", ".sheet(item: $route) { ReportView(...) }"],
-    notes: "A view inside the destination's body is a component, not a screen. A destination that is only a thin wrapper (its body is one other view) passes the screen to that view.",
+    notes: "A view inside the destination's body is a component, not a screen. A destination that is only a thin wrapper (its body is one other view) passes the screen to that view, unless that view is a container generic over its View content (it lays out what it is given) or other UI also renders it as a part (a reused component the screen shows).",
   }),
   arch({
     id: "ios.arch.screen.view-controller", name: "Shown view controller",
@@ -63,8 +63,8 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.container.navigation-stack", name: "iOS navigation stack container",
-    definition: "A UINavigationController subclass, or a SwiftUI view whose body root is NavigationStack / NavigationView and that hosts other screens.",
-    parents: [], detection: [R("UINavigationController supertype"), S("body root call is NavigationStack / NavigationView")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UINavigationController subclass, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens.",
+    parents: [], detection: [R("UINavigationController supertype"), S("body root call is NavigationStack / NavigationView whose first content (not its arguments) constructs a project view")], classifiers: ["ios.arch.containers"], examples: [],
   }),
   arch({
     id: "ios.arch.container.tabs", name: "iOS tab container",
@@ -78,8 +78,8 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.container.pager", name: "iOS pager container",
-    definition: "A UIPageViewController subclass (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style.",
-    parents: [], detection: [R("UIPageViewController supertype"), S("body root call is TabView with .tabViewStyle(.page) / PageTabViewStyle()")], classifiers: ["ios.arch.containers"], examples: ["TabView { recentPage; followedPage }.tabViewStyle(.page)"],
+    definition: "A UIPageViewController subclass (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages).",
+    parents: [], detection: [R("UIPageViewController supertype"), S("body root call is TabView with .tabViewStyle(.page) / PageTabViewStyle() hosting project views")], classifiers: ["ios.arch.containers"], examples: ["TabView { PrintersView(); CamerasView() }.tabViewStyle(.page)"],
   }),
 
   // ---- state ---------------------------------------------------------------------------------------------

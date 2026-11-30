@@ -9,6 +9,7 @@ import { DATA_API } from "../frameworks.js";
 import { parseTypeText, type TypeSym } from "../symbols.js";
 import { findMember, localBinding } from "./language.js";
 import { ev } from "./structure.js";
+import type { SRef } from "../syntax/types.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 const obj = (f: Finding) => (f.fact as EdgeFact).object;
@@ -41,6 +42,34 @@ function isHostingSubclassOf(ctx: Ctx, host: string, view: string): boolean {
     return r?.id === view;
   });
 }
+/** A view generic over its View content (`Wrapper<Content: View>`): it lays out what it is given, the screen is that content. */
+const isContentContainer = (t: TypeSym) => /\b\w+\s*:\s*(any\s+|some\s+)?View\b/.test(t.gen ?? "");
+/** Other UI (not `except`, previews or tests) renders `child` as a part of its body: a reused component, not a screen. */
+function reusedAsPart(ctx: Ctx, child: string, except: string): boolean {
+  return ctx.edges("ios.swiftui.body-child", { to: child }).some((f) => {
+    const { sym } = ctx.facts;
+    const o = sym.memberById.get(subj(f))?.owner ?? subj(f), t = sym.typeById.get(o);
+    return o !== except && o !== child && !!t && !inTests(ctx, t) && !ctx.hasLabel(o, "ios.swiftui.preview-provider");
+  });
+}
+/**
+ * The direct children of the body's root call in source order, each resolved to a project view or not:
+ * `NavigationStack { FeedView() }` hosts FeedView; `NavigationView { List { ... } }` writes its content inline.
+ */
+/** Content of a call's closure: constructions, and the view's own builders by bare name (not arguments such as
+ * `NavigationStack(path: Binding(...))`, nor modifiers, whose qualifier is the expression they modify). */
+const isContent = (r: SRef) => !r.arg && (r.k === "construct" || ((r.k === "prop" || r.k === "call") && !r.q && !r.n.startsWith("$")));
+function rootChildren(ctx: Ctx, t: TypeSym): (string | undefined)[] {
+  const { sym } = ctx.facts;
+  const body = t.members.find((m) => m.kind === "var" && m.name === "body" && m.decl.bodyRoot);
+  if (!body) return [];
+  const refs = (ctx.facts.files.get(body.file)?.refs ?? []).filter((r) => r.d === body.decl.i && r.path?.length === 1 && r.path[0] === body.decl.bodyRoot && isContent(r));
+  refs.sort((a, b) => a.l - b.l || a.c - b.c);
+  return refs.map((r) => {
+    const res = r.k === "construct" ? sym.resolveAt(body.file, r.l, r.c, r.n, r.q, r.d) : undefined;
+    return res && !res.external && isView(ctx, res.id) ? res.id : undefined;
+  });
+}
 /** The body's TabView is paged (`.tabViewStyle(.page)` / `PageTabViewStyle()`): swipeable pages, not tabs. */
 function pagedBody(ctx: Ctx, t: TypeSym): boolean {
   const body = t.members.find((m) => m.kind === "var" && m.name === "body" && m.decl.bodyRoot);
@@ -65,10 +94,12 @@ export const containers: Classifier<IosFacts> = {
       // a view that hosts tabs is a tab container wherever its TabView is written (body root or a builder property)
       if (t.bodyRoot !== "TabView" && ctx.edges("ios.swiftui.tab", { from: t.id }).length >= 2) { ctx.label(t.id, "ios.arch.container.tabs", 0.9, e("hosts two or more tabs")); continue; }
       if (!t.bodyRoot) continue;
-      if (t.bodyRoot === "TabView" && pagedBody(ctx, t)) ctx.label(t.id, "ios.arch.container.pager", 0.9, e("body root TabView with the page style"));
+      // a stack or pager is a navigator when it hosts project views; with its content written inline the view is the
+      // screen (or part) that has a stack or pages, not a navigator over other screens
+      if (t.bodyRoot === "TabView" && pagedBody(ctx, t)) { if (rootChildren(ctx, t).some(Boolean)) ctx.label(t.id, "ios.arch.container.pager", 0.9, e("body root TabView with the page style hosting project views")); }
       else if (t.bodyRoot === "TabView") ctx.label(t.id, "ios.arch.container.tabs", 0.95, e("body root TabView"));
       else if (t.bodyRoot === "NavigationSplitView") ctx.label(t.id, "ios.arch.container.split", 0.9, e("body root NavigationSplitView"));
-      else if ((t.bodyRoot === "NavigationStack" || t.bodyRoot === "NavigationView") && !shown.has(t.id) && ctx.edges("ios.swiftui.stack-root", { from: t.id }).length) ctx.label(t.id, "ios.arch.container.navigation-stack", 0.85, e(`body root ${t.bodyRoot} hosting a project view`));
+      else if ((t.bodyRoot === "NavigationStack" || t.bodyRoot === "NavigationView") && !shown.has(t.id) && rootChildren(ctx, t)[0] && ctx.edges("ios.swiftui.stack-root", { from: t.id }).length) ctx.label(t.id, "ios.arch.container.navigation-stack", 0.85, e(`body root ${t.bodyRoot} whose root is a project view`));
     }
   },
 };
@@ -115,6 +146,7 @@ export const screens: Classifier<IosFacts> = {
     for (const f of ctx.edges("build.principal-class")) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", 0.95, [fromEvidence(f, "extension principal class")], f);
     // 3. hosted SwiftUI roots of shown hosting controllers
     for (const [file, fl] of facts.files) for (const s of fl.sites) {
+      if (facts.testFiles.has(file)) continue; // a test hosting a view does not show a screen
       if (![".pushViewController", ".present", ".show", ".showDetailViewController", "=rootViewController", "UINavigationController", ".setViewControllers"].includes(s.callee) && !/^\.(push|present|show)/.test(s.callee)) continue;
       const a = s.args.find((x) => !x.label || x.label === "_" || x.label === "rootViewController") ?? s.args[0];
       if (!a) continue;
@@ -146,7 +178,8 @@ export const screens: Classifier<IosFacts> = {
       if (!isView(ctx, id)) continue;
       const kids = ctx.edges("ios.swiftui.body-child", { from: id }).filter((f) => !f.attrs?.conditional);
       const t = sym.typeById.get(id)!;
-      if (kids.length === 1 && t.members.filter((m) => m.kind === "var" && m.decl.computed && m.name !== "body").length === 0 && t.bodyRoot && sym.typeById.get(obj(kids[0]!))?.name === t.bodyRoot) {
+      const child = kids.length === 1 ? sym.typeById.get(obj(kids[0]!)) : undefined;
+      if (child && t.members.filter((m) => m.kind === "var" && m.decl.computed && m.name !== "body").length === 0 && t.bodyRoot && child.name === t.bodyRoot && !isContentContainer(child) && !reusedAsPart(ctx, child.id, id)) {
         mark(obj(kids[0]!), "ios.arch.screen.swiftui-destination", Math.min(conf, 0.8), [ev(t.file, t.line, "the screen's body is this single view (thin wrapper)", t.name)], kids[0]);
       }
       for (const f of ctx.edges("ios.swiftui.wraps-uikit", { from: id })) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.wrapped-controller", Math.min(conf, 0.85), [fromEvidence(f, "controller of a screen representable")], f);

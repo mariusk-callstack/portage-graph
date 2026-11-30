@@ -135,7 +135,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("InboxStackTab", "app.navigator.stack")).toBe(true);
     expect(has("TipsPager", "app.navigator.pager")).toBe(true);
     expect(has("TipsPager", "app.navigator.tabs")).toBe(false);
+    expect(has("InlinePager", "app.navigator.pager")).toBe(false); // inline pages: a part with pages
+    expect(has("InlinePager", "app.component")).toBe(true);
+    expect(has("OutboxInlineTab", "app.navigator.stack")).toBe(false); // the stack's root is written inline
+    expect(has("OutboxInlineTab", "app.screen")).toBe(true);
     expect(has("ReceiptContent", "app.screen")).toBe(true); // the single child of a presented thin wrapper
+    expect(has("CardWrapper", "app.screen")).toBe(true);
+    expect(has("CardFrame", "app.screen")).toBe(false); // generic over its content
+    expect(has("AvatarImage", "app.screen")).toBe(false); // reused as a part by ProfileHeader
     expect(has("FilterHeaderView", "app.screen")).toBe(false); // embedded with addChild
     expect(has("FilterHeaderView", "app.component")).toBe(true);
     expect(has("FilterSheetView", "app.screen")).toBe(true); // presented through a local name

@@ -56,6 +56,7 @@ struct Ref: Encodable {
   var cond: Bool? = nil
   var lbl: String? = nil // argument labels for calls: "for:animated:"
   var pp: Bool? = nil // inside an #if clause: the compiler may not have built it, so the index can be silent
+  var arg: Bool? = nil // inside a parenthesized argument of the innermost call in `path` (not its trailing closures)
 }
 struct Arg: Encodable {
   var label: String?
@@ -483,7 +484,7 @@ final class Extractor: SyntaxVisitor {
   override func visit(_ n: MacroExpansionExprSyntax) -> SyntaxVisitorContinueKind { out.macros.append(Macro(n: n.macroName.text, l: pos(n).0, d: curDecl)); return .visitChildren }
 
   // ---- region / path / conditional of a node inside a declaration ----
-  struct Context { var region: String?; var path: [String]; var cond: Bool }
+  struct Context { var region: String?; var path: [String]; var cond: Bool; var arg: Bool = false }
 
   /// Where a call is reported: the member name for `base.member(...)` (a modifier chain starts many lines earlier).
   func callPos(_ f: FunctionCallExprSyntax) -> (Int, Int) {
@@ -509,6 +510,7 @@ final class Extractor: SyntaxVisitor {
   /// Walk from a node up to its declaration boundary, collecting the enclosing constructions, the region and conditionality.
   func context(_ node: Syntax) -> Context {
     var path: [String] = []
+    var inArg: Bool? = nil // for the innermost call recorded in path
     var region: String? = nil
     var cond = false
     var child = node
@@ -524,7 +526,10 @@ final class Extractor: SyntaxVisitor {
         let inArgs = f.arguments.contains { $0.id == el.id } || f.trailingClosure?.id == child.id || f.additionalTrailingClosures.contains { $0.id == el.id }
         if inArgs {
           // constructions and modifiers whose arguments contain the node: NavigationStack › List, .sheet2, .overlay
-          if isUpper(name) || name.hasPrefix(".") { path.append(name) }
+          if isUpper(name) || name.hasPrefix(".") {
+            path.append(name)
+            if inArg == nil { inArg = f.arguments.contains { $0.id == el.id } }
+          }
           if region == nil {
             var label: String? = nil
             if let a = f.arguments.first(where: { $0.id == el.id }) { label = a.label?.text }
@@ -555,7 +560,7 @@ final class Extractor: SyntaxVisitor {
       child = x
       p = x.parent
     }
-    return Context(region: region, path: path.reversed(), cond: cond)
+    return Context(region: region, path: path.reversed(), cond: cond, arg: inArg ?? false)
   }
 
   // ---- references ----
@@ -574,6 +579,7 @@ final class Extractor: SyntaxVisitor {
       r.r = ctx.region
       r.path = ctx.path.isEmpty ? nil : ctx.path
       r.cond = ctx.cond ? true : nil
+      if ctx.arg { r.arg = true }
     }
     out.refs.append(r)
   }
@@ -673,7 +679,7 @@ final class Extractor: SyntaxVisitor {
     let ctx = context(Syntax(node))
     if ctx.path.isEmpty && ctx.region == nil && !isStatementRoot(node) { return }
     let (l, c) = pos(node)
-    out.refs.append(Ref(d: curDecl, n: name, k: "prop", l: l, c: c, q: base, r: ctx.region, path: ctx.path.isEmpty ? nil : ctx.path, cond: ctx.cond ? true : nil))
+    out.refs.append(Ref(d: curDecl, n: name, k: "prop", l: l, c: c, q: base, r: ctx.region, path: ctx.path.isEmpty ? nil : ctx.path, cond: ctx.cond ? true : nil, arg: ctx.arg ? true : nil))
   }
 
   override func visit(_ n: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
