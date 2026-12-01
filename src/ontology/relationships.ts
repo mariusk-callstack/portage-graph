@@ -22,7 +22,7 @@ export const RELATIONSHIPS: RelationshipType[] = [
   // =========================== L4 unified (roots) ===========================
   l4({
     id: "app.depends-on", transitive: true, family: "architecture", name: "depends on",
-    definition: "A needs B to build or run. The most general dependency; every structural, language and framework dependency refines it, at its own level (target → target, type → type).",
+    definition: "A needs B to build or run. The most general application-level dependency: every platform and unified dependency refines it, at its own level (target → target, type → type). Core source relationships (lang.*, build.*) do not: they form the source graph's own tree under lang.depends-on, and reach the unified graph only through a platform reading of them (source feeds platform feeds unified). A query for every dependency asks both roots.",
     source: K("target", "module", "file", "type", "function", "property", "resource"), target: K("target", "module", "file", "type", "function", "property", "enum-case", "resource", "external"),
     classifiers: ["unify.relationships"], examples: [],
     notes: "DEPENDS_ON exists at several abstraction levels; the endpoints' kinds say which. Query by parent to get all.",
