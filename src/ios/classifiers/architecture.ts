@@ -423,7 +423,7 @@ export const dependencies: Classifier<IosFacts> = {
 /** Reach: types only test code references, and types nothing references (iOS reading of the source graph). */
 export const reach: Classifier<IosFacts> = {
   id: "ios.arch.reach",
-  after: ["ios.arch.dependencies", "swift.dynamic-references", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated", "ios.notifications", "ios.ui.events", "ios.entitlements.usage"],
+  after: ["ios.arch.dependencies", "swift.dynamic-references", "swift.concurrency", "ios.ib.storyboard", "ios.manifest.plist", "ios.rule.framework-supertypes", "ios.rule.framework-attributes", "swift.rule.conformance", "ios.fs.generated", "ios.notifications", "ios.ui.events", "ios.entitlements.usage"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;

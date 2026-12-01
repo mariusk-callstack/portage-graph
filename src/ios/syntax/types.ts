@@ -46,6 +46,8 @@ export interface SRef {
   arg?: boolean;
   /** A call inside an `await` expression of the same statement (not of a nested closure). */
   aw?: boolean;
+  /** An awaited call written inside a closure (which may run on another actor than its declaration). */
+  cl?: boolean;
 }
 export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean; /** alternatives (a ternary, `??`) as a value chain */ ch?: SStep[] }
 export interface SSite { d: number; callee: string; base?: string; l: number; c: number; args: SArg[]; r?: string }

@@ -151,6 +151,12 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "AST", alternatives: [], reliability: "exact", limitations: ["Names assembled from pieces are reported, never resolved.", "Unresolved names need an index (without one every SDK name would look unresolved)."], status: "implemented",
   },
   {
+    id: "swift.concurrency", name: "Concurrency", purpose: "Awaited calls that can suspend (an async callee, or a hop into another declared isolation) with both sides' declared isolation, and code that starts unstructured or detached tasks.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { facts: ["calls inside await (swift-syntax)", "async declarations, isolation attributes and modifiers", "Task call sites"], labels: [], relationships: ["lang.calls"] },
+    strategy: "AST", alternatives: [{ strategy: "index", note: "the index does not record await or isolation" }], reliability: "high",
+    limitations: ["Isolation inherited through protocols or superclasses, and the build's default actor isolation, are not followed: `crosses` is stated only where both sides declare theirs.", "async let and implicitly awaited calls are not recorded."], status: "implemented",
+  },
+  {
     id: "swift.rule.conformance", name: "Standard-library conformances", purpose: "Codable, Error, Identifiable, Sendable, NSObject exposure from the transitive supertype closure.",
     layers: ["L1.language"], scope: "ios", target: "node", method: "rule", group: "rules", inputs: { ...NONE, labels: [], relationships: ["lang.specializes"] },
     strategy: "framework-rules", alternatives: [], reliability: "high", limitations: ["Synthesised conformances (e.g. enums without associated values are Hashable) are not labels."], status: "implemented",

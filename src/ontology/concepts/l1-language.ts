@@ -52,7 +52,7 @@ export const L1_CONCEPTS: Concept[] = [
     appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute main / UIApplicationMain on the type" }],
     classifiers: ["swift.syntax.decls"], examples: ["@main struct IceCubesApp: App"],
   },
-  // ---- concurrency: isolation, Sendable, async (as written; isolation inherited through protocols, superclasses
+  // ---- concurrency: isolation, Sendable, async, tasks (as written; isolation inherited through protocols, superclasses
   // or the build's default actor isolation is not followed) ----
   {
     id: "swift.global-actor", layer: "L1.language", scope: "ios", name: "Global-actor isolated",
@@ -80,6 +80,18 @@ export const L1_CONCEPTS: Concept[] = [
     id: "swift.async", layer: "L1.language", scope: "ios", name: "Async function", definition: "A function or initializer declared `async`: calling it is a suspension point (it must be awaited).",
     appliesTo: ["function"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "the async effect specifier of the function signature" }],
     classifiers: ["swift.syntax.decls"], examples: ["func loadTimeline() async throws -> [Status]"],
+  },
+  {
+    id: "swift.creates-task", layer: "L1.language", scope: "ios", name: "Creates a task",
+    definition: "Code that starts an unstructured task (`Task { }`, `Task(priority:) { }`): the task's body runs concurrently with the code after it, isolated like the code that creates it.",
+    appliesTo: ["type", "function", "property", "file"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "a call of Swift's Task initializer with an operation closure (not a project type named Task)" }],
+    classifiers: ["swift.concurrency"], examples: ["Task { await viewModel.refresh() }"],
+  },
+  {
+    id: "swift.creates-detached-task", layer: "L1.language", scope: "ios", name: "Creates a detached task",
+    definition: "Code that starts a detached task (`Task.detached { }`): its body runs concurrently and on no actor, whatever the creating code's isolation.",
+    appliesTo: ["type", "function", "property", "file"], parents: ["swift.creates-task"], detection: [{ method: "syntax", reliability: "exact", how: "a call of Task.detached with an operation closure" }],
+    classifiers: ["swift.concurrency"], examples: ["Task.detached(priority: .background) { try await store.compact() }"],
   },
   {
     id: "swift.objc-exposed", layer: "L1.language", scope: "ios", name: "Objective-C exposed", definition: "A Swift declaration visible to the Objective-C runtime. A class annotated @objc / @objcMembers or inheriting from NSObject; a member annotated @objc (or @IBAction, @IBOutlet, @IBInspectable, @IBSegueAction, @NSManaged, which imply it), declared in an @objc extension, in an @objcMembers class, or a requirement of an @objc protocol.",

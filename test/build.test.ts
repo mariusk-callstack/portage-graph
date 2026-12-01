@@ -503,6 +503,20 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.store.hasLabel("f:MiniApp/ThumbnailCache#image(for:)", "swift.async")).toBe(true);
     expect(r.store.hasLabel("f:MiniApp/ThumbnailCache#store(_:for:)", "swift.async")).toBe(false);
   });
+  it("PG-066 awaited calls that can suspend, with both sides' declared isolation", () => {
+    const aw = (from: string, to: string) => r.store.edges("swift.awaits", { from: `f:MiniApp/${from}`, to: `f:MiniApp/${to}` }).map((f) => f.attrs);
+    expect(aw("GalleryModel#load(_:)", "ThumbnailCache#image(for:)")).toEqual([{ async: true, isolation: "actor ThumbnailCache", from: "MainActor", crosses: true }]);
+    expect(aw("GalleryModel#load(_:)", "ThumbnailCache#store(_:for:)")).toEqual([{ isolation: "actor ThumbnailCache", from: "MainActor", crosses: true }]); // a synchronous hop
+    expect(aw("GalleryModel#load(_:)", "AuditLog#persist(_:)")).toEqual([{ isolation: "StorageActor", from: "MainActor", crosses: true }]);
+    expect(aw("GalleryModel#load(_:)", "ThumbnailCache#key(for:)")).toEqual([]); // nonisolated and not awaited
+    // inside a task closure the caller's isolation is not the declaration's: not stated
+    expect(aw("GalleryModel#refresh(_:)", "GalleryModel#load(_:)")).toEqual([{ async: true, isolation: "MainActor" }]);
+  });
+  it("PG-067 code that starts tasks", () => {
+    expect(r.store.hasLabel("f:MiniApp/GalleryModel#refresh(_:)", "swift.creates-task")).toBe(true);
+    expect(r.store.hasLabel("f:MiniApp/GalleryModel#refresh(_:)", "swift.creates-detached-task")).toBe(true);
+    expect(r.store.hasLabel("f:MiniApp/GalleryModel#load(_:)", "swift.creates-task")).toBe(false);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

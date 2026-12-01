@@ -10,11 +10,12 @@ import { backNavigation } from "./back.js";
 import { delegateWiring, ioFacilities } from "./wiring.js";
 import { notifications, uiEvents } from "./events.js";
 import { objcIndexReferences, objcTextReferences } from "./objc-index.js";
+import { concurrency } from "./concurrency.js";
 
 /** The built-in iOS classifiers. Order is decided by `after` (topological), not by this list. */
 export const IOS_CLASSIFIERS: Classifier<IosFacts>[] = [
   fsFiles, fsGenerated, fsTests, manifestSwiftpm, manifestXcode, manifestPlist, projectKind, resourceContents, entitlementUsage, intentHandlers,
-  syntaxDecls, macroExpansion, indexMacros, indexSymbols, objcDecls, objcTextReferences, objcIndexReferences, syntaxSupertypes, indexRelations, syntaxReferences, indexReferences, conformanceRule, dynamicReferences,
+  syntaxDecls, macroExpansion, indexMacros, indexSymbols, objcDecls, objcTextReferences, objcIndexReferences, syntaxSupertypes, indexRelations, syntaxReferences, indexReferences, conformanceRule, dynamicReferences, concurrency,
   frameworkSupertypes, frameworkAttributes, frameworkMembers, interfaceBuilder,
   swiftuiComposition, swiftuiNavigation, swiftuiState, uikitComposition, uikitNavigation, backNavigation, delegateWiring, ioFacilities, injection, tcaRules, deeplinks, uiEvents, notifications,
   containers, screens, stateHolders, coordinators, flow, dataRoles, services, diContainers, tests, namingRoles, dependencies, reach, errors,
