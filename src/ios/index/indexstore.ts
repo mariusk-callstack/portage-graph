@@ -33,6 +33,14 @@ export function usrWithoutModule(usr: string): string | undefined {
   return m[1] + usr.slice(m[0].length + len);
 }
 
+/**
+ * The form of a USR a node keeps as its secondary key: without its module where the USR starts with one (Swift `s:`,
+ * `@objc` `c:@M@…`), as the cross-target join above uses it, so a declaration compiled into two targets, or moved to
+ * another target, keeps one key; other USRs (Objective-C `c:objc(cs)…`, C, members of extensions of SDK types) as
+ * they are. The readable id carries the module, so (module, key) stays unique where the key alone may not be.
+ */
+export const usrKey = (usr: string): string => usrWithoutModule(usr) ?? usr;
+
 export function usrModule(usr: string): string | undefined {
   const c = /^c:@M@([^@]+)@/.exec(usr);
   if (c) return c[1];

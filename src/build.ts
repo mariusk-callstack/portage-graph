@@ -195,7 +195,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const before = out && opts.delta && previous ? (await readSnapshot(join(out, "graph.ndjson"))).graph : undefined;
   if (out && !opts.out) ensureGitignore(root);
   const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
-  if (out && before) { const d = diffGraphs(before, graph, previous!.revision ?? 0, header.revision); writeFileSync(join(out, "delta.ndjson"), deltaToNdjson(d)); log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}`); }
+  if (out && before) { const d = diffGraphs(before, graph, previous!.revision ?? 0, header.revision); writeFileSync(join(out, "delta.ndjson"), deltaToNdjson(d)); log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length} renamed ${d.nodes.renamed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}`); }
   return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings, reads: run.reads, undeclaredReads: run.undeclaredReads };
 }
 

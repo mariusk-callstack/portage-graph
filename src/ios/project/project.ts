@@ -34,9 +34,13 @@ export interface Target {
   sceneDelegateClass?: string;
   mainStoryboard?: string;
   urlSchemes: string[];
+  /** Headers the target installs, with their visibility: Xcode `Public` / `Private` header attributes (else project), SwiftPM: under `publicHeadersPath` (default `include/`) public. */
+  headers?: { file: string; visibility: HeaderVisibility }[];
 }
 
-export interface PackageInfo { path: string; name: string; targets: { name: string; type: string; path?: string; dependencies: string[] }[]; products: { name: string; type: string; targets: string[] }[]; dependencies: { url?: string; path?: string; requirement?: string }[]; issues?: string[] }
+export type HeaderVisibility = "public" | "private" | "project";
+
+export interface PackageInfo { path: string; name: string; targets: { name: string; type: string; path?: string; dependencies: string[]; publicHeadersPath?: string }[]; products: { name: string; type: string; targets: string[] }[]; dependencies: { url?: string; path?: string; requirement?: string }[]; issues?: string[] }
 
 export interface ProjectFacts {
   root: string;
@@ -56,6 +60,8 @@ export interface ProjectFacts {
   unclaimedModule: string;
   /** module → modules it may import (from target dependencies), plus itself. */
   moduleDeps: Map<string, Set<string>>;
+  /** Header → its visibility in a framework or library target (the most visible one when several install it): `public` headers are the module's Objective-C interface. */
+  headerVisibility: Map<string, HeaderVisibility>;
   issues: string[];
   timingsMs: Record<string, number>;
 }
@@ -94,8 +100,19 @@ function parseXcodeproj(root: string, projPath: string, issues: string[]): { tar
   for (const [, o] of Object.entries(objects)) {
     if (o.isa !== "PBXNativeTarget") continue;
     const sources: string[] = [], resources: string[] = [];
+    const headers: { file: string; visibility: HeaderVisibility }[] = [];
     for (const phaseId of (o.buildPhases as string[]) ?? []) {
       const phase = get(phaseId);
+      if (phase?.isa === "PBXHeadersBuildPhase") {
+        // header visibility: settings = { ATTRIBUTES = (Public, ); } — Private, or none (Project)
+        for (const bf of (phase.files as string[]) ?? []) {
+          const b = get(bf), ref = b?.fileRef as string | undefined;
+          if (!ref) continue;
+          const attrs = ((b!.settings as { ATTRIBUTES?: string[] } | undefined)?.ATTRIBUTES ?? []).map(String);
+          headers.push({ file: rel(pathOf(ref)), visibility: attrs.includes("Public") ? "public" : attrs.includes("Private") ? "private" : "project" });
+        }
+        continue;
+      }
       const into = phase?.isa === "PBXSourcesBuildPhase" ? sources : phase?.isa === "PBXResourcesBuildPhase" ? resources : undefined;
       if (!into) continue;
       for (const bf of (phase!.files as string[]) ?? []) {
@@ -146,7 +163,7 @@ function parseXcodeproj(root: string, projPath: string, issues: string[]): { tar
       sources: [...new Set(sources)].sort(), resources: [...new Set(resources)].sort(), syncedFolders,
       packageProducts: ((o.packageProductDependencies as string[]) ?? []).map((d) => get(d)?.productName as string).filter(Boolean),
       dependsOnTargets: ((o.dependencies as string[]) ?? []).map((d) => get(get(d)?.target)?.name as string).filter(Boolean),
-      dependsOnProducts: [], urlSchemes: [],
+      dependsOnProducts: [], urlSchemes: [], ...(headers.length ? { headers } : {}),
     };
     if (infoPlist) t.infoPlist = infoPlist;
     if (ent) t.entitlements = ent;
@@ -216,10 +233,13 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
       const inside = (f: string) => f.startsWith(dir + "/") && !packageDirs.some((pd) => pd !== pkg.path && pd.startsWith(pkg.path ? pkg.path + "/" : "") && pd.length > pkg.path.length && f.startsWith(pd + "/"));
       const srcs = files.filter((f) => inside(f) && /\.(swift|m|mm|c|cpp)$/.test(f) && !isManifest(f));
       const res = files.filter((f) => inside(f) && !/\.(swift|m|mm|c|cpp|h)$/.test(f));
+      // C-family headers: those under publicHeadersPath (default include/) are the module's public interface
+      const pub = join(dir, pt.publicHeadersPath ?? "include") + "/";
+      const headers = isTest ? [] : files.filter((f) => inside(f) && /\.(h|hh|hpp)$/.test(f)).map((f) => ({ file: f, visibility: (f.startsWith(pub) ? "public" : "project") as HeaderVisibility }));
       const productType = `package.${pt.type === "regular" || pt.type === "target" ? "library" : pt.type}`;
       targets.push({
         id: `target:${pkg.path || "."}#${pt.name}`, name: pt.name, project: pkg.path || ".", origin: "swiftpm", moduleName: pt.name.replace(/[^A-Za-z0-9_]/g, "_"),
-        productType, xcconfigs: [], sources: srcs, resources: res, syncedFolders: [], packageProducts: [], dependsOnTargets: pt.dependencies, dependsOnProducts: [], urlSchemes: [],
+        productType, xcconfigs: [], sources: srcs, resources: res, syncedFolders: [], packageProducts: [], dependsOnTargets: pt.dependencies, dependsOnProducts: [], urlSchemes: [], ...(headers.length ? { headers } : {}),
       });
     }
   }
@@ -281,6 +301,14 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
     for (const p of tg.packageProducts) { s.add(p.replace(/[^A-Za-z0-9_]/g, "_")); for (const pt of productTargets.get(p) ?? []) s.add(moduleOfTargetName.get(pt) ?? pt); }
   }
 
+  // headers of framework and library targets (an app's headers are no module interface): the most visible wins
+  const RANK: Record<HeaderVisibility, number> = { public: 2, private: 1, project: 0 };
+  const headerVisibility = new Map<string, HeaderVisibility>();
+  for (const tg of targets) {
+    if (!/^(framework|library|package\.library)/.test(tg.productType)) continue;
+    for (const h of tg.headers ?? []) { const cur = headerVisibility.get(h.file); if (!cur || RANK[h.visibility] > RANK[cur]) headerVisibility.set(h.file, h.visibility); }
+  }
+
   const resolvedPins: ProjectFacts["resolvedPins"] = [];
   for (const f of [...files.filter((x) => basename(x) === "Package.resolved"), ...projs.map((p) => relative(root, join(p, "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"))).filter((x) => existsSync(join(root, x)))]) {
     try { for (const p of JSON.parse(readFileSync(join(root, f), "utf8")).pins ?? []) resolvedPins.push({ identity: p.identity, location: p.location, version: p.state?.version }); } catch { /* old format */ }
@@ -289,7 +317,7 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
     root, files, dirs, xcodeprojs: projs.map((p) => relative(root, p)), swiftPackages,
     podspecs: files.filter((f) => f.endsWith(".podspec") || f.endsWith(".podspec.json")),
     xcframeworkScripts: files.filter((f) => /\.(sh|rb|yml|yaml|mk)$|(^|\/)(Makefile|Fastfile)$/.test(f)).filter((f) => { try { return statSync(join(root, f)).size < 512_000 && readFileSync(join(root, f), "utf8").includes("-create-xcframework"); } catch { return false; } }),
-    targets, remotePackages: parsed.flatMap((p) => p.remotePackages), resolvedPins, fileTargets, fileModule, unclaimedModule, moduleDeps, issues,
+    targets, remotePackages: parsed.flatMap((p) => p.remotePackages), resolvedPins, fileTargets, fileModule, unclaimedModule, moduleDeps, headerVisibility, issues,
     timingsMs: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])),
   };
 }

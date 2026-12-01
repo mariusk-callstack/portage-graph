@@ -26,9 +26,9 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
-| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 6 labels, 7 relationships |
+| [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 6 labels, 8 relationships |
 | [`objc.text.references`](#objctextreferences) | L1 | edge | text | objc-text | implemented | 0 labels, 4 relationships |
-| [`objc.index.references`](#objcindexreferences) | L1 | both | index | compiler | implemented | 4 labels, 12 relationships |
+| [`objc.index.references`](#objcindexreferences) | L1 | both | index | compiler | implemented | 4 labels, 13 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 55 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
 | [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
@@ -188,13 +188,13 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## swift.syntax.decls
 
-**Swift declarations** — Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax.
+**Swift declarations** — Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax; the module's public interface (lang.exports of public / open types and members, with @_spi groups and Objective-C visibility).
 
 - Layers: L1.language; scope ios; target both; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: exact; complete for: declarations in parsed Swift files
 - Inputs — facts: swift-syntax tree; labels: —; relationships: —
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
-- Limitations: #if branches are all read (inactive configurations included).
+- Limitations: #if branches are all read (inactive configurations included). Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written.
 - Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.main-actor`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`
 - Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.exports`, `lang.imports`
 
@@ -302,15 +302,15 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## objc.text.decls
 
-**Objective-C reader** — @interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.
+**Objective-C reader** — @interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically; types a framework or library target declares in a Public header are exported (lang.exports).
 
 - Layers: L1.language; scope ios; target both; status **implemented**
 - Method: text; correlation group: `objc-text`; expected reliability: high
 - Inputs — facts: Objective-C sources; labels: —; relationships: —
 - Strategy: text. Alternatives: index (clang's index over the same index store (proposed: exact, needs a build)); AST (libclang (needs header search paths))
-- Limitations: No preprocessor: macros that declare classes are missed. No method bodies: references come from objc.index.references when an index exists.
+- Limitations: No preprocessor: macros that declare classes are missed. No method bodies: references come from objc.index.references when an index exists. Public headers come from Xcode header attributes and SwiftPM publicHeadersPath; a podspec's public_header_files is not read.
 - Emits labels: `objc.type`°, `objc.class`°, `objc.category`°, `objc.protocol`°, `objc.enum`°, `objc.struct`°
-- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.imports`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.exports`, `lang.imports`
 
 ## objc.text.references
 
@@ -325,7 +325,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## objc.index.references
 
-**Objective-C index** — Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method.
+**Objective-C index** — Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method; members a Public header of a framework or library target declares are exported (lang.exports).
 
 - Layers: L1.language; scope ios; target both; status **implemented**
 - Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references in indexed Objective-C files
@@ -333,7 +333,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: index. Alternatives: text (objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build); AST (libclang (needs header search paths))
 - Limitations: Messages to id or through performSelector: are not resolved to a class. C functions and enums declared in the project have no nodes yet.
 - Emits labels: `objc.method`°, `objc.enum-case`°, `objc.function`°, `objc.property`°
-- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`, `lang.exports`
 
 ## ios.rule.framework-supertypes
 

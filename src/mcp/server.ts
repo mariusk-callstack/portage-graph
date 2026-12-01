@@ -159,7 +159,7 @@ export function createTools(live: LiveGraph): Tool[] {
         const d = live.lastDelta;
         if (!d) return { revision: live.revision, delta: null, note: "no rebuild since the first build" };
         const k = Number(a.limit ?? 50), ids = (xs: { id: string }[]) => xs.slice(0, k).map((x) => x.id);
-        return { revision: live.revision, delta: { from: d.fromRevision, to: d.toRevision, nodes: { added: ids(d.nodes.added), updated: ids(d.nodes.updated), removed: d.nodes.removed.slice(0, k) }, edges: { added: ids(d.edges.added), updated: ids(d.edges.updated), removed: d.edges.removed.slice(0, k) } } };
+        return { revision: live.revision, delta: { from: d.fromRevision, to: d.toRevision, nodes: { added: ids(d.nodes.added), updated: ids(d.nodes.updated), removed: d.nodes.removed.slice(0, k), renamed: d.nodes.renamed.slice(0, k).map((x) => ({ from: x.from, to: x.n.id })) }, edges: { added: ids(d.edges.added), updated: ids(d.edges.updated), removed: d.edges.removed.slice(0, k) } } };
       },
     },
     {

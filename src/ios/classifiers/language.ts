@@ -9,6 +9,7 @@ import { DATA_API, externalType } from "../frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
 import { parseTypeText, type MemberSym, type Resolution, type TypeSym } from "../symbols.js";
 import type { SBinding, SDecl, SFile, SRef } from "../syntax/types.js";
+import { accessModel, exportAttrs, exportConstruct } from "../access.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -28,6 +29,7 @@ export const syntaxDecls: Classifier<IosFacts> = {
   id: "swift.syntax.decls",
   run(ctx: Ctx) {
     const { sym, files } = ctx.facts;
+    const access = accessModel(ctx.facts);
     for (const t of sym.types) {
       if (t.language !== "swift") continue;
       const e = [ev(t.file, t.line, `${t.declKind} declaration`)];
@@ -46,8 +48,9 @@ export const syntaxDecls: Classifier<IosFacts> = {
         else ctx.edge(ids.file(p.file), "lang.declares", t.id, 1, [ev(p.file, d.l, "declaration")]);
       }
       if (t.parent && ctx.nodes.has(t.parent)) ctx.edge(t.parent, "lang.has-member", t.id, 1, [ev(t.file, t.line, "nested type")]);
-      // the module's public interface (Swift public / open)
-      if (t.language === "swift" && t.mods.some((x) => x === "public" || x === "open") && ctx.nodes.has(ids.module(t.module))) ctx.edge(ids.module(t.module), "lang.exports", t.id, 1, [ev(t.file, t.line, t.mods.includes("open") ? "open" : "public")]);
+      // the module's public interface (Swift public / open, enclosing types exported too)
+      const x = access.typeExport(t.id);
+      if (x && ctx.nodes.has(ids.module(t.module))) ctx.edge(ids.module(t.module), "lang.exports", t.id, 1, [ev(t.file, t.line, exportConstruct(x))], { attrs: exportAttrs(x) });
     }
     for (const m of sym.members) {
       const d = m.decl;
@@ -64,6 +67,10 @@ export const syntaxDecls: Classifier<IosFacts> = {
       }
       if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e);
       else ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e);
+      // member-level public interface and Objective-C visibility
+      if (access.swiftMemberObjc(m)) ctx.label(m.id, "swift.objc-exposed", 1, [ev(m.file, d.l, "@objc")]);
+      const x = access.swiftMemberExport(m);
+      if (x && ctx.nodes.has(ids.module(m.module))) ctx.edge(ids.module(m.module), "lang.exports", m.id, 1, [ev(m.file, d.l, exportConstruct(x))], { attrs: exportAttrs(x) });
     }
     for (const [file, f] of files) for (const i of f.imports) {
       const mod = i.m.split(".")[0]!;
@@ -112,6 +119,10 @@ export const objcDecls: Classifier<IosFacts> = {
     for (const t of sym.types) {
       if (t.language !== "objc") continue;
       const e = [ev(t.file, t.line, t.declKind === "protocol" ? "@protocol" : t.declKind === "class" ? "@interface" : t.declKind)];
+      // the module's Objective-C interface: declared in a public header of a framework or library target
+      const x = accessModel(ctx.facts).typeExport(t.id);
+      const mod = ids.module(x?.module ?? t.module);
+      if (x && ctx.nodes.has(mod)) ctx.edge(mod, "lang.exports", t.id, 0.95, [ev(x.file, x.line, exportConstruct(x))], { attrs: exportAttrs(x) });
       ctx.label(t.id, t.declKind === "protocol" ? "objc.protocol" : t.declKind === "enum" ? "objc.enum" : t.declKind === "struct" ? "objc.struct" : "objc.class", 0.95, e);
       ctx.edge(ids.file(t.file), "lang.declares", t.id, 0.95, e);
       t.inherits.forEach((s, i) => {

@@ -3,7 +3,10 @@
 // Identity (measured in discovery 2 over 600 emitron commits: path-based ids churn on every file move, positions churn
 // on every edit): SCIP-style module-qualified names plus a kind descriptor. Positions are evidence, never identity.
 // Disambiguators only where two declarations would otherwise collide: parameter types for overloads that share name
-// and argument labels (`[Int]`), then a file suffix (private types or members with one name in one module).
+// and argument labels (`[Int]`), then a file suffix (private types or members with one name in one module). With a
+// compiler index, its USR decides what is one symbol: one USR is one member whatever the spelling, and symbols in one
+// file the spelling cannot tell apart get `{static}`, `{extension}`, `{->Ret}` or their generic / where clauses (Objective-C: `+name` for a class
+// method beside an instance method with the same selector). The USR is kept as a secondary key (`usr`).
 //   type        t:Module/Outer.Inner
 //   function    f:Module/Outer.Inner#name(label:label:)      free function: f:Module/name(label:)
 //               f:Module/Outer.Inner#name(_:)[Int]           overload told apart by parameter types
@@ -37,6 +40,13 @@ export interface GraphNode {
   language?: string;
   /** Declaration kind for types/functions (class, struct, enum, protocol, actor, typealias, method, init, ...). */
   declKind?: string;
+  /**
+   * The compiler's USR, when the index resolved the declaration: a secondary key (the readable id stays primary, as in
+   * SCIP). Module-free where the USR starts with its module (`s:13OptionsPickerC`, `c:@objc(cs)Foo`), so one
+   * declaration compiled into two targets, or moved to another target, keeps it; Objective-C and C USRs as clang gives
+   * them. Unique together with `module`. Deltas use it to tell a rename or move from a removal plus an addition.
+   */
+  usr?: string;
   attrs?: Record<string, unknown>;
 }
 

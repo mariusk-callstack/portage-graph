@@ -54,7 +54,7 @@ export interface ExtractCache {
   /** What the last build reused (for logs and tests). */
   last?: { parsed: number; reusedSyntax: number; index: "read" | "reused" | "none"; stale: number };
 }
-export const CACHE_VERSION = 6; // 2: conditional-code spans; 3: closure-result bindings; 4: event and notification sites; 5-6: event-name initializers, string constants, raw values
+export const CACHE_VERSION = 8; // 2: conditional-code spans; 3: closure-result bindings; 4: event and notification sites; 5-6: event-name initializers, string constants, raw values; 7: attributes and modifiers of subscripts and enum cases; 8: generic and where clauses of functions and initializers
 export const emptyCache = (): ExtractCache => ({ version: CACHE_VERSION, syntax: new Map() });
 
 function storeFingerprint(store: string): string {
@@ -138,16 +138,9 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const resources = readResourceContents(root, project.files);
   timings.objcIb = Math.round(performance.now() - t0);
 
-  t0 = performance.now();
-  const sym = new SymbolTable(project, files, objc);
-  // types Xcode generates from intent definitions: Swift when a target compiling the definition also compiles Swift
-  const swiftTargets = new Set(swiftFiles.flatMap((f) => project.fileTargets.get(f) ?? []));
-  sym.addIntentTypes(resources.intents, (f) => { const ts = project.fileTargets.get(f) ?? []; return ts.length ? (ts.some((t) => swiftTargets.has(t)) ? "swift" : "objc") : (swiftFiles.length ? "swift" : "objc"); });
-  sym.addGenerated(expandMacros(sym, files));
-  timings.symbols = Math.round(performance.now() - t0);
-  log(`macros: ${sym.generated.length} generated declarations (${sym.generatedTypes.length} types)`);
-
   let index: IosFacts["index"];
+  // the index is read before the symbol table: member identity follows the compiler's USRs where it has them
+  let read: { store: string; byFile: Map<string, IOcc[]>; objcByFile: Map<string, IOcc[]>; ms: number } | undefined;
   const objcFiles = project.files.filter((f) => C_FAMILY.test(f)); // Objective-C, C and C++: clang indexes them all
   const objcHashes = new Map(objcFiles.map((f) => [f, hashFile(root, f)]));
   // an explicit store, else the one `prepare` recorded in .portage/ (index data of files changed since then is dropped)
@@ -179,6 +172,24 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
       last.stale = stale.size;
       const objcByFile = new Map<string, IOcc[]>();
       for (const [f, occs] of byFile) if (C_FAMILY.test(f)) { objcByFile.set(f, occs); byFile.delete(f); }
+      read = { store, byFile, objcByFile, ms: performance.now() - t0 };
+    }
+  }
+
+  t0 = performance.now();
+  const sym = new SymbolTable(project, files, objc, read?.byFile);
+  // types Xcode generates from intent definitions: Swift when a target compiling the definition also compiles Swift
+  const swiftTargets = new Set(swiftFiles.flatMap((f) => project.fileTargets.get(f) ?? []));
+  sym.addIntentTypes(resources.intents, (f) => { const ts = project.fileTargets.get(f) ?? []; return ts.length ? (ts.some((t) => swiftTargets.has(t)) ? "swift" : "objc") : (swiftFiles.length ? "swift" : "objc"); });
+  sym.addGenerated(expandMacros(sym, files));
+  timings.symbols = Math.round(performance.now() - t0);
+  log(`macros: ${sym.generated.length} generated declarations (${sym.generatedTypes.length} types)`);
+  { const st = sym.identityStats; log(`identity: ${st.members} Swift members; parameter-type suffixes ${st.typeSuffixed}, file suffixes ${st.fileSuffixed}${read ? `; by spelling alone ${st.bySpelling.typeSuffixed} / ${st.bySpelling.fileSuffixed}, with ${st.bySpelling.mergedDistinct} distinct symbols (USRs) merged into another's id; the index split ${st.splitByUsr}, merged ${st.mergedByUsr}` : ""}`); }
+
+  if (read) {
+    {
+      const { store, byFile, objcByFile } = read;
+      t0 = performance.now() - read.ms;
       sym.attachIndex(byFile);
       sym.attachObjcIndex(objcByFile);
       let n = 0;
@@ -240,6 +251,7 @@ function resourceNodes(res: ResourceContents): GraphNode[] {
 
 function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const { project, sym } = f;
+  const usr = (id: string) => { const u = sym.nodeUsr.get(id); return u ? { usr: u } : {}; };
   nodes.add({ id: ids.workspace(), kind: "workspace", name: basename(f.root) || f.root, attrs: { "build.projectKind": f.kind } });
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });
   // coverage facet: with a compiler index, whether each source file is in it (an unindexed file's facts come from
@@ -257,20 +269,20 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   }
   for (const t of sym.types) {
     const n: GraphNode = { id: t.id, kind: "type", name: t.name, qname: t.q, module: t.module, file: t.file, line: t.line, endLine: t.endLine, language: t.language, declKind: t.declKind,
-      ...(t.generatedBy === "intentdefinition" ? { attrs: { "build.generatedFrom": t.file } } : {}) };
+      ...(t.generatedBy === "intentdefinition" ? { attrs: { "build.generatedFrom": t.file } } : {}), ...usr(t.id) };
     nodes.add(n);
   }
   for (const m of sym.members) {
     nodes.add({
       id: m.id, kind: m.kind === "var" ? "property" : m.kind === "case" ? "enum-case" : "function", name: m.kind === "func" || m.kind === "init" ? (m.sig ?? m.name) : m.name,
-      qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.decl.l, endLine: m.decl.el, language: "swift", declKind: m.kind,
+      qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.decl.l, endLine: m.decl.el, language: "swift", declKind: m.kind, ...usr(m.id),
     });
   }
   for (const m of sym.objcMembers) {
-    nodes.add({ id: m.id, kind: m.kind === "var" ? "property" : m.kind === "case" ? "enum-case" : "function", name: m.name, qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.line, endLine: m.endLine, language: "objc", declKind: m.kind });
+    nodes.add({ id: m.id, kind: m.kind === "var" ? "property" : m.kind === "case" ? "enum-case" : "function", name: m.name, qname: m.ownerQ ? `${m.ownerQ}.${m.name}` : m.name, module: m.module, file: m.file, line: m.line, endLine: m.endLine, language: "objc", declKind: m.kind, ...usr(m.id) });
   }
   for (const g of [...sym.generated, ...sym.indexGenerated]) {
-    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, attrs: { "swift.generated": true, "swift.macro": g.macro, "swift.origin": g.origin ?? "table", ...(g.how ? { "swift.how": g.how } : {}) } });
+    nodes.add({ id: g.id, kind: g.kind, name: g.name, qname: g.qname, module: g.module, file: g.file, line: g.line, endLine: g.line, language: "swift", declKind: g.declKind, ...usr(g.id), attrs: { "swift.generated": true, "swift.macro": g.macro, "swift.origin": g.origin ?? "table", ...(g.how ? { "swift.how": g.how } : {}) } });
   }
   for (const r of resourceNodes(f.resources)) nodes.add(r);
   for (const e of f.resources.entitlements) nodes.add({ id: ids.resource(e.file, e.key), kind: "resource", name: e.key, file: e.file, attrs: { "fs.element": "entitlement", ...(e.values.length ? { "fs.values": e.values.join(" ") } : {}), ...(e.on !== undefined ? { "fs.enabled": e.on } : {}) } });

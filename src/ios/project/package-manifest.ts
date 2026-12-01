@@ -4,7 +4,7 @@
 // manifest (`Package(name:, products:, dependencies:, targets:)` with literals, enum-like members, calls,
 // arrays, top-level `let` constants). Whatever it cannot read becomes an issue, never a guess and never a run.
 
-export interface ManifestTarget { name: string; type: string; path?: string; dependencies: string[] }
+export interface ManifestTarget { name: string; type: string; path?: string; dependencies: string[]; /** C-family targets: the folder of public headers, relative to the target (SwiftPM default `include`) */ publicHeadersPath?: string }
 export interface ManifestProduct { name: string; type: string; targets: string[] }
 export interface ManifestDependency { url?: string; path?: string; requirement?: string }
 export interface ManifestFacts {
@@ -367,7 +367,8 @@ export function parsePackageManifest(source: string, fallbackName: string): Mani
     if (!tName) continue;
     const path = arg(c, "path") ? str(arg(c, "path"), `target ${tName} path`) : undefined;
     const deps = list(arg(c, "dependencies"), `target ${tName} dependencies`).map(targetRefName).filter((d): d is string => !!d);
-    targets.push({ name: tName, type, ...(path ? { path } : {}), dependencies: deps });
+    const publicHeadersPath = arg(c, "publicHeadersPath") ? str(arg(c, "publicHeadersPath"), `target ${tName} publicHeadersPath`) : undefined;
+    targets.push({ name: tName, type, ...(path ? { path } : {}), dependencies: deps, ...(publicHeadersPath ? { publicHeadersPath } : {}) });
   }
 
   const products: ManifestProduct[] = [];

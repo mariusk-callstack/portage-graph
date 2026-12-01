@@ -213,6 +213,14 @@ Inheritance, conformance, references, constructions and calls are claimed by bot
 
 On Kickstarter this produced 42k agreed edges and 4.9k denials.
 
+### 6.3a The public interface
+
+`lang.exports` lists a module's contract member by member (`src/ios/access.ts`), which is what an SDK port goes by:
+- **Swift.** Types and members whose effective access is `public` or `open`, with every enclosing type exported. A member without a modifier takes its extension's access; enum cases and protocol requirements take their type's. `package`, `internal` and narrower are not exported. The edge carries `access`, `spi` (the `@_spi` group of the declaration, its extension or its type: exported to SPI clients only) and `objc` (visible to Objective-C). Members visible to Objective-C also get `swift.objc-exposed`.
+- **Objective-C.** Declarations in a header a framework or library target installs as Public (the Xcode header attribute, or SwiftPM's `publicHeadersPath`, default `include/`). Declarations only in `.m` files or in project / private headers are not exported. Members come from the index, so without one only types are listed.
+
+Measured on Alamofire every one of 1,084 declarations written `public` / `open` is exported, and nothing else apart from enum cases and protocol requirements, which inherit their type's access. On Mantle 73 of 73 method and property declarations in Public headers are exported. On SDWebImage 580 of 624 are; 32 of the missing ones are macOS-only and absent from the iOS index, and 12 belong to a class that shares its name with a protocol, so they merged with the protocol's members. No declaration outside a Public header is exported.
+
 ### 6.4 Framework relationships
 
 Navigation is resolved from destinations, including indirect routes:
@@ -284,6 +292,9 @@ A closure handed to a function of unknown behaviour, a completion handler or a l
 
 **Compiler index across targets.**
 - A file compiled into several targets (an app and its App Clip or watch app) gives each declaration one USR per module, and the index returns one unit's occurrences per file. A USR that differs only in its module (the `s:` and `@objc` `c:@M@` forms) resolves to the same declaration when that is unique.
+- **The USR is a secondary key.** Every type, function, property and enum case the index resolved (Swift and Objective-C) carries `usr`, module-free where the USR starts with its module (the form the cross-target join uses), so one declaration in two targets, or moved to another target, keeps it. The readable id stays primary, as in SCIP.
+  - Member identity follows it: declarations with one USR are one member whatever their spelling (`[Int]` / `Array<Int>`), and distinct USRs that one file would otherwise merge get `{static}`, `{extension}` (a protocol's default implementation beside its requirement), `{->Ret}` or their generic and where clauses (`{<T: P>}`, `{extension ->Int where T == Int}`); an Objective-C class method beside an instance method with the same selector is `+name`. Without an index the spelling decides. On Kickstarter the spelling alone merged 42 distinct symbols, on Wikipedia 68 (and 1 Objective-C class method); the build log's `identity:` line reports these counts.
+  - Deltas match a removed and an added node with the same kind and USR as one node `renamed` (an overload added beside a method, a collision suffix, a move to another target), not a removal plus an addition. A source rename changes the USR too, so it stays a removal plus an addition.
 - A file the index returns empty is not indexed.
 - The complete-index rule never denies a syntax site inside `#if`, because the configuration the index was built with may have compiled it out.
 
