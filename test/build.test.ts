@@ -312,6 +312,11 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("DemoListController", "ios.uikit.push", "ChartAController") && edge("DemoListController", "ios.uikit.push", "ChartBController")).toBe(true);
     expect(edge("FolderController", "ios.uikit.push", "FolderController")).toBe(true);
     expect(edge("EditorSheet", "ios.swiftui.dismiss", "EditorHost")).toBe(true);
+    // PG-021: under a dispatcher sheet's enum case, a view returns to the presenters choosing that case
+    expect(edge("AboutPanel", "ios.swiftui.dismiss", "PanelHostA")).toBe(true);
+    expect(edge("AboutPanel", "ios.swiftui.dismiss", "PanelHostB")).toBe(false);
+    expect(edge("ComposePanel", "ios.swiftui.dismiss", "PanelHostB")).toBe(true); // at a navigation stack's root
+    expect(edge("ComposePanel", "ios.swiftui.dismiss", "PanelHostA")).toBe(false);
   });
   it("delegate wiring, I/O facilities, evidence check and review queue", () => {
     expect(edge("FormController", "ios.uikit.delegate-wired", "PickerController")).toBe(true);

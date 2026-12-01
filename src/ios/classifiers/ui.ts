@@ -263,7 +263,7 @@ function routeTypeOf(facts: IosFacts, file: string, d: number, text: string): Ty
 
 /** For views constructed inside a `switch`, the enum case each one is built under: the nearest `case .name` line above it. */
 const sourceLines = new WeakMap<IosFacts, Map<string, string[]>>();
-function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSym; line?: number }[]): Map<string, TypeSym[]> {
+export function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSym; line?: number }[]): Map<string, TypeSym[]> {
   const cache = sourceLines.get(facts) ?? sourceLines.set(facts, new Map()).get(facts)!;
   let lines = cache.get(file);
   if (!lines) { try { lines = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { lines = []; } cache.set(file, lines); }

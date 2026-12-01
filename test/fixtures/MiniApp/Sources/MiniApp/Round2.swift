@@ -46,6 +46,40 @@ struct EditorHost: View {
     var body: some View { Text("Edit").sheet(isPresented: $editing) { EditorSheet() } }
 }
 
+// a dispatcher sheet: each view under a case returns to the presenters that choose that case
+enum PanelKind: Identifiable {
+    case about, compose(draft: String)
+    var id: String { "panel" }
+}
+struct PanelSheet: View {
+    let kind: PanelKind
+    var body: some View {
+        switch kind {
+        case .about:
+            AboutPanel()
+        case .compose(let draft):
+            NavigationStack { ComposePanel(draft: draft) }
+        }
+    }
+}
+struct AboutPanel: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View { Button("Close") { dismiss() } }
+}
+struct ComposePanel: View {
+    let draft: String
+    @Environment(\.dismiss) private var dismiss
+    var body: some View { Button("Send") { dismiss() } }
+}
+struct PanelHostA: View {
+    @State private var panel: PanelKind?
+    var body: some View { Button("About") { panel = .about }.sheet(item: $panel) { PanelSheet(kind: $0) } }
+}
+struct PanelHostB: View {
+    @State private var panel: PanelKind?
+    var body: some View { Button("Write") { panel = .compose(draft: "") }.sheet(item: $panel) { PanelSheet(kind: $0) } }
+}
+
 // delegate wiring
 protocol PickerDelegate: AnyObject { func picked() }
 

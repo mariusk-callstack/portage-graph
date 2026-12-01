@@ -1,13 +1,15 @@
 // L2 back navigation: where a screen can return the user. Unwind segues name their destination (the controller that
 // declares the unwind action); dismiss / pop and SwiftUI's dismiss action return to whoever showed the screen, which is
 // decided at run time: the targets are the screens the graph knows show it (conditional when there are several).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { Finding } from "../../model/claims.js";
 import type { IosFacts } from "../extract.js";
 import { relationshipDescendants } from "../../ontology/index.js";
 import { localBinding, ownerTypeOf, sourceOf } from "./language.js";
 import { ev } from "./structure.js";
-import { siteSource } from "./ui.js";
+import { caseBranches, siteSource } from "./ui.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 type Back = "dismiss" | "pop" | "pop-to-root";
@@ -43,12 +45,47 @@ export const backNavigation: Classifier<IosFacts> = {
     }
     // a view shown only inside another view's body (a sheet's wrapper view switching over what to show) returns with
     // that view: up to two levels of body-child parents that are themselves shown
-    const parents = new Map<string, string[]>();
-    for (const f of ctx.edges("ios.swiftui.body-child")) { const { subject, object } = f.fact as { subject: string; object: string }; (parents.get(object) ?? parents.set(object, []).get(object)!).push(subject); }
+    // (or at the root of a navigation stack in that body)
+    const parents = new Map<string, { p: string; f: Finding }[]>();
+    for (const type of ["ios.swiftui.body-child", "ios.swiftui.stack-root"]) for (const f of ctx.edges(type)) {
+      const { subject, object } = f.fact as { subject: string; object: string };
+      (parents.get(object) ?? parents.set(object, []).get(object)!).push({ p: subject, f });
+    }
     const presentersOf = (screen: string, depth = 0): { src: string; style: "stack" | "modal" | "other"; f: Finding }[] => {
       const own = shownBy.get(screen);
       if (own?.length || depth >= 2) return own ?? [];
-      return (parents.get(screen) ?? []).flatMap((p) => presentersOf(p, depth + 1)).filter((x) => x.src !== screen);
+      return (parents.get(screen) ?? []).flatMap(({ p, f }) => {
+        const all = presentersOf(p, depth + 1);
+        const sel = selecting(p, f, all);
+        return sel.length ? sel : all;
+      }).filter((x) => x.src !== screen);
+    };
+    // a dispatcher view (`struct Sheet: View { let sheetType: SheetType; var body: some View { switch sheetType {
+    // case .choreForm: ChoreFormView() … } } }`) shows the view under the enum case its presenter chose: of the views
+    // presenting the dispatcher, those that name that case (`sheet = .choreForm(chore: nil)`) and hold a value of
+    // the enum are where the view returns
+    const lines = new Map<string, string[]>();
+    const textOf = (file: string) => { let l = lines.get(file); if (!l) { try { l = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { l = []; } lines.set(file, l); } return l; };
+    const selecting = (dispatcher: string, child: Finding, presenters: { src: string; style: "stack" | "modal" | "other"; f: Finding }[]) => {
+      const t = sym.typeById.get(dispatcher), v = sym.typeById.get((child.fact as { object: string }).object);
+      if (!t || !v || presenters.length < 2) return [];
+      // the enums the dispatcher switches over: nested in it, or the type of one of its properties
+      const enums: { name: string; cases: Set<string> }[] = [];
+      const addEnum = (e: (typeof sym.types)[number] | undefined) => { if (e?.declKind === "enum" && !enums.some((x) => x.name === e.name)) enums.push({ name: e.name, cases: new Set(e.members.filter((m) => m.kind === "case").map((m) => m.name)) }); };
+      for (const x of sym.types) if (x.q.startsWith(`${t.q}.`) && !x.q.slice(t.q.length + 1).includes(".")) addEnum(x);
+      for (const m of t.members) if (m.kind === "var") { const r = sym.propertyType(m); if (r && !r.external) addEnum(sym.typeById.get(r.id)); }
+      if (!enums.length) return [];
+      const e = ctx.claimsOf(child.key).flatMap((c) => c.evidence).find((x) => x.file === t.file || t.parts.some((p) => p.file === x.file));
+      if (!e?.file || !e.line) return [];
+      const names = [...caseBranches(facts, e.file, [{ t: v, line: e.line }]).keys()];
+      const en = enums.find((x) => names.length && names.every((n) => x.cases.has(n)));
+      if (!en) return [];
+      const named = new RegExp(`(?<![\\w.])\\.(?:${names.join("|")})\\b`);
+      return presenters.filter((x) => {
+        const pt = sym.typeById.get(x.src);
+        if (!pt || !pt.members.some((m) => m.kind === "var" && new RegExp(`\\b${en.name}\\b`).test(m.decl.t ?? ""))) return false;
+        return pt.parts.some((p) => { const d = facts.files.get(p.file)?.decls[p.decl]; return !!d && textOf(p.file).slice(d.l - 1, d.el).some((l) => named.test(l.replace(/\/\/.*$/, ""))); });
+      });
     };
     // more than a handful of possible return screens says nothing about where this one goes back to: no edge
     const MAX_DIRECT = 6, MAX_INHERITED = 3;
