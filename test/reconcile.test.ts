@@ -334,6 +334,18 @@ describe("PG-006 relation axioms in reconciliation", () => {
     expect(st2(s, inh("t:A", "t:C"))).toBe("single");
   });
 
+  it("a new superclass candidate does not undo the subject's disjointness denials (inherits vs conforms)", () => {
+    const s = new ClaimStore();
+    const conf: Fact = { kind: "edge", subject: "t:A", type: "lang.conforms", object: "t:B" };
+    s.add({ fact: inh("t:A", "t:B"), classifier: "swift.index.relations", group: "compiler", polarity: "affirm", confidence: 0.99, complete: true, evidence: [{ construct: "t" }] });
+    add2(s, conf, "swift.syntax.supertypes", "syntax", "affirm", 0.85);
+    expect(st2(s, conf)).toBe("denied");
+    add2(s, inh("t:A", "t:C"), "swift.syntax.supertypes", "syntax", "affirm", 0.6);
+    expect(st2(s, conf)).toBe("denied");
+    expect(st2(s, inh("t:A", "t:C"))).toBe("denied");
+    expect(st2(s, inh("t:A", "t:B"))).toBe("single");
+  });
+
   it("acyclic: an inheritance cycle disputes its weakest edge, and the overlay reverts on the next change", () => {
     const s = new ClaimStore();
     add2(s, inh("t:A", "t:B"), "k1", "syntax", "affirm", 0.9);

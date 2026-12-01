@@ -82,7 +82,8 @@ describe("PG-006 relation axioms and rigidity are ontology data", () => {
   it("inherits vs conforms is a declared, symmetric disjointness; inherits is functional and acyclic", () => {
     expect(axiomsOf("lang.inherits")).toMatchObject({ functional: true, acyclic: true, disjointWith: ["lang.conforms"] });
     expect(axiomsOf("lang.conforms")?.disjointWith).toEqual(["lang.inherits"]);
-    expect(axiomsOf("lang.specializes")).toMatchObject({ acyclic: true, transitive: true });
+    expect(axiomsOf("lang.specializes")).toMatchObject({ transitive: true });
+    expect(axiomsOf("lang.specializes")?.acyclic).toBeUndefined(); // `protocol D: VC` with `VC: D` is legal Swift
     expect(ALL_RELS.filter((r) => r.disjointWith?.length).every((r) => r.disjointWith!.every((d) => ALL_RELS.find((x) => x.id === d)?.disjointWith?.includes(r.id)))).toBe(true);
   });
   it("kinds are rigid, roles anti-rigid, query answers derived; no kind refines a role", () => {

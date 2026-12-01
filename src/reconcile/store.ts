@@ -99,13 +99,24 @@ export class ClaimStore {
       else this.findings.delete(key);
       this.constrained.delete(key);
     };
-    for (const key of this.dirty) recompute(key);
+    const dirtyKeys = [...this.dirty];
+    for (const key of dirtyKeys) recompute(key);
     this.dirty.clear();
+    // functional relationships compare every target of the subject: when an edge of a functional type changed, the
+    // subject's other edges of that type are recomputed too, with their pair constraints, before the functional pass
+    const functional = functionalTypes();
+    const fsubjects = new Set<string>();
+    if (functional.length) for (const key of dirtyKeys) {
+      const f = this.claims.get(key)?.[0]?.fact;
+      if (f?.kind === "edge" && functional.some((t) => relationshipAncestors(f.type).includes(t))) fsubjects.add(f.subject);
+    }
+    for (const sbj of fsubjects) for (const k of this.edgeKeysBySubject.get(sbj) ?? []) {
+      const f = this.claims.get(k)?.[0]?.fact as EdgeFact | undefined;
+      if (!f || !functional.some((t) => relationshipAncestors(f.type).includes(t))) continue;
+      pairs.add(`${f.subject}|${f.object}`);
+    }
     for (const n of nodes) for (const k of this.labelKeysByNode.get(n) ?? []) if (this.constrained.has(k)) recompute(k);
     for (const p of pairs) for (const k of this.pairKeys(p)) if (this.constrained.has(k)) recompute(k);
-    // functional relationships compare every target of the subject: recompute the subject's constrained edges first
-    const fsubjects = new Set([...pairs].map((p) => p.split("|")[0]!));
-    for (const sbj of fsubjects) for (const k of this.edgeKeysBySubject.get(sbj) ?? []) if (this.constrained.has(k)) recompute(k);
     for (const n of nodes) this.applyLabelConstraints(n);
     for (const p of pairs) this.applyEdgeConstraints(p);
     for (const sbj of fsubjects) this.applyFunctional(sbj);
