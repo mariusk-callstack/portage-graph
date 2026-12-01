@@ -221,5 +221,45 @@ describe("PG-033 files only macOS targets compile", () => {
     expect(macOnlyFile(p, "Shared/Base.h")).toBe(false);
     expect(macOnlyFile(p, "iOS/Login.h")).toBe(false);
     expect(macOnlyFile(p, "Unclaimed.h")).toBe(false);
+import { readObjcRuntime, readObjcStringConstants } from "../src/ios/objc/runtime.js";
+
+describe("Objective-C runtime sites", () => {
+  it("reads notifications, key-value observing, performed selectors and swizzling with their names, receivers and selectors", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objcrt-"));
+    writeFileSync(join(dir, "A.h"), "@interface Player : NSObject\n@property (nonatomic, strong) AVPlayer *player;\n@end\n");
+    writeFileSync(join(dir, "A.m"), [
+      "static NSString * _Nonnull const kDone = @\"player.done\";",
+      "@implementation Player",
+      "- (void)start {",
+      "  [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(done:) name:kDone object:nil];",
+      "  [[NSNotificationCenter defaultCenter] postNotificationName:@\"player.started\" object:self];",
+      "  [self.player addObserver:self forKeyPath:@\"status\" options:0 context:nil];",
+      "  [self performSelector:@selector(tick:) withObject:nil afterDelay:1];",
+      "  [NSTimer scheduledTimerWithTimeInterval:1 target:self selector:@selector(poll) userInfo:nil repeats:YES];",
+      "}",
+      "- (void)forward:(NSString *)n { [[NSNotificationCenter defaultCenter] postNotificationName:n object:nil]; }",
+      "@end",
+      "@implementation UIViewController (Track)",
+      "+ (void)load {",
+      "  SEL a = @selector(viewWillAppear:);",
+      "  Method o = class_getInstanceMethod(self, a);",
+      "  Method s = class_getInstanceMethod(self, @selector(track_viewWillAppear:));",
+      "  method_exchangeImplementations(o, s);",
+      "}",
+      "- (void)other { method_setImplementation(class_getInstanceMethod([self class], @selector(reloadData)), imp); }",
+      "@end",
+    ].join("\n"));
+    expect(readObjcStringConstants(dir, "A.m").get("kDone")).toBe("player.done");
+    const got = readObjcRuntime(dir, "A.m").map((s) => [s.kind, s.selector, s.name?.literal ?? s.name?.ident ?? s.name?.text, s.sel, s.receiverType, s.original && `${s.original.cls ?? "?"}|${s.original.sel}`, s.replacement?.sel].filter((x) => x !== undefined).join(" "));
+    expect(got).toEqual([
+      "post start player.started",
+      "post forward: n",
+      "observe start kDone done:",
+      "kvo start status AVPlayer",
+      "perform start @selector(tick:) tick: Player",
+      "perform start @selector(poll) poll Player",
+      "swizzle load UIViewController|viewWillAppear: track_viewWillAppear:",
+      "swizzle other ?|reloadData", // an instance method's [self class] may be any subclass
+    ]);
   });
 });

@@ -146,8 +146,8 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Member calls through properties and inferred types are unresolved (recall).", "Same-named types in different modules need the import set."], status: "implemented",
   },
   {
-    id: "swift.dynamic-references", name: "Dynamic references and unresolved names", purpose: "Mark code that reaches things by runtime names, link literal names to the declarations and resources they name, and mark type names the index cannot explain as unresolved instead of guessing them.",
-    layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["call sites of runtime-name APIs", "index occurrences", "resource contents"] },
+    id: "swift.dynamic-references", name: "Dynamic references and unresolved names", purpose: "Mark code that reaches things by runtime names, link literal names to the declarations and resources they name (selectors the runtime performs become calls with dispatch=selector, in Swift and Objective-C), and mark type names the index cannot explain as unresolved instead of guessing them.",
+    layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["call sites of runtime-name APIs", "index occurrences", "resource contents", "Objective-C runtime sites (lexical)"] },
     strategy: "AST", alternatives: [], reliability: "exact", limitations: ["Names assembled from pieces are reported, never resolved.", "Unresolved names need an index (without one every SDK name would look unresolved)."], status: "implemented",
   },
   {

@@ -466,6 +466,16 @@ describe("end to end on a fixture app (syntax only)", () => {
     // a name passed in is an explicit unknown
     expect(r.store.labelFindings(id("LegacySync")).some((f) => (f.fact as { label: string }).label === "swift.dynamic-reference" && f.attrs?.kind === "notification posted")).toBe(true);
   });
+  it("PG-062 a selector the runtime performs is a call (dispatch=selector, an inference)", () => {
+    const calls = (to: string) => r.store.edges("lang.calls", { from: "f:MiniApp/LegacySyncListener#start()", to: `f:MiniApp/LegacySyncListener#${to}` });
+    for (const m of ["flush()", "poll(_:)", "reloadAll()"]) {
+      const c = calls(m);
+      expect(c.length, m).toBe(1);
+      expect(c[0]!.attrs?.dispatch).toBe("selector");
+    }
+    // a selector string that resolved is no longer an unknown
+    expect(r.store.labelFindings("f:MiniApp/LegacySyncListener#start()").some((f) => (f.fact as { label: string }).label === "swift.dynamic-reference" && f.attrs?.name === "reloadAll")).toBe(false);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

@@ -26,6 +26,8 @@ export interface SDecl {
   gen?: string;
   whereClause?: string;
   bodyRoot?: string;
+  /** The function or initializer is declared `async`. */
+  async?: boolean;
 }
 export interface SRef {
   d: number;
@@ -42,6 +44,8 @@ export interface SRef {
   pp?: boolean;
   /** Inside a parenthesized argument of the innermost call in `path`, not its trailing closures. */
   arg?: boolean;
+  /** A call inside an `await` expression of the same statement (not of a nested closure). */
+  aw?: boolean;
 }
 export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean; /** alternatives (a ternary, `??`) as a value chain */ ch?: SStep[] }
 export interface SSite { d: number; callee: string; base?: string; l: number; c: number; args: SArg[]; r?: string }

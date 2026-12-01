@@ -6,9 +6,35 @@ import { ids } from "../../model/nodes.js";
 import type { SFile } from "../syntax/types.js";
 import { ensureExternal, stringTable, type IosFacts } from "../extract.js";
 import { ev } from "./structure.js";
-import { sourceOf } from "./language.js";
+import { findMember, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
+import { parseSelector } from "./events.js";
+import { objcSites } from "./objc-index.js";
+import type { TypeSym } from "../symbols.js";
+import type { SArg, SSite } from "../syntax/types.js";
 
 type Ctx = ClassifierContext<IosFacts>;
+
+/** A Swift call that performs a selector later: the selector argument and the object it is performed on. */
+function performSite(s: SSite): { selector: SArg; receiver?: string; label: string } | undefined {
+  const a0 = s.args[0];
+  const arg = (l: string) => s.args.find((x) => x.label === l);
+  switch (s.callee) {
+    case ".perform":
+      // perform(_:), perform(_:with:), perform(_:with:afterDelay:) — not context.perform { } or a request performer
+      if (!a0 || a0.label || a0.closure || !/^(#selector|NSSelectorFromString|Selector)\(/.test(a0.text.trim())) return undefined;
+      return { selector: a0, ...(s.base ? { receiver: s.base } : {}), label: "_:" };
+    case ".performSelector": {
+      const a = arg("onMainThread") ?? arg("inBackground") ?? arg("on");
+      return a ? { selector: a, ...(s.base ? { receiver: s.base } : {}), label: `${a.label}:` } : undefined;
+    }
+    case ".scheduledTimer": case "Timer": case "Thread": {
+      const sel = arg("selector"), target = arg("target");
+      return sel && target ? { selector: sel, receiver: target.text, label: "target:selector:" } : undefined;
+    }
+    case ".detachNewThreadSelector": { const t = arg("toTarget"); return a0 && t ? { selector: a0, receiver: t.text, label: "_:toTarget:" } : undefined; }
+  }
+  return undefined;
+}
 const KEYWORDS = new Set(["Self", "Any", "AnyObject", "Never", "Type", "Protocol"]);
 /** Generic parameters visible in a declaration: its own and its enclosing declarations' (`<T: View, Value>`). */
 function genericParams(f: SFile, d: number): Set<string> {
@@ -36,18 +62,52 @@ export const dynamicReferences: Classifier<IosFacts> = {
     const nibs = new Map(facts.project.files.filter((f) => f.endsWith(".xib")).map((f) => [f.split("/").pop()!.replace(/\.xib$/, ""), ids.file(f)]));
     const typesByName = (n: string) => sym.types.filter((t) => t.name === n || t.q === n || `${t.module}.${t.q}` === n);
 
+    // selectors the runtime performs later (perform(_:with:afterDelay:), performSelector(onMainThread:…), timers and threads
+    // on a target): a call of the method the selector names on the receiver's class. A #selector literal names it exactly;
+    // a literal selector string (NSSelectorFromString("x")) is matched by selector. Dispatch stays dynamic: an inference.
+    const performed = new Set<string>(); // file:line:literal of selector strings resolved to a method
+    for (const [file, f] of facts.files) for (const s of f.sites) {
+      const p = performSite(s);
+      if (!p) continue;
+      const owner = ownerTypeOf(facts, file, s.d);
+      const text = p.selector.text.trim();
+      const lit = /^(?:NSSelectorFromString|Selector)\(\(?\s*"([\w:]+)"\s*\)?\)$/.exec(text)?.[1];
+      const sel = /^#selector/.test(text) ? parseSelector(text) : lit ? { name: lit.split(":")[0]! } : undefined;
+      if (!sel) continue;
+      const recv = p.receiver?.trim().replace(/^self\./, "");
+      let t: TypeSym | undefined;
+      if (sel.type) { const r = sym.resolveTypeText(sel.type, file, s.d); t = r && !r.external ? sym.typeById.get(r.id) : undefined; }
+      else if (!recv || recv === "self" || recv === "super") t = owner;
+      else if (/^[a-z_]\w*$/.test(recv)) t = typeOfIdent(facts, file, s.d, recv, s.l);
+      const m = t ? findMember(facts, t, sel.name, sel.labels?.replace(/\s+/g, ""), ["func"]) ?? (sel.labels === undefined ? findMember(facts, t, sel.name, undefined, ["func"]) : undefined) : undefined;
+      const src = sourceOf(facts, file, s.d);
+      if (!m || !ctx.nodes.has(src) || !ctx.nodes.has(m.id)) continue;
+      if (lit) performed.add(`${file}:${s.l}:${lit}`);
+      ctx.edge(src, "lang.calls", m.id, 0.9, [ev(file, s, `${s.callee}(${p.label})`, text.slice(0, 80))], { basis: "inference", attrs: { dispatch: "selector" } });
+    }
+    // Objective-C: performSelector:… on a receiver, NSTimer / NSThread targets
+    const objc = objcSites(facts);
+    for (const s of facts.objcRuntime) {
+      if (s.kind !== "perform") continue;
+      const src = objc.source(s);
+      if (!ctx.nodes.has(src)) continue;
+      if (!s.sel) { ctx.label(src, "swift.dynamic-reference", 1, [ev(s.file, s.line, `${s.construct} with a selector known only at run time`, s.name?.text)], { attrs: { kind: "selector by name", ...(s.name?.text ? { name: s.name.text.slice(0, 80) } : {}), resolved: false } }); continue; }
+      const m = s.receiverType ? objc.method(s.receiverType, s.sel) : undefined;
+      if (m && ctx.nodes.has(m)) ctx.edge(src, "lang.calls", m, 0.9, [ev(s.file, s.line, s.construct, s.sel)], { basis: "inference", attrs: { dispatch: "selector" } });
+    }
+
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const a0 = s.args[0];
       const lbl = a0?.label;
       let kind: string | undefined, name: string | undefined, targets: string[] = [], rel = "lang.loads-resource";
       switch (s.callee) {
         case "NSClassFromString": kind = "class by name"; name = literal(a0?.text); targets = name ? typesByName(name).map((t) => t.id) : []; rel = "lang.references-by-name"; break;
-        case "NSSelectorFromString": kind = "selector by name"; name = literal(a0?.text); break;
+        case "NSSelectorFromString": kind = "selector by name"; name = literal(a0?.text); if (name && performed.has(`${file}:${s.l}:${name}`)) kind = undefined; break;
         case ".perform": case ".responds": {
           // NSObject perform(_:with:afterDelay:on:) / responds(to:) with a selector that is not a #selector literal
           // (context.perform { } and request performers are not selector calls)
           const sel = s.callee === ".responds" ? lbl === "to" : !!a0 && !a0.closure && !a0.label && (s.args.some((x) => ["with", "afterDelay", "on", "onThread", "waitUntilDone"].includes(x.label ?? "")) || /Selector/.test(a0.text));
-          if (sel && a0 && !/^#selector/.test(a0.text)) { kind = "selector by name"; name = literal(/NSSelectorFromString\((.*)\)/.exec(a0.text)?.[1]); }
+          if (sel && a0 && !/^#selector/.test(a0.text)) { kind = "selector by name"; name = literal(/NSSelectorFromString\((.*)\)/.exec(a0.text)?.[1]); if (name && performed.has(`${file}:${s.l}:${name}`)) kind = undefined; }
           break;
         }
         case ".value": case ".setValue": { const k = s.args.find((x) => x.label === "forKey" || x.label === "forKeyPath"); if (k) { kind = "key-value coding"; name = literal(k.text); } break; }

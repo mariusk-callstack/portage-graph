@@ -905,7 +905,7 @@ const PRESENT = new Set([".present", ".presentViewController"]);
 
 export const uikitNavigation: Classifier<IosFacts> = {
   id: "ios.uikit.navigation",
-  after: ["ios.rule.framework-supertypes", "swift.index.references", "swift.syntax.references"],
+  after: ["ios.rule.framework-supertypes", "swift.index.references", "swift.syntax.references", "swift.dynamic-references"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     // a pushed / presented hosting controller shows its SwiftUI root view: that view is the target (bridge)

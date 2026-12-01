@@ -43,6 +43,8 @@ struct Decl: Encodable {
   var gen: String? = nil
   var whereClause: String? = nil
   var bodyRoot: String? = nil
+  /// The function or initializer is declared `async`.
+  var async: Bool? = nil
 }
 struct Ref: Encodable {
   var d: Int
@@ -57,6 +59,7 @@ struct Ref: Encodable {
   var lbl: String? = nil // argument labels for calls: "for:animated:"
   var pp: Bool? = nil // inside an #if clause: the compiler may not have built it, so the index can be silent
   var arg: Bool? = nil // inside a parenthesized argument of the innermost call in `path` (not its trailing closures)
+  var aw: Bool? = nil // a call inside an `await` expression of the same statement (not of a nested closure)
 }
 struct Arg: Encodable {
   var label: String?
@@ -163,6 +166,11 @@ let siteCallees: Set<String> = [
   ".addTarget", "UIBarButtonItem", "UITapGestureRecognizer", "UILongPressGestureRecognizer", "UIPanGestureRecognizer", "UISwipeGestureRecognizer",
   "UIPinchGestureRecognizer", "UIRotationGestureRecognizer", "UIScreenEdgePanGestureRecognizer", "UIHoverGestureRecognizer", "CADisplayLink", "UIKeyCommand",
   "UICommand", "Button", ".post", ".addObserver", ".publisher", ".notifications",
+  // key-value observing, selectors performed later (timers, threads), method swizzling through the Objective-C runtime
+  ".observe", ".performSelector", ".scheduledTimer", "Timer", "Thread", ".detachNewThreadSelector",
+  ".method_exchangeImplementations", ".class_replaceMethod", ".method_setImplementation", ".class_getInstanceMethod", ".class_getClassMethod",
+  // unstructured and child tasks
+  "Task", ".detached", ".addTask", ".addTaskUnlessCancelled", ".addDiscardingTask",
 ]
 let siteRegex = try! NSRegularExpression(pattern: "^\\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)[A-Z_]?", options: [])
 let containerCallees: Set<String> = ["NavigationStack", "NavigationView", "NavigationSplitView", "TabView", "WindowGroup", "Window", "DocumentGroup", "Tab", "Settings", "MenuBarExtra"]
@@ -322,6 +330,7 @@ final class Extractor: SyntaxVisitor {
     let i = addDecl("func", n.name.text, n) { d in
       d.params = ps.isEmpty ? nil : ps; d.sig = self.sig(n.name.text, ps); d.ret = n.signature.returnClause?.type.trimmedDescription
       d.attrs = self.attrs(n.attributes); d.mods = self.mods(n.modifiers); d.gen = n.genericParameterClause?.trimmedDescription
+      if n.signature.effectSpecifiers?.asyncSpecifier != nil { d.async = true }
       d.whereClause = n.genericWhereClause?.trimmedDescription
     }
     declStack.append(i); funcDepth.append(true)
@@ -336,6 +345,7 @@ final class Extractor: SyntaxVisitor {
     let i = addDecl("init", "init", n) { d in
       d.params = ps.isEmpty ? nil : ps; d.sig = self.sig("init", ps); d.attrs = self.attrs(n.attributes); d.mods = self.mods(n.modifiers)
       d.gen = n.genericParameterClause?.trimmedDescription; d.whereClause = n.genericWhereClause?.trimmedDescription
+      if n.signature.effectSpecifiers?.asyncSpecifier != nil { d.async = true }
     }
     declStack.append(i)
     for p in n.signature.parameterClause.parameters { typeRefs(p.type, region: nil) }
@@ -778,10 +788,21 @@ final class Extractor: SyntaxVisitor {
     return false
   }
 
+  /// Inside an `await` of the same statement: the nearest await ancestor before a closure, a declaration or a statement boundary.
+  func inAwait(_ node: Syntax) -> Bool {
+    var p = node.parent
+    while let x = p {
+      if x.is(AwaitExprSyntax.self) { return true }
+      if x.is(ClosureExprSyntax.self) || x.is(CodeBlockItemSyntax.self) || x.is(MemberBlockItemSyntax.self) || x.is(FunctionDeclSyntax.self) { return false }
+      p = x.parent
+    }
+    return false
+  }
   func addRef(_ name: String, _ kind: String, _ node: some SyntaxProtocol, q: String? = nil, lbl: String? = nil, withContext: Bool = false) {
     let (l, c) = pos(node)
     var r = Ref(d: curDecl, n: name, k: kind, l: l, c: c, q: q, lbl: lbl)
     if inIfConfig(node) { r.pp = true }
+    if (kind == "call" || kind == "mcall" || kind == "static" || kind == "construct") && inAwait(Syntax(node)) { r.aw = true }
     if withContext || kind == "construct" || kind == "call" || kind == "mcall" || kind == "static" {
       let ctx = context(Syntax(node))
       r.r = ctx.region

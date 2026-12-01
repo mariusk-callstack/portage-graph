@@ -182,7 +182,7 @@ const VENDORED = /^(FMDatabase(Queue|Pool)?|AFHTTPSessionManager|AFURLSessionMan
 
 export const ioFacilities: Classifier<IosFacts> = {
   id: "ios.io.facilities",
-  after: ["swift.index.references", "objc.index.references", "swift.syntax.references", "swift.syntax.decls"],
+  after: ["swift.index.references", "objc.index.references", "swift.syntax.references", "swift.syntax.decls", "swift.dynamic-references"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
