@@ -24,7 +24,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `L1.language` | Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls. | 41 | 19 |
 | `L2.framework` | What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject). | 84 | 55 |
 | `L3.architecture` | iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph. | 34 | 5 |
-| `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph. | 41 | 21 |
+| `L4.application` | Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance; cross-platform correspondences between workspaces (`x.*`) are asserted, never derived. The unified application graph. | 41 | 23 |
 
 **Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.
 
@@ -42,7 +42,7 @@ This is the complete vocabulary of node classifications (concepts) and relations
 ## Summary
 
 - 276 concepts: 190 emitted directly, 22 through their refinements, 0 proposed, the rest defined but absent from the evaluation apps (TCA, Realm, Objective-C, Texture, ...).
-- 113 relationship types: 76 emitted directly, 22 through refinements.
+- 115 relationship types: 76 emitted directly, 22 through refinements.
 - 40 unification rules, 34 relationship mappings, 62 classifiers (see CLASSIFIERS.md).
 
 ## Node concepts
@@ -487,6 +487,8 @@ This is the complete vocabulary of node classifications (concepts) and relations
 | `app.subscribes` | `SUBSCRIBES` | behavior | subscribes | Code in A listens for event B (a named notification). | `app.depends-on` | type/function/property/file → resource/external | (unified) | `unify.relationships` | emitted via refinements |
 | `app.binds` | `BINDS` | ui | binds | Code A is bound to UI object B declared elsewhere (an Interface Builder outlet). | `app.depends-on` | type → type/external | (unified) | `unify.relationships` | emitted via refinements |
 | `app.persists-to` | `PERSISTS_TO` | architecture | persists to | A reads or writes persistent storage B. | `app.depends-on` | type/function → type/external | (unified) | `unify.relationships` | proposed |
+| `x.corresponds-to` | `CORRESPONDS_TO` | cross-platform | corresponds to | Artifact A is the counterpart of artifact B in another workspace or on another platform: both play the same part in the app (the same screen, service, model or module), whatever each platform calls it.<br>attrs: method = human \| model \| rule \| name-match: how the correspondence was established; confidence = the asserter's own confidence that A and B correspond, 0..1 (the edge's confidence is the finding's)<br>*Symmetric in meaning, stored once, from the node of the workspace that asserts it. Not a dependency: neither side needs the other to build or run. B in another workspace is a proxy node (kind external, attrs x.workspace and x.id); merging the two graphs by global id joins the proxy to the real node.*<br>e.g. `ProfileFragment (android) corresponds to ProfileViewController (ios)`, `t:Shop/CartScreen corresponds to xw:shop-ios:t:Shop/CartViewController` | — | project/target/module/directory/file/type/function/property/enum-case/resource/external → project/target/module/directory/file/type/function/property/enum-case/resource/external | (unified) | `human.assert` | defined (not present in the evaluation apps) |
+| `x.migrated-from` | `MIGRATED_FROM` | cross-platform | migrated from | A was ported from B: B is the original implementation (in another workspace or on another platform) and A its migrated counterpart.<br>*Directed: A is the newer artifact, B the original. Every migration is a correspondence: a query for x.corresponds-to matches it.*<br>e.g. `ProfileScreen.tsx (react-native) migrated from ProfileViewController (ios)` | `x.corresponds-to` | project/target/module/directory/file/type/function/property/enum-case/resource/external → project/target/module/directory/file/type/function/property/enum-case/resource/external | (unified) | `human.assert` | defined (not present in the evaluation apps) |
 
 ## Hierarchies
 
@@ -904,6 +906,8 @@ A query for a parent type matches every refinement below it.
 - `lang.has-member` — has member
 - `swift.expands-to` — expands to
 - `swift.extends-type` — extends (Swift extension)
+- `x.corresponds-to` — corresponds to
+  - `x.migrated-from` — migrated from
 
 ## Unification
 

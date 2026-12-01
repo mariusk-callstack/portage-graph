@@ -146,7 +146,7 @@ What the contract supports:
 | Unknown or inconclusive outcomes | `polarity: "unknown"`. Absence is never a denial unless the classifier is `complete` for the fact. |
 | Depend on earlier labels or relationships | `after` plus the read API, which returns trusted findings only. |
 | Independent execution and replacement | Classifiers share nothing but the store. A competing implementation of the same question is another claim source in its own correlation group, reconciled with the first. `BuildOptions.disable` switches a built-in off, and `classifiers` adds plugins. |
-| Engineer decisions | `human.assert` reads `.portage/decisions.json` and wins reconciliation. It is the only source allowed to claim any declared fact. |
+| Engineer decisions | `human.assert` reads `.portage/decisions.json` and wins reconciliation. It is the only source allowed to claim any declared fact, and the only one that emits cross-platform correspondences (§9.1). |
 
 ---
 
@@ -295,7 +295,7 @@ A closure handed to a function of unknown behaviour, a completion handler or a l
 
 ## 7. Confidence and calibration
 
-- A classifier's stated confidence is a **ranking, not a probability**, unless the calibration table (`src/reconcile/calibration.ts`) has a measured accuracy for that classifier and fact type. Then the measurement replaces it, with the source cited (for example, syntax `renders` edges were measured right 99.6% of the time against the index).
+- A classifier's stated confidence is a **ranking, not a probability**, unless the calibration table has a measured accuracy for that classifier and fact type. The table is per pack: each pack brings the cells of its own classifiers (`PlatformPack.calibration`; iOS's are in `src/ios/calibration.ts`), `registerPack` adds them to `src/reconcile/calibration.ts`, which holds only the cells of shared classifiers, and `validatePacks()` refuses a cell for another platform's classifier. Then the measurement replaces it, with the source cited (for example, syntax `renders` edges were measured right 99.6% of the time against the index).
 - **Individual vs aggregated.** Claims keep their own confidence. A finding's confidence is the aggregate (§8), and reports never present one as the other.
 - **Correlated evidence** is collapsed before combining. Within a correlation group the strongest claim speaks. A group whose members contradict each other speaks only if one side leads by the margin; otherwise it abstains.
 - **Combination** across independent groups is a log-odds sum of calibrated inputs, capped at 0.99. Two weak independent sources make a stronger one. Ten samples of one model do not.
@@ -353,6 +353,17 @@ Specified with its full tables in [ONTOLOGY.md § Unification](ONTOLOGY.md#unifi
 5. **Contradictions** between unified interpretations are resolved by the same reconciliation, using unified `excludes`.
 6. **Future platforms** add their own L2/L3 concepts and rules mapping to the same `app.*` vocabulary. The unified layer contains nothing iOS-specific.
 
+### 9.1 Cross-platform relationships
+
+Unification says that an iOS screen and an Android screen are both `Screen`. It cannot say that *this* Android screen is the port of *that* iOS screen: no one workspace's evidence shows it. The cross-platform family holds those statements:
+
+- `x.corresponds-to`: A is the counterpart of B in another workspace or on another platform (attributes `method` = human | model | rule | name-match, and `confidence`, the asserter's own). Symmetric in meaning, stored once.
+- `x.migrated-from` refines it: A was ported from B (B is the original). A query for `x.corresponds-to` matches it.
+
+They are unified (L4) vocabulary in their own namespace, `x.*`, and the validator keeps them apart from `app.*`: they are only **asserted** (human or model classifiers), never derived by `unify.*`. Today only `human.assert` emits them, from `.portage/decisions.json` (`{ "subject": "t:Shop/CartScreen", "type": "x.migrated-from", "object": "shop-ios:t:Shop/CartViewController", "attrs": { "confidence": 0.9 } }`); `method` defaults to `human`.
+
+**Global ids.** Node ids are workspace-local; `<workspace>:<id>` (`globalId`, the header's `workspace`, default the root folder's name) is unique across workspaces. A decision names a node of another workspace by that global id. It enters this graph as a **foreign node** `xw:<workspace>:<id>` (kind `external`, attributes `x.workspace` and `x.id`), and the edge points at it. The `xw:` prefix keeps foreign ids apart from every local id (`t:`, `file:`, `x:` …) whatever the workspace is called, and a foreign id is `xw:` plus exactly the global id it stands for, so merging graphs by global id joins it to the real node (`parseGlobalId` reads both forms). This workspace's own global ids resolve to its nodes. One end must be local; workspace names containing `:` cannot be referred to. The views keep only nodes with that view's labels, so a correspondence to a foreign node is in the full graph and the snapshot, not in the application view.
+
 ---
 
 ## 10. Efficiency and escalation
@@ -370,14 +381,16 @@ Specified with its full tables in [ONTOLOGY.md § Unification](ONTOLOGY.md#unifi
 
 - **New concept or relationship.** Add it to `src/ontology/` with a definition, detection routes, valid endpoints and classifiers. `npm test` validates. `portage-graph docs` regenerates the catalogs.
 - **New framework.** Add rows to `src/ios/frameworks.ts` (external type → module, kind, concepts, supertypes). App-private UI frameworks belong in a user table, not built in.
-- **New classifier.** Add a catalog entry (group, method, inputs, completeness, limitations), list it on the concepts and relationships it may emit, and implement `Classifier<IosFacts>` in the pack. A plugin passed in `BuildOptions.classifiers` reads every active pack's facts by platform id. It is reconciled with the built-ins and never overrides them silently.
-- **New platform.** Add its id to `PLATFORM_IDS` (and to `PLATFORM_EXTENDS` if it builds on another platform's graph, as Expo does on React Native), then:
-  - its concepts and relationships, with that scope, building on `core` vocabulary;
-  - its L3 twins, from `platformTwins(...)`;
-  - its unification rules, whose screen, navigator and route rules read L3 usage evidence only;
-  - a `PlatformPack` (`src/platform/pack.ts`) providing detection, an extractor that adds to the shared node registry, classifiers, unification hooks, occurrence spans and prepare.
+- **New classifier.** Add a catalog entry (group, method, inputs, completeness, limitations), list it on the concepts and relationships it may emit, and implement it in its pack (`Classifier<IosFacts>` for iOS). A plugin passed in `BuildOptions.classifiers` reads every active pack's facts by platform id. It is reconciled with the built-ins and never overrides them silently.
+- **New platform.** A `PlatformPack` (`src/platform/pack.ts`) carries everything platform-specific a build needs:
+  - detection, an extractor that adds to the shared node registry, classifiers, unification hooks, occurrence spans and prepare;
+  - `languages`: the node languages it produces (`GraphNode.language` is any lower-case name in the schema; a build's registry accepts only its active packs' languages);
+  - `structure`: its structural namespaces (iOS: `swift`, `objc`), which the review queue treats like the core `fs`, `lang`, `build`;
+  - `calibration`: measured cells for its own classifiers (§7);
+  - its own build options, by augmenting `PackOptions` from its module (iOS adds `indexStore`, `useRecordedIndex`, `exclude`), so `BuildOptions` never imports a platform;
+  - its vocabulary, with that scope, building on `core` vocabulary: concepts and relationships, L3 twins (`platformTwins(...)`), unification rules (screen, navigator and route rules read L3 usage evidence only; each rule reads one platform) and catalog entries. iOS's is built into `src/ontology/` with its id in `PLATFORM_IDS`; a pack registered at run time brings it in `ontology` (`PlatformOntology`, with `extends` for a platform that builds on another's graph, as Expo does on React Native), and `registerPack` adds it all-or-nothing through `extendOntology` and `validateOntology()`.
 
-  The validator and `validatePacks()` check that the pieces agree. Graph construction, reconciliation, unification, views, snapshots, the CLI and the MCP server need no change.
+  Test code in the shared views is whatever unifies to `app.test` (`testLabels()`), so a platform's test frameworks need no list in shared code. The validator and `validatePacks()` check that the pieces agree. Graph construction, reconciliation, unification, views and snapshots need no change; the MCP server still watches iOS file extensions and describes the workspace as iOS, and the CLI usage names iOS options (not yet pack-provided). `test/stub-pack.ts` is a minimal second pack (three concepts, one relationship, unification to `app.screen` and `app.test`, a language, a structure namespace and an analyzer over `test/fixtures/StubApp`), registered only by `test/pack-boundary.test.ts`, which checks this boundary.
 
 ---
 

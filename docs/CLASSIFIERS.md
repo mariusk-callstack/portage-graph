@@ -64,7 +64,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 21 relationships |
 | [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
 | [`model.domain`](#modeldomain) | L4 | node | model | llm | implemented | 1 labels, 0 relationships |
-| [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 0 relationships |
+| [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 2 relationships |
 | [`swift.buildfree.index`](#swiftbuildfreeindex) | L1 | edge | index | compiler | proposed | 0 labels, 0 relationships |
 | [`objc.index`](#objcindex) | L1 | both | index | compiler | proposed | 0 labels, 0 relationships |
 | [`ios.runtime.trace`](#iosruntimetrace) | L4 | edge | structure | runtime | proposed | 0 labels, 0 relationships |
@@ -731,6 +731,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: —; labels: —; relationships: —
 - Strategy: human. Alternatives: —
 - Limitations: Goes stale when the code changes; stale assertions are flagged, not applied.
+- Emits relationships: `x.corresponds-to`°, `x.migrated-from`°
 
 ## swift.buildfree.index
 
