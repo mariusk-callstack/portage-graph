@@ -8,7 +8,7 @@ final class InboxListController: UIViewController {
   func goBack() { performSegue(withIdentifier: "backToStart", sender: nil) }   // unwind: no destination
   func unknown() { performSegue(withIdentifier: "missing", sender: nil) }
   // the identifier passed through a helper's parameter: the helper's callers name the segue
-  func showTip() { presentTip(segueIdentifier: "compose") }
+  func showTip() { presentTip(segueIdentifier: "compose"); presentTip(segueIdentifier: "showTip") }
   fileprivate func presentTip(segueIdentifier: String) { performSegue(withIdentifier: segueIdentifier, sender: self) }
 }
 final class MessageController: UIViewController {}

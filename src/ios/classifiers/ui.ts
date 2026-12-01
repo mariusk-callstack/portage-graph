@@ -1057,7 +1057,8 @@ function wrapperCallers(ctx: Ctx, wrappers: Map<string, Wrapper>, accept: (id: s
 }
 
 /** Storyboard segues by the class of their source scene and identifier, to the class their destination shows. */
-type SegueTarget = { cls: string; kind: string; file: string };
+/** A segue's destination: the class it shows, or (a scene with no custom class: a plain UIViewController) the scene. */
+type SegueTarget = { cls?: string; scene?: string; kind: string; file: string };
 function storyboardSegues(ctx: Ctx): { byClass: Map<string, SegueTarget[]>; byId: Map<string, SegueTarget[]> } {
   const byClass = new Map<string, SegueTarget[]>(), byId = new Map<string, SegueTarget[]>();
   const docs = ctx.facts.ib.filter((d) => d.kind === "storyboard");
@@ -1082,8 +1083,11 @@ function storyboardSegues(ctx: Ctx): { byClass: Map<string, SegueTarget[]>; byId
     if (!g.identifier || g.kind === "relationship" || g.kind === "embed" || g.kind === "unwind") continue;
     const from = d.scenes.find((x) => x.id === g.source);
     const cls = shown(d.file, g.destination);
-    if (!cls) continue;
-    const t = { cls, kind: g.kind, file: d.file };
+    const dest = sceneIn(d.file, g.destination);
+    // a plain scene (no custom class, not a container or a reference): the destination is the scene itself
+    const plain = !cls && dest && !dest.customClass && !dest.placeholder && /^viewController$|^tableViewController$|^collectionViewController$/.test(dest.element);
+    if (!cls && !plain) continue;
+    const t: SegueTarget = cls ? { cls, kind: g.kind, file: d.file } : { scene: ids.resource(d.file, dest!.id), kind: g.kind, file: d.file };
     if (from?.customClass) { const k = `${from.customClass}#${g.identifier}`; (byClass.get(k) ?? byClass.set(k, []).get(k)!).push(t); }
     (byId.get(g.identifier) ?? byId.set(g.identifier, []).get(g.identifier)!).push(t);
   }
@@ -1116,14 +1120,17 @@ function performSegue(ctx: Ctx, segues: ReturnType<typeof storyboardSegues>, fil
   const id = lit[1]!;
   const scoped = owner ? segues.byClass.get(`${owner.name}#${id}`) : undefined;
   const any = segues.byId.get(id) ?? [];
-  const cands = scoped?.length ? scoped : new Set(any.map((x) => x.cls)).size === 1 ? any : [];
+  const cands = scoped?.length ? scoped : new Set(any.map((x) => x.cls ?? x.scene)).size === 1 ? any : [];
   const seen = new Set<string>();
   for (const c of cands) {
-    if (seen.has(c.cls)) continue;
-    seen.add(c.cls);
-    const r = sym.resolveName(c.cls, undefined, file, s.d);
-    if (!r || r.external || r.id === src || !isVC(ctx, r.id)) continue;
-    ctx.edge(src, "ios.ib.segue", r.id, scoped?.length ? 0.92 : 0.85, [ev(file, s, `performSegue(withIdentifier: "${id}")`, c.cls), ev(c.file, undefined, `segue kind=${c.kind}`, id)],
+    const key = c.cls ?? c.scene!;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    let target: string | undefined;
+    if (c.cls) { const r = sym.resolveName(c.cls, undefined, file, s.d); if (r && !r.external && r.id !== src && isVC(ctx, r.id)) target = r.id; }
+    else if (ctx.nodes.has(c.scene!)) target = c.scene; // a plain view controller scene (a popover, a tip): the scene node
+    if (!target) continue;
+    ctx.edge(src, "ios.ib.segue", target, scoped?.length ? 0.92 : 0.85, [ev(file, s, `performSegue(withIdentifier: "${id}")`, c.cls ?? "scene"), ev(c.file, undefined, `segue kind=${c.kind}`, id)],
       { basis: scoped?.length ? "fact" : "inference", attrs: { kind: c.kind, identifier: id, via: "performSegue", fn: sourceOf(ctx.facts, file, s.d) } });
   }
 }
@@ -1150,10 +1157,12 @@ function objcNavigation(ctx: Ctx) {
       segues ??= storyboardSegues(ctx);
       const scoped = segues.byClass.get(`${s.owner}#${s.segueId}`);
       const any = segues.byId.get(s.segueId) ?? [];
-      const c = scoped?.[0] ?? (new Set(any.map((x) => x.cls)).size === 1 ? any[0] : undefined);
-      const r = c ? sym.resolveName(c.cls, undefined, s.file, -1) : undefined;
-      if (!c || !r || r.external || r.id === src || !isVC(ctx, r.id)) continue;
-      ctx.edge(src, "ios.ib.segue", r.id, scoped?.length ? 0.92 : 0.85, [ev(s.file, s.line, `performSegueWithIdentifier:@"${s.segueId}"`, c.cls), ev(c.file, undefined, `segue kind=${c.kind}`, s.segueId)],
+      const c = scoped?.[0] ?? (new Set(any.map((x) => x.cls ?? x.scene)).size === 1 ? any[0] : undefined);
+      if (!c) continue;
+      const r = c.cls ? sym.resolveName(c.cls, undefined, s.file, -1) : undefined;
+      const target = c.cls ? (r && !r.external && r.id !== src && isVC(ctx, r.id) ? r.id : undefined) : c.scene && ctx.nodes.has(c.scene) ? c.scene : undefined;
+      if (!target) continue;
+      ctx.edge(src, "ios.ib.segue", target, scoped?.length ? 0.92 : 0.85, [ev(s.file, s.line, `performSegueWithIdentifier:@"${s.segueId}"`, c.cls ?? "scene"), ev(c.file, undefined, `segue kind=${c.kind}`, s.segueId)],
         { basis: scoped?.length ? "fact" : "inference", attrs: { kind: c.kind, identifier: s.segueId, via: "performSegue", language: "objc" } });
       continue;
     }

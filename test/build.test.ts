@@ -283,7 +283,9 @@ describe("end to end on a fixture app (syntax only)", () => {
   it("segues from code, value links and stack destination closures", () => {
     expect(edge("InboxListController", "ios.ib.segue", "MessageController")).toBe(true);
     expect(edge("InboxListController", "ios.ib.segue", "ComposeController")).toBe(true); // through the navigation controller scene
-    expect(r.store.edges("ios.ib.segue", { from: id("InboxListController") }).length).toBe(2); // unwind and unknown ids give nothing
+    expect(r.store.edges("ios.ib.segue", { from: id("InboxListController") }).filter((f) => (f.fact as { object: string }).object.startsWith("t:")).length).toBe(2); // unwind and unknown ids give nothing
+    // a segue to a plain scene (no custom class: a popover tip) reaches the scene node
+    expect(r.store.edges("ios.ib.segue", { from: id("InboxListController"), to: "r:Sources/MiniApp/Inbox.storyboard#tip" }).length).toBe(1);
     // performSegue(withIdentifier: param): the literal the helper's caller passes names the segue
     const viaParam = r.store.edges("ios.ib.segue", { from: id("InboxListController"), to: id("ComposeController") }).flatMap((f) => r.store.claimsFor(f.key)).flatMap((c) => c.evidence);
     expect(viaParam.some((e) => e.line === 12)).toBe(true);

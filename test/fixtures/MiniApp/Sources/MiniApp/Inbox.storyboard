@@ -7,6 +7,7 @@
                     <connections>
                         <segue destination="msg" kind="show" identifier="showMessage" id="g1"/>
                         <segue destination="nav" kind="presentation" identifier="compose" id="g2"/>
+                        <segue destination="tip" kind="popoverPresentation" identifier="showTip" id="g5"/>
                     </connections>
                 </viewController>
             </objects>
@@ -32,6 +33,11 @@
         <scene sceneID="s4">
             <objects>
                 <viewController id="cmp" customClass="ComposeController" customModule="MiniApp" sceneMemberID="viewController"/>
+            </objects>
+        </scene>
+        <scene sceneID="s5">
+            <objects>
+                <viewController id="tip" sceneMemberID="viewController"/>
             </objects>
         </scene>
     </scenes>
