@@ -114,6 +114,11 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("FlowHomeController", "ios.uikit.push", "OtherFlowController")).toBe(true);
     expect(edge("FlowHomeController", "ios.uikit.push", "CardFlowController")).toBe(false);
   });
+  it("PG-035 an array of tab roots is read element by element, as before the array became a chain of alternatives", () => {
+    expect(edge("DefUseTabsController", "ios.uikit.root", "DefUseNavController")).toBe(true); // a project container on its own line
+    expect(edge("DefUseTabsController", "ios.uikit.root", "DefUseFeedController")).toBe(true);
+    expect(edge("DefUseTabsController", "ios.uikit.root", "DefUseInboxController")).toBe(true);
+  });
   it("PG-032 an alert shown as a detail is a dialog", () => {
     expect(r.store.edges("ios.uikit.present-dialog", { from: id("DetailAlertController") }).length).toBe(1);
     expect(r.store.edges("ios.uikit.show-detail", { from: id("DetailAlertController") }).length).toBe(0);

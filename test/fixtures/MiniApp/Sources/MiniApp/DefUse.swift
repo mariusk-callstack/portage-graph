@@ -70,3 +70,15 @@ final class DefUseWideController: UIViewController {}
 final class DefUseFeedController: UIViewController {}
 final class DefUseInboxController: UIViewController {}
 struct DefUseAboutView: View { var body: some View { Text("About") } }
+
+// PG-035: tabs written as an array of navigation controllers: one root edge per wrapped root
+final class DefUseTabsController: UITabBarController {
+  override func viewDidLoad() {
+    super.viewDidLoad()
+    viewControllers = [
+      UINavigationController(rootViewController: DefUseFeedController()),
+      DefUseNavController(rootViewController: DefUseInboxController()),
+    ]
+  }
+}
+final class DefUseNavController: UINavigationController {}

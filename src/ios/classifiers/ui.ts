@@ -1015,7 +1015,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
       else if (s.callee === ".setViewControllers" || s.callee === "=viewControllers") {
         const a = s.args[0];
         if (!a) continue;
-        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+        for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string, ch: undefined }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
         for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^([a-z_]\w*|\$\d)$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
       } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: overlayWindow(facts.files.get(file)!, s) ? "overlay" : "root" });
       else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
