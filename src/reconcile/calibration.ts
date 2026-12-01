@@ -31,6 +31,10 @@ export function registerCalibration(cells: readonly CalibrationCell[]): void {
 }
 
 registerCalibration([
+  // Precision audit, 2026-12-01 (eval/audit.py, seed 20261201, corpus run at 8bb21d5~): two model judges, Cohen's
+  // kappa 0.79 over 211 items; the only (classifier, fact) cell with n >= 50. Stated confidence averaged 0.80 against
+  // 0.92 observed (ECE 0.17): the unified screen label was under-confident.
+  { classifier: "unify.labels", fact: "app.screen", accuracy: 0.917, n: 60, source: "precision audit 2026-12-01: 55/60 judged right, 95% CI [0.82, 0.96]" },
   // Round 2 votes (proposed model classifier, shared by every platform).
   { classifier: "model.roles", fact: "*unanimous", accuracy: 0.9, n: 512, source: "discovery-2 §6: unanimous votes right 91–95%" },
   { classifier: "model.roles", fact: "*majority", accuracy: 0.45, n: 512, source: "discovery-2 §6: majority votes right 39–51%" },
