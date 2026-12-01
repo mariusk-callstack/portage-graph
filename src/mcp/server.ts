@@ -7,7 +7,9 @@ import { watch, type FSWatcher } from "node:fs";
 import { relative } from "node:path";
 import { createInterface } from "node:readline";
 import { build, loadCache, loadDomains, saveDomains, type BuildCache, type BuildOptions, type BuildResult } from "../build.js";
-import { buildContext } from "../graph/context.js";
+import { fitJson } from "../graph/budget.js";
+import { buildContext, type ContextTask } from "../graph/context.js";
+import { buildOverview } from "../graph/overview.js";
 import { diffGraphs, type GraphDelta } from "../graph/delta.js";
 import type { GraphView, MaterialEdge, MaterialNode, WorkspaceGraph } from "../graph/workspace-graph.js";
 import { CONCEPTS, DIMENSIONS, dimensionOf, GRAPH_OF_LAYER, labelDisplay, labelId, ONTOLOGY_VERSION, RELATIONSHIPS } from "../ontology/index.js";
@@ -15,7 +17,17 @@ import { CONCEPTS, DIMENSIONS, dimensionOf, GRAPH_OF_LAYER, labelDisplay, labelI
 export const PROTOCOL_VERSION = "2025-06-18";
 const TRUSTED = new Set(["agreed", "single", "resolved"]);
 
-interface Tool { name: string; description: string; inputSchema: object; run(args: Record<string, unknown>): Promise<unknown> | unknown }
+interface Tool {
+  name: string; description: string; inputSchema: object; run(args: Record<string, unknown>): Promise<unknown> | unknown;
+  /** the answer's lists (keys or dotted paths) that are cut, in step, to keep the answer within its token budget */
+  lists?: string[];
+}
+/** Default token budget of a tool answer (an MCP client may refuse much larger answers: Claude Code's default limit is 25,000). */
+export const DEFAULT_BUDGET = 4000;
+const budgetProps = {
+  budget: { type: "number", description: `Hard token budget for this answer (default ${DEFAULT_BUDGET}). Lists are cut to fit; \`truncated\` says how many items were left out.` },
+  offset: { type: "number", description: "Skip this many items of each list: pass `truncated.nextOffset` of the previous answer to get the next part." },
+};
 
 /** The graph a server answers from, rebuilt incrementally when the workspace changes. */
 export class LiveGraph {
@@ -89,10 +101,31 @@ function uncertainOf(nodes: MaterialNode[], edges: MaterialEdge[]): string[] {
     else if (l.label === "swift.unresolved") u.push(`${n.id}: ${String(l.attrs?.reason ?? "unresolved")}`);
   }
   for (const e of edges) if (!TRUSTED.has(e.status)) u.push(`${e.source} -${e.type}-> ${e.target} is ${e.status}`); else if (e.basis === "inference") u.push(`${e.source} -${e.type}-> ${e.target} is inferred`);
-  return u.slice(0, 50);
+  return u;
 }
 
 export function createTools(live: LiveGraph): Tool[] {
+  return withBudgets(tools(live));
+}
+
+/**
+ * Every answer within a hard token budget: a tool's lists are cut in step until its JSON fits (`budget`, default
+ * DEFAULT_BUDGET), `offset` pages through them, and `truncated` says what was left out. The context and overview tools
+ * keep their own Markdown budgets.
+ */
+function withBudgets(ts: Tool[]): Tool[] {
+  return ts.map((t) => (!t.lists ? t : {
+    ...t,
+    inputSchema: { ...(t.inputSchema as { properties?: object }), properties: { ...((t.inputSchema as { properties?: object }).properties ?? {}), ...budgetProps } },
+    run: async (a: Record<string, unknown>) => {
+      const res = (await t.run(a)) as Record<string, unknown>;
+      const budget = a.budget === undefined ? DEFAULT_BUDGET : Math.max(50, Number(a.budget));
+      return fitJson(res, t.lists!, budget, { offset: Number(a.offset ?? 0) });
+    },
+  }));
+}
+
+function tools(live: LiveGraph): Tool[] {
   const graphOf = async (args: Record<string, unknown>): Promise<{ r: BuildResult; g: WorkspaceGraph }> => {
     const r = await live.current();
     const view = args.view as GraphView | undefined;
@@ -116,11 +149,12 @@ export function createTools(live: LiveGraph): Tool[] {
       run: async () => { const r = await live.current(true); return { revision: live.revision, nodes: r.graph.order, edges: r.graph.size, reused: live.lastReuse, timings: r.timings }; },
     },
     {
+      lists: ["items", "uncertain"],
       name: "find_nodes", description: "Nodes carrying a label (id or written form: swiftui:View, uikit:LifecycleMethod, ios:Service, Screen, ViewModel), optionally filtered by kind and name. Disputed ones are listed separately.",
       inputSchema: { type: "object", properties: { label: { type: "string" }, kind: { type: "string", description: "type, function, property, file, resource, target, …" }, name: { type: "string", description: "substring of the name, case-insensitive" }, limit: { type: "number" }, ...viewProp } },
       run: async (a) => {
         const { r, g } = await graphOf(a);
-        const limit = Number(a.limit ?? 100);
+        const limit = a.limit === undefined ? Infinity : Number(a.limit);
         let items: MaterialNode[], uncertain: MaterialNode[] = [];
         if (a.label) { if (!labelId(String(a.label))) throw new Error(`unknown label ${String(a.label)} (see the ontology tool)`); ({ items, uncertain } = g.withLabel(String(a.label))); }
         else items = a.kind ? g.ofKind(String(a.kind)) : g.nodes();
@@ -130,54 +164,68 @@ export function createTools(live: LiveGraph): Tool[] {
       },
     },
     {
+      lists: ["out", "in", "uncertain", ...DIMENSIONS.map((d) => `classifications.${d.id}`)],
       name: "get_node", description: "One node (id, name or qualified name): its classifications by dimension (physical, language, framework, architectural, domain, behavioral), each with its own confidence, basis (fact / inference / derived), status and source; and its edges.",
       inputSchema: { type: "object", properties: { node: { type: "string" }, edgeLimit: { type: "number" }, ...viewProp }, required: ["node"] },
       run: async (a) => {
         const { r, g } = await graphOf(a);
         const hits = resolveNode(g, a.node);
         const n = hits[0]!;
-        const lim = Number(a.edgeLimit ?? 60);
+        const lim = a.edgeLimit === undefined ? Infinity : Number(a.edgeLimit);
         const out = g.outEdges(n.id).filter((e) => e.type !== "lang.has-member"), inn = g.inEdges(n.id);
         return { revision: live.revision, builtAt: r.header.createdAt, node: { id: n.id, kind: n.kind, name: n.name, qname: n.qname, file: n.file, line: n.line, ...(n.attrs ? { attrs: n.attrs } : {}) }, classifications: classifications(n), out: out.slice(0, lim).map(edgeOut), in: inn.slice(0, lim).map(edgeOut), counts: { out: out.length, in: inn.length }, ...(hits.length > 1 ? { alsoMatched: hits.slice(1, 10).map((x) => x.id) } : {}), uncertain: uncertainOf([n], [...out, ...inn]) };
       },
     },
     {
-      name: "context", description: "Context for a task on a node (\"migrate the profile screen and what it depends on\"): its neighborhood over the unified graph following renders, navigation, calls, state, injection, persistence and events; ranked nearest and most certain first; cut to a hard token budget (characters / 4); uncertain labels and inferred (~) or conditional (?) relationships listed; how many reachable nodes were left out.",
-      inputSchema: { type: "object", properties: { node: { type: "string" }, budget: { type: "number", description: "tokens, default 1000" }, hops: { type: "number" }, follow: { type: "array", items: { type: "string" } } }, required: ["node"] },
+      name: "context", description: "Context for a task on one or more nodes, as compact Markdown within a hard token budget: task migrate (default: what it needs — renders, navigation, calls, state, injection, persistence, events, I/O), impact (what needs it: incoming) or understand (both ways, 2 hops); ranked nearest and most certain first; its static behaviour; uncertain labels, inferred (~) / conditional (?) relationships and syntax-only facts listed; how many reachable nodes were left out and the offset that returns the next part.",
+      inputSchema: { type: "object", properties: { node: { description: "id, name or qualified name; or a list of them (a feature: they share the budget)", anyOf: [{ type: "string" }, { type: "array", items: { type: "string" } }] }, task: { type: "string", enum: ["migrate", "impact", "understand"] }, budget: { type: "number", description: "tokens, default 1000" }, hops: { type: "number" }, direction: { type: "string", enum: ["out", "in", "both"] }, follow: { type: "array", items: { type: "string" } }, offset: { type: "number", description: "nextOffset of the previous part" } }, required: ["node"] },
       run: async (a) => {
         const r = await live.current();
-        const n = resolveNode(r.graph, a.node)[0]!;
-        const c = buildContext(r.graph, r.graph.view("application", { tests: false }), n.id, { budget: Number(a.budget ?? 1000), hops: Number(a.hops ?? 3), ...(a.follow ? { follow: a.follow as string[] } : {}) });
-        return { revision: live.revision, builtAt: r.header.createdAt, focus: n.id, ...c };
+        const ids = (Array.isArray(a.node) ? a.node : [a.node]).map((x) => resolveNode(r.graph, x)[0]!.id);
+        const c = buildContext(r.graph, r.graph.view("application", { tests: false }), ids, { budget: Number(a.budget ?? 1000), ...(a.task ? { task: a.task as ContextTask } : {}), ...(a.hops !== undefined ? { hops: Number(a.hops) } : {}), ...(a.direction ? { direction: a.direction as "out" | "in" | "both" } : {}), ...(a.follow ? { follow: a.follow as string[] } : {}), ...(a.offset !== undefined ? { offset: Number(a.offset) } : {}) });
+        return { revision: live.revision, builtAt: r.header.createdAt, focus: ids.length === 1 ? ids[0] : ids, ...c };
       },
     },
     {
+      name: "overview", description: "Start here: a map of the whole workspace as compact Markdown within a hard token budget — size, index coverage, entry points, screens and where they navigate, navigators, state holders, services and data, most connected first; counts of what did not fit and of what is not settled.",
+      inputSchema: { type: "object", properties: { budget: { type: "number", description: "tokens, default 1500" }, tests: { type: "boolean", description: "include test code (default false)" } } },
+      run: async (a) => {
+        const r = await live.current();
+        const o = buildOverview(r.graph, r.graph.view("application", { tests: !!a.tests }), { budget: Number(a.budget ?? 1500), tests: !!a.tests });
+        return { revision: live.revision, builtAt: r.header.createdAt, ...o };
+      },
+    },
+    {
+      lists: ["delta.nodes.added", "delta.nodes.updated", "delta.nodes.removed", "delta.nodes.renamed", "delta.edges.added", "delta.edges.updated", "delta.edges.removed"],
       name: "changes", description: "What the last rebuild changed: added, updated and removed nodes and edges between two revisions (ids; the full delta with limit).",
       inputSchema: { type: "object", properties: { limit: { type: "number", description: "items per list, default 50" } } },
       run: async (a) => {
         await live.current();
         const d = live.lastDelta;
         if (!d) return { revision: live.revision, delta: null, note: "no rebuild since the first build" };
-        const k = Number(a.limit ?? 50), ids = (xs: { id: string }[]) => xs.slice(0, k).map((x) => x.id);
+        const k = a.limit === undefined ? Infinity : Number(a.limit), ids = (xs: { id: string }[]) => xs.slice(0, k).map((x) => x.id);
         return { revision: live.revision, delta: { from: d.fromRevision, to: d.toRevision, nodes: { added: ids(d.nodes.added), updated: ids(d.nodes.updated), removed: d.nodes.removed.slice(0, k), renamed: d.nodes.renamed.slice(0, k).map((x) => ({ from: x.from, to: x.n.id })) }, edges: { added: ids(d.edges.added), updated: ids(d.edges.updated), removed: d.edges.removed.slice(0, k) } } };
       },
     },
     {
+      lists: ["items", "uncertain"],
       name: "screens", description: "Every screen of the workspace (unified Screen, trusted). Disputed ones are listed apart; denied ones never.",
       inputSchema: { type: "object", properties: {} },
       run: async () => { const r = await live.current(); const s = r.graph.screens(); return { revision: live.revision, builtAt: r.header.createdAt, items: s.items.map((n) => brief(n)), uncertain: s.uncertain.map((n) => n.id) }; },
     },
     {
+      lists: ["items", "uncertain"],
       name: "neighbors", description: "Typed traversal from a node: follow edge types (and their refinements, e.g. app.navigates-to covers push / present / sheet) in a direction up to a depth.",
       inputSchema: { type: "object", properties: { node: { type: "string" }, types: { type: "array", items: { type: "string" } }, direction: { type: "string", enum: ["out", "in", "both"] }, depth: { type: "number" }, limit: { type: "number" }, includeUntrusted: { type: "boolean" }, ...viewProp }, required: ["node"] },
       run: async (a) => {
         const { r, g } = await graphOf(a);
         const n = resolveNode(g, a.node)[0]!;
-        const res = g.neighbors(n.id, { ...(a.types ? { types: a.types as string[] } : {}), direction: (a.direction as "out" | "in" | "both") ?? "out", depth: Number(a.depth ?? 1), limit: Number(a.limit ?? 200), includeUntrusted: !!a.includeUntrusted });
+        const res = g.neighbors(n.id, { ...(a.types ? { types: a.types as string[] } : {}), direction: (a.direction as "out" | "in" | "both") ?? "out", depth: Number(a.depth ?? 1), limit: Number(a.limit ?? 2000), includeUntrusted: !!a.includeUntrusted });
         return { revision: live.revision, builtAt: r.header.createdAt, from: n.id, items: res.map((x) => ({ hop: x.hop, direction: x.direction, edge: edgeOut(x.edge), node: brief(x.node) })), uncertain: uncertainOf([], res.map((x) => x.edge)) };
       },
     },
     {
+      lists: ["path", "uncertain"],
       name: "path", description: "Shortest trusted path between two nodes, optionally over given edge types.",
       inputSchema: { type: "object", properties: { from: { type: "string" }, to: { type: "string" }, types: { type: "array", items: { type: "string" } }, maxDepth: { type: "number" }, ...viewProp }, required: ["from", "to"] },
       run: async (a) => {
@@ -187,11 +235,12 @@ export function createTools(live: LiveGraph): Tool[] {
       },
     },
     {
+      lists: ["disputed", "disputedEdges", "dynamicReferences", "unresolved"],
       name: "unknowns", description: "What the graph could not settle, listed instead of guessed: disputed / conditional / unknown findings, code that reaches things by runtime names, and symbols declared outside the workspace (generated at build time).",
       inputSchema: { type: "object", properties: { limit: { type: "number" }, ...viewProp } },
       run: async (a) => {
         const { g } = await graphOf(a);
-        const limit = Number(a.limit ?? 100);
+        const limit = a.limit === undefined ? Infinity : Number(a.limit);
         const pick = (pred: (l: MaterialNode["labels"][number]) => boolean) => g.nodes().flatMap((n) => n.labels.filter(pred).map((l) => ({ node: n.id, label: l.term ?? l.label, status: l.status, ...(l.attrs ? { attrs: l.attrs } : {}), ...(l.reason ? { reason: l.reason } : {}) })));
         const disputed = pick((l) => !TRUSTED.has(l.status));
         const dynamic = pick((l) => l.label === "swift.dynamic-reference");
@@ -214,10 +263,11 @@ export function createTools(live: LiveGraph): Tool[] {
       },
     },
     {
+      lists: ["labels", "relationships", "dimensions"],
       name: "ontology", description: "The vocabulary: classification dimensions, labels (written form, graph, dimension, definition) and relationship types, filtered by a search term or namespace.",
       inputSchema: { type: "object", properties: { search: { type: "string" }, namespace: { type: "string", description: "swift, objc, fs, build, swiftui, uikit, combine, ios, app, …" }, limit: { type: "number" } } },
       run: (a) => {
-        const q = String(a.search ?? "").toLowerCase(), ns = a.namespace ? String(a.namespace) : undefined, limit = Number(a.limit ?? 80);
+        const q = String(a.search ?? "").toLowerCase(), ns = a.namespace ? String(a.namespace) : undefined, limit = a.limit === undefined ? Infinity : Number(a.limit);
         const hit = (s: string) => !q || s.toLowerCase().includes(q);
         const concepts = CONCEPTS.filter((c) => (!ns || labelDisplay(c.id).startsWith(`${ns}:`) || (ns === "app" && !labelDisplay(c.id).includes(":"))) && hit(`${c.id} ${labelDisplay(c.id)} ${c.name} ${c.definition}`));
         const rels = RELATIONSHIPS.filter((r) => (!ns || r.id.startsWith(`${ns}.`) || r.id.startsWith(`ios.${ns}.`)) && hit(`${r.id} ${r.name} ${r.definition}`));

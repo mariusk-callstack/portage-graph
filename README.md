@@ -104,9 +104,12 @@ On iOS, the new ones are:
 **Domain API** (`WorkspaceGraph`):
 - `screens()`;
 - `neighborhood(start, follow, hops)`, a typed breadth-first traversal;
-- `buildContext(focus, { budget })`: the neighborhood an agent needs for a task, ranked nearest and most certain first, cut to a hard token budget (characters / 4), with an *Uncertain* section and the number of reachable nodes left out.
+- `buildContext(focus, { budget, task })`: the neighborhood an agent needs for a task, ranked nearest and most certain first, cut to a hard token budget, with the focus's static behaviour, an *Uncertain* section (disputed labels, inferred or conditional relationships, facts read from syntax only) and the number of reachable nodes left out. `task` is `migrate` (what the focus needs, outgoing; default), `impact` (what needs it, incoming) or `understand` (both ways, 2 hops); several foci share one budget; `offset` (the `nextOffset` of a part) returns the next part;
+- `buildOverview({ budget })`: a map of the whole workspace for an agent to start from — size, index coverage, entry points, screens and where they lead, navigators, state, services and data, most connected first — with counts of what did not fit.
 
-These are available as CLI commands `screens` and `context`, and as MCP tools `screens`, `context` and `changes`.
+These are available as CLI commands `screens`, `context` and `overview`, and as MCP tools `screens`, `context`, `overview` and `changes`.
+
+**Token budgets.** Everything an agent reads is cut to a hard token budget: `context` (default 1,000), `overview` (1,500) and every other MCP tool (`budget`, default 4,000; lists are cut in step, `truncated` says how many items were left out and `offset` pages through them). No tokenizer of the current Claude models is public, so tokens are counted with a conservative estimate (`src/graph/budget.ts`): on 957 strings cut from the library's own answers it never under-counts the largest of three public tokenizers (o200k_base, cl100k_base, Anthropic's public tokenizer; lowest ratio 1.065, median 1.27), where characters / 4 under-counted 94% of them by up to 40%. An exact counter can be passed instead.
 
 **Revisions and deltas.** Every snapshot has a `revision`. `build --delta` writes `delta.ndjson`: the added, updated and removed nodes and edges since the previous snapshot. `applyDelta` is idempotent. The MCP server keeps the last rebuild's delta (`changes`).
 

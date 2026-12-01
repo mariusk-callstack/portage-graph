@@ -354,11 +354,11 @@ describe("end to end on a fixture app (syntax only)", () => {
   it("agent context: a ranked neighborhood within a hard token budget, uncertainty listed", () => {
     const g = r.graph;
     const focus = id("OccursHostViewController");
-    const c = buildContext(g, g.view("application"), focus, { budget: 200 });
-    expect(c.tokens).toBeLessThanOrEqual(200);
+    const c = buildContext(g, g.view("application"), focus, { budget: 400 });
+    expect(c.tokens).toBeLessThanOrEqual(400);
     expect(c.markdown).toMatch(/## Focus/);
     expect(c.markdown).toMatch(/NAVIGATES_TO~/); // navigation through a call is inferred
-    expect(c.markdown).toMatch(/behavior: unknown/);
+    expect(c.markdown).toMatch(/behavior (\(static; possible at run time\)|: none found statically)/);
     for (const budget of [60, 120, 400, 2000]) expect(buildContext(g, g.view("application"), focus, { budget }).tokens).toBeLessThanOrEqual(budget);
     expect(g.screens().items.length).toBeGreaterThan(0);
   });

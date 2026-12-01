@@ -8,7 +8,8 @@ import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
-import { buildContext } from "../graph/context.js";
+import { buildContext, type ContextTask } from "../graph/context.js";
+import { buildOverview } from "../graph/overview.js";
 import { jsonSchemas } from "../graph/schema.js";
 import { detectPlatforms, resolvePacks } from "../platform/registry.js";
 import type { PlatformId } from "../ontology/types.js";
@@ -37,8 +38,11 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
   screens                                              every Screen (disputed ones listed apart)
-  context <id|name> [--budget 1000] [--hops 3] [--follow t1,t2]
-                                                       a token-budgeted Markdown neighborhood for an agent: ranked, uncertainty listed
+  overview [--budget 1500] [--with-tests]                 a token-budgeted Markdown map of the workspace for an agent: entry points,
+                                                       screens and where they lead, navigators, state, services, data
+  context <id|name>[,<id|name>…] [--task migrate|impact|understand] [--budget 1000] [--hops n] [--direction out|in|both]
+          [--follow t1,t2] [--offset n]                a token-budgeted Markdown neighborhood for an agent: ranked, uncertainty
+                                                       listed; --offset (the nextOffset printed) gives the next part
   neighbors <id|name> [--types t1,t2] [--direction out|in|both] [--depth n]
   path <from> <to> [--types t1,t2]
   disputes                                             disputed and conditional findings (escalations)
@@ -181,9 +185,21 @@ async function main() {
     }
     case "context": {
       const { graph } = await loadGraph();
-      const n = graph.resolve(argv[1] ?? fail(2, "context needs a node"))[0] ?? fail(1, `not found: ${argv[1]}`);
-      const c = buildContext(graph, graph.view("application", { tests: !bool("with-tests") }), n.id, { budget: Number(flag("budget") ?? 1000), hops: Number(flag("hops") ?? 3), ...(flag("follow") ? { follow: flag("follow")!.split(",") } : {}) });
-      out(c, () => `${c.markdown}\n\n(${c.tokens} tokens; ${c.shown} of ${c.reachable} reachable shown)`);
+      const refs = (argv[1] ?? fail(2, "context needs a node")).split(",");
+      const ids = refs.map((x) => (graph.resolve(x)[0] ?? fail(1, `not found: ${x}`)).id);
+      const task = flag("task");
+      if (task && !["migrate", "impact", "understand"].includes(task)) fail(2, "--task must be migrate, impact or understand");
+      const c = buildContext(graph, graph.view("application", { tests: !bool("with-tests") }), ids, {
+        budget: Number(flag("budget") ?? 1000), ...(task ? { task: task as ContextTask } : {}), ...(flag("hops") ? { hops: Number(flag("hops")) } : {}),
+        ...(flag("direction") ? { direction: flag("direction") as "out" | "in" | "both" } : {}), ...(flag("follow") ? { follow: flag("follow")!.split(",") } : {}), ...(flag("offset") ? { offset: Number(flag("offset")) } : {}),
+      });
+      out(c, () => `${c.markdown}\n\n(${c.tokens} tokens; ${c.shown} of ${c.reachable} reachable shown${c.nextOffset !== undefined ? `; next part: --offset ${c.nextOffset}` : ""})`);
+      return;
+    }
+    case "overview": {
+      const { graph } = await loadGraph();
+      const o = buildOverview(graph, graph.view("application", { tests: bool("with-tests") }), { budget: Number(flag("budget") ?? 1500), tests: bool("with-tests") });
+      out(o, () => `${o.markdown}\n\n(${o.tokens} tokens)`);
       return;
     }
     case "neighbors": {
