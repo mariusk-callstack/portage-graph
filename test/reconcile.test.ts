@@ -262,6 +262,36 @@ describe("PG-007 truth maintenance for derived claims", () => {
     expect(s.finding(SCREEN)!.reason).toMatch(/now holds/);
   });
 
+  // edge conditions: E|type|from|to, answered by a trusted edge of the type or a refinement (* = any endpoint)
+  const INH: Fact = { kind: "edge", subject: "t:A", type: "lang.inherits", object: "x:UIKit/UIViewController" };
+  const CONF: Fact = { kind: "edge", subject: "t:A", type: "lang.conforms", object: "x:UIKit/UIViewController" };
+
+  it("an edge precondition that loses trust makes the claim conditional; a refinement still answers it", () => {
+    const s = new ClaimStore();
+    add(s, INH, "swift.syntax.supertypes", "syntax", "affirm", 0.9);
+    add(s, VC, "ios.rule.framework-supertypes", "rules", "affirm", 0.95, { requires: ["E|lang.specializes|t:A|x:UIKit/UIViewController"] });
+    s.settleDerivations();
+    expect(st(s, VC)).toBe("single");
+    add(s, INH, "human.assert", "human", "deny", 1);
+    s.settleDerivations();
+    expect(st(s, VC)).toBe("conditional");
+    expect(s.finding(VC)!.reason).toMatch(/E\|lang.specializes\|t:A\|x:UIKit\/UIViewController \(no longer holds\)/);
+    add(s, CONF, "swift.syntax.supertypes", "syntax", "affirm", 0.9); // another refinement of specializes on the pair
+    s.settleDerivations();
+    expect(st(s, VC)).toBe("single");
+  });
+
+  it("an open-endpoint edge guard; a claim's own finding never violates its out-list", () => {
+    const s = new ClaimStore();
+    const PUSH: Fact = { kind: "edge", subject: "t:A", type: "ios.uikit.push", object: "t:B" };
+    add(s, PUSH, "ios.uikit.navigation", "structure", "affirm", 0.9, { unless: ["E|app.navigates-to|t:A|*"] });
+    s.settleDerivations();
+    expect(st(s, PUSH)).toBe("single"); // its own edge answers the query; that is not a change
+    add(s, { kind: "edge", subject: "t:A", type: "ios.uikit.present", object: "t:C" }, "human.assert", "human", "affirm", 1);
+    s.settleDerivations();
+    expect(st(s, PUSH)).toBe("conditional");
+  });
+
   it("merged sites keep only the conditions they share", () => {
     const s = new ClaimStore();
     add(s, VC, "k1", "rules", "affirm", 0.95);

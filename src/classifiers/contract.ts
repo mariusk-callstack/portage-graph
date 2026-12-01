@@ -2,7 +2,7 @@
 // and emits claims through the context. It never mutates the graph or another classifier's claims. Classifiers are
 // independently replaceable: two implementations of the same question coexist as two claim sources and are
 // reconciled; the catalog says which correlation group each belongs to.
-import type { Claim, Evidence, Fact, Finding, Occ, Polarity } from "../model/claims.js";
+import { parseCondition, type Claim, type Evidence, type Fact, type Finding, type Occ, type Polarity } from "../model/claims.js";
 import type { GraphNode, NodeRegistry } from "../model/nodes.js";
 import { classifierSpec, concept, conceptAncestors, conceptDescendants, emissionsOf, identityOf, isConcept, isRelationship, isRuntimeRelationship, onlyWhenOf, relationship, relationshipAncestors, relationshipDescendants } from "../ontology/index.js";
 import { UNIFICATION_RULES } from "../ontology/unification.js";
@@ -14,8 +14,8 @@ export interface EmitOptions {
   polarity?: Polarity;
   complete?: boolean;
   derivedFrom?: string[];
-  /** The claim's conditions as label queries `L|node|label` (see Claim.requires / unless); given, they replace the
-   *  conditions the context records from this classifier's queries. */
+  /** The claim's conditions as label queries `L|node|label` or edge queries `E|type|from|to` (see Claim.requires /
+   *  unless and parseCondition); given, they replace the conditions the context records from this classifier's queries. */
   requires?: string[];
   unless?: string[];
   /** Basis of this claim when it differs from the classifier's. */
@@ -41,7 +41,7 @@ export interface ClassifierContext<F> {
   edge(subject: string, type: string, object: string, confidence: number, evidence: Evidence[], opts?: EmitOptions): void;
   /** Reads (trusted findings by default). */
   hasLabel(node: string, label: string): boolean;
-  /** Run `fn` and return its result with the label queries it made: answered true, and answered false. */
+  /** Run `fn` and return its result with the label and endpoint edge queries it made: answered true, and answered false. */
   queries<T>(fn: () => T): { value: T; held: string[]; failed: string[] };
   labels(node: string, includeUntrusted?: boolean): Finding[];
   nodesWithLabel(label: string): string[];
@@ -77,16 +77,21 @@ export type EvidenceCheck = (file: string, line?: number) => boolean;
  * dependency between nodes the claim is not about.
  */
 function conditionsOf(fact: Fact, recent: Map<string, Map<string, boolean>>): { requires: string[]; unless: string[] } {
-  const requires: string[] = [], unless: string[] = [];
+  const requires = new Set<string>(), unless = new Set<string>();
   const nodes = fact.kind === "edge" ? [fact.subject, fact.object] : [fact.subject];
-  const family = fact.kind === "label" ? conceptAncestors(fact.label) : [];
+  const family = fact.kind === "label" ? conceptAncestors(fact.label) : relationshipAncestors(fact.type);
   for (const [q, v] of nodes.flatMap((n) => [...(recent.get(n) ?? [])])) {
-    const i = q.lastIndexOf("|"), node = q.slice(2, i), label = q.slice(i + 1);
-    if (fact.kind === "label" && node === fact.subject && (family.includes(label) || conceptAncestors(label).includes(fact.label))) continue;
-    (v ? requires : unless).push(q);
+    const c = parseCondition(q);
+    if (!c) continue;
+    if (c.kind === "label" && fact.kind === "label" && c.node === fact.subject && (family.includes(c.label) || conceptAncestors(c.label).includes(fact.label))) continue;
+    // "is there already such an edge?" checks on the emitted edge's own family and endpoints are not conditions
+    if (c.kind === "edge" && fact.kind === "edge" && (family.includes(c.type) || relationshipAncestors(c.type).includes(fact.type)) && (c.from === "*" || c.from === fact.subject) && (c.to === "*" || c.to === fact.object)) continue;
+    (v ? requires : unless).add(q);
   }
-  return { requires: requires.slice(0, 16), unless: unless.slice(0, 16) };
+  return { requires: [...requires].slice(0, 16), unless: [...unless].slice(0, 16) };
 }
+
+export const edgeQuery = (type: string, from?: string, to?: string) => `E|${type}|${from ?? "*"}|${to ?? "*"}`;
 
 export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]> }> {
   const order = topoSort(classifiers);
@@ -183,7 +188,17 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       },
       labels: (n, u) => { read.add("*label"); return store.labelFindings(n, u); },
       nodesWithLabel: (l) => { read.add(l); return store.nodesWithLabel(l); },
-      edges: (t, o) => { read.add(t); return store.edges(t, o); },
+      edges: (t, o) => {
+        read.add(t);
+        const out = store.edges(t, o);
+        // a read about specific endpoints is a condition of what the classifier then says about them (untrusted reads are not)
+        if ((o?.from || o?.to) && !o.includeUntrusted) {
+          const q = edgeQuery(t, o.from, o.to), v = out.length > 0;
+          for (const n of [o.from, o.to]) if (n) (recent.get(n) ?? recent.set(n, new Map()).get(n)!).set(q, v);
+          tracking?.set(q, v);
+        }
+        return out;
+      },
       finding: (f) => { read.add(f.kind === "label" ? f.label : f.type); return store.finding(f); },
       claimsOf: (key) => store.claimsFor(key),
     };

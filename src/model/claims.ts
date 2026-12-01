@@ -51,10 +51,11 @@ export interface Claim {
   derivedFrom?: string[];
   /**
    * Preconditions the classifier checked on the fact's own nodes (Doyle's in-list), as label queries `L|node|label`
-   * answered like hasLabel (the label or a refinement): all must stay trusted for this claim to hold.
+   * answered like hasLabel (the label or a refinement) or edge queries `E|type|from|to` answered like edges() (an edge
+   * of the type or a refinement; `*` an open endpoint): all must stay trusted for this claim to hold.
    */
   requires?: string[];
-  /** Label queries that were false when the claim was made (the out-list): if one becomes trusted the claim no longer holds. */
+  /** Queries that were false when the claim was made (the out-list): if one becomes trusted the claim no longer holds. */
   unless?: string[];
   /** This claim's basis when it differs from its classifier's (a navigation target reached through a variable is an inference). */
   basis?: "fact" | "inference";
@@ -99,3 +100,20 @@ export interface Finding {
 
 export const factKey = (f: Fact): string => (f.kind === "label" ? `L|${f.subject}|${f.label}` : `E|${f.subject}|${f.type}|${f.object}${f.variant ? `|${f.variant}` : ""}`);
 export const isTrusted = (f: Finding | undefined): boolean => !!f && TRUSTED.has(f.status);
+
+/**
+ * Conditions are queries a classifier made, with the answer it got:
+ * - `L|node|label`: does the node carry the label (or a descendant), trusted?
+ * - `E|type|from|to`: is there a trusted edge of the type (or a refinement) between the endpoints? `*` is an endpoint
+ *   the read left open (`edges(type, { from: x })` asks whether x has any such edge).
+ */
+export type Condition = { kind: "label"; node: string; label: string } | { kind: "edge"; type: string; from: string; to: string };
+export function parseCondition(q: string): Condition | undefined {
+  if (q.startsWith("L|")) { const i = q.lastIndexOf("|"); return { kind: "label", node: q.slice(2, i), label: q.slice(i + 1) }; }
+  if (q.startsWith("E|")) {
+    // node ids never contain "|" (factKey uses it as its separator)
+    const [, type, from, to] = q.split("|");
+    if (type && from && to) return { kind: "edge", type, from, to };
+  }
+  return undefined;
+}

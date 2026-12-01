@@ -1,6 +1,6 @@
 // The claim store: append-only claims, findings reconciled lazily per fact (only facts touched since the last read are
 // recomputed), and ontology constraints applied per node after per-fact fusion.
-import { factKey, isTrusted, type Claim, type EdgeFact, type Fact, type Finding, type LabelFact } from "../model/claims.js";
+import { factKey, isTrusted, parseCondition, type Claim, type EdgeFact, type Fact, type Finding, type LabelFact } from "../model/claims.js";
 import { conceptAncestors, excludes, relationshipAncestors } from "../ontology/index.js";
 import { MARGIN, reconcileFact } from "./reconcile.js";
 
@@ -195,12 +195,11 @@ export class ClaimStore {
     // Out-lists are read against the reconciled status, not against groundedness, so the iteration stays monotone
     // (stratified negation); a human assertion is grounded by itself.
     const grounded = new Set<string>();
-    const answers = (q: string): string[] => {
-      const i = q.lastIndexOf("|"), node = q.slice(2, i), label = q.slice(i + 1);
-      return [...(this.labelKeysByNode.get(node) ?? [])].filter((k) => { const g = this.findings.get(k); return !!g && isTrusted(g) && conceptAncestors((g.fact as LabelFact).label).includes(label); });
-    };
+    const answerCache = new Map<string, string[]>();
+    const answers = (q: string): string[] => answerCache.get(q) ?? answerCache.set(q, this.answers(q)).get(q)!;
     const held = new Map<string, boolean>();
-    const outOk = (c: Claim) => !(c.unless ?? []).some((q) => { const i = q.lastIndexOf("|"); return this.hasLabel(q.slice(2, i), q.slice(i + 1)); });
+    // an out-list query answered only by the claim's own finding ("not yet labelled" before it labelled) is not violated
+    const outOk = (c: Claim) => !(c.unless ?? []).some((q) => answers(q).some((k) => k !== factKey(c.fact)));
     const holds = (c: Claim) =>
       (!c.derivedFrom?.length || c.derivedFrom.some((k) => grounded.has(k))) &&
       (c.requires ?? []).every((q) => answers(q).some((k) => grounded.has(k))) &&
@@ -222,12 +221,25 @@ export class ClaimStore {
       const why = [...new Set(support.flatMap((c) => [
         ...(c.derivedFrom ?? []).filter((k) => !grounded.has(k)).map((k) => `${k} (${this.findings.get(k)?.status ?? "no finding"})`),
         ...(c.requires ?? []).filter((q) => !answers(q).some((k) => grounded.has(k))).map((q) => `${q} (no longer holds)`),
-        ...(c.unless ?? []).filter((q) => { const i = q.lastIndexOf("|"); return this.hasLabel(q.slice(2, i), q.slice(i + 1)); }).map((q) => `${q} (now holds)`),
+        ...(c.unless ?? []).filter((q) => answers(q).some((k) => k !== factKey(c.fact))).map((q) => `${q} (now holds)`),
       ]))];
       this.findings.set(f.key, { ...f, status: "conditional", reason: `every justification lost an input no longer trusted or a condition that changed: ${why.slice(0, 3).join(", ")}${why.length > 3 ? ` and ${why.length - 3} more` : ""}` });
       this.conditional.set(f.key, f);
     }
     return { conditional: this.conditional.size };
+  }
+
+  /** Keys of the trusted findings that answer a condition query (`L|node|label`, `E|type|from|to`; see parseCondition). */
+  answers(q: string): string[] {
+    this.flush();
+    const c = parseCondition(q);
+    if (!c) return [];
+    const trusted = (k: string) => { const g = this.findings.get(k); return !!g && isTrusted(g); };
+    if (c.kind === "label") return [...(this.labelKeysByNode.get(c.node) ?? [])].filter((k) => trusted(k) && conceptAncestors((this.findings.get(k)!.fact as LabelFact).label).includes(c.label));
+    let keys = [...(this.edgeKeysByType.get(c.type) ?? [])];
+    if (c.from !== "*") { const s = this.edgeKeysBySubject.get(c.from); keys = keys.filter((k) => s?.has(k)); }
+    if (c.to !== "*") { const o = this.edgeKeysByObject.get(c.to); keys = keys.filter((k) => o?.has(k)); }
+    return keys.filter(trusted);
   }
 
   finding(f: Fact): Finding | undefined { this.flush(); return this.findings.get(factKey(f)); }

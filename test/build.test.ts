@@ -164,6 +164,11 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("ToastBanner", "app.screen")).toBe(false);
   });
 
+  it("supertype-closure labels require the supertype edges every path needs; a denied one makes them conditional", () => {
+    const c = r.store.claimsFor(r.store.finding({ kind: "label", subject: id("LegacyListViewController"), label: "ios.uikit.view-controller" })!.key).find((x) => x.classifier === "ios.rule.framework-supertypes")!;
+    expect(c.requires?.some((q) => q.startsWith(`E|lang.specializes|${id("LegacyListViewController")}|`))).toBe(true);
+  });
+
   it("claims record the label conditions they were made under (truth maintenance in- and out-lists)", () => {
     const [child] = r.store.edges("ios.swiftui.body-child", { from: id("FeedView"), to: id("RowView") });
     const claims = r.store.claimsFor(child!.key);

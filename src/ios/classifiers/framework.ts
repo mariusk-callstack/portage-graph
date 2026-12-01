@@ -1,7 +1,7 @@
 // L1 conformance labels and L2 framework labels from the transitive supertype closure, plus attribute-based labels
 // and Interface Builder.
 import { basename } from "node:path";
-import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
+import { edgeQuery, type Classifier, type ClassifierContext } from "../../classifiers/contract.js";
 import type { EdgeFact } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import { concept } from "../../ontology/index.js";
@@ -12,13 +12,16 @@ import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 
-interface Reached { name: string; confidence: number; path: string[]; via: string; module?: string }
+interface Reached { name: string; confidence: number; path: string[]; via: string; module?: string; /** the supertype edges of the path, as edge queries */ edges: string[] }
 
-/** External framework types a project type reaches through trusted supertype edges (and the table's own hierarchy). */
-export function closure(ctx: Ctx, typeId: string): Reached[] {
+/**
+ * External framework types a project type reaches through trusted supertype edges (and the table's own hierarchy).
+ * `without` leaves out supertype edges (as `E|lang.specializes|from|to` queries): used to find the edges a label needs.
+ */
+export function closure(ctx: Ctx, typeId: string, without?: ReadonlySet<string>): Reached[] {
   const out = new Map<string, Reached>();
   const seen = new Set<string>();
-  const queue: { id: string; conf: number; path: string[]; via: string }[] = [{ id: typeId, conf: 1, path: [], via: "" }];
+  const queue: { id: string; conf: number; path: string[]; via: string; edges: string[] }[] = [{ id: typeId, conf: 1, path: [], via: "", edges: [] }];
   while (queue.length) {
     const cur = queue.shift()!;
     if (seen.has(cur.id) || cur.path.length > 12) continue;
@@ -27,20 +30,32 @@ export function closure(ctx: Ctx, typeId: string): Reached[] {
       const obj = (f.fact as EdgeFact).object;
       const n = ctx.nodes.get(obj);
       if (!n) continue;
+      const q = edgeQuery("lang.specializes", cur.id, obj);
+      if (without?.has(q)) continue;
       const conf = Math.min(cur.conf, f.confidence);
       const via = cur.via || (f.decidedBy ?? "");
+      const edges = [...cur.edges, q];
       if (n.kind === "external") {
         const visitExt = (name: string, c: number, path: string[], depth: number, module?: string) => {
           if (depth > 6) return;
           const prev = out.get(name);
-          if (!prev || prev.confidence < c) out.set(name, { name, confidence: c, path, via, ...(module && module !== "_" ? { module } : {}) });
+          if (!prev || prev.confidence < c) out.set(name, { name, confidence: c, path, via, edges, ...(module && module !== "_" ? { module } : {}) });
           for (const s of externalType(name)?.supers ?? []) visitExt(s, c, [...path, s], depth + 1);
         };
         visitExt(n.name, conf, [...cur.path, n.name], 0, n.module);
-      } else queue.push({ id: obj, conf, path: [...cur.path, n.name], via });
+      } else queue.push({ id: obj, conf, path: [...cur.path, n.name], via, edges });
     }
   }
   return [...out.values()];
+}
+
+/**
+ * The supertype edges a label from the closure cannot do without (on every path to an external type that gives it):
+ * the label's truth-maintenance preconditions. An edge on the best path is necessary when, without it, no path reaches a
+ * type giving the label any more; edges with an alternative route are not conditions.
+ */
+function necessaryEdges(ctx: Ctx, typeId: string, best: Reached, gives: (r: Reached) => boolean): string[] {
+  return best.edges.filter((q) => !closure(ctx, typeId, new Set([q])).some(gives));
 }
 
 function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
@@ -67,7 +82,8 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
     // narrow reading: a View written in SwiftUI, not a UIKit wrapper
     const view = best.get("ios.swiftui.view") ?? [...best].find(([c]) => c === "ios.swiftui.shape")?.[1];
     if (layer === "L2.framework" && best.has("ios.swiftui.view") && ![...best.keys()].some((c) => c.startsWith("ios.swiftui.representable"))) best.set("ios.swiftui.native-view", view!);
-    for (const [c, r] of best) ctx.label(t.id, c, Math.min(0.99, r.confidence), [ev(t.file, t.line, "supertype closure", [t.name, ...r.path].join(" → "))], { attrs: { via: r.via } });
+    const gives = (c: string) => (r: Reached) => (externalType(r.name, r.path.length <= 1 && imports.size ? imports : undefined)?.concepts ?? []).includes(c) || (c === "ios.swiftui.native-view" && (externalType(r.name)?.concepts ?? []).includes("ios.swiftui.view"));
+    for (const [c, r] of best) ctx.label(t.id, c, Math.min(0.99, r.confidence), [ev(t.file, t.line, "supertype closure", [t.name, ...r.path].join(" → "))], { attrs: { via: r.via }, requires: necessaryEdges(ctx, t.id, r, gives(c)), unless: [] });
     if (layer === "L2.framework") for (const d of thirdPartyDelegates(ctx, t.id, reached)) {
       ctx.label(t.id, "ios.thirdparty.delegate", Math.min(0.9, d.r.confidence), [ev(t.file, t.line, "supertype closure", `${[t.name, ...d.r.path].join(" → ")} (${d.why})`)], { attrs: { via: d.r.via, protocol: d.r.name } });
     }
