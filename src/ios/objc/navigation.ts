@@ -106,7 +106,8 @@ function resolve(expr: string, body: string, depth = 0, file = "", owner = ""): 
   const ctor = /^\[\s*\[\s*([A-Z]\w*)\s+alloc\s*\]/.exec(e) ?? /^\[\s*([A-Z]\w*)\s+(?:new|alloc)\s*\]/.exec(e);
   if (ctor) {
     const root = /initWithRootViewController\s*:\s*/.exec(e);
-    if (/^UINavigationController$/.test(ctor[1]!) && root) {
+    // a container built around a root (UINavigationController or a project subclass): it shows that root (as in Swift)
+    if (root) {
       const inner = resolve(expressionAt(e, root.index + root[0].length), body, depth + 1, file, owner);
       if (inner) return inner;
     }

@@ -198,6 +198,18 @@ describe("entitlements and intent definitions", () => {
 });
 
 import { macOnlyFile, type ProjectFacts } from "../src/ios/project/project.js";
+describe("PG-034 a project navigation controller built around a root shows that root", () => {
+  it("[[AppNavigationController alloc] initWithRootViewController:x] resolves to x (as Swift unwraps any rootViewController: container)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objcroot2-"));
+    writeFileSync(join(dir, "C.m"), [
+      "@implementation CellEditor",
+      "- (void)edit { EditorViewController *e = [EditorViewController new]; UINavigationController *n = [[AppNavigationController alloc] initWithRootViewController:e]; [self.host presentViewController:n animated:YES completion:nil]; }",
+      "@end",
+    ].join("\n"));
+    expect(readObjcNavigation(dir, "C.m").map((s) => s.target)).toEqual([{ type: "EditorViewController", how: "local" }]);
+  });
+});
+
 describe("PG-033 files only macOS targets compile", () => {
   it("a file (or a header through its implementation) compiled only by SDKROOT=macosx targets is macOS-only; shared or iOS files are not", () => {
     const p = {
