@@ -139,6 +139,8 @@ export function readObjcRuntime(root: string, file: string): ObjcRuntimeSite[] {
     const typeOf = (expr: string, at: number): string | undefined => {
       const e = expr.trim().replace(/^\((.*)\)$/, "$1");
       if (e === "self" || e === "super") return owner;
+      // the shared-application globals are instances, not classes
+      if (e === "NSApp") return "NSApplication";
       if (TYPE_NAME.test(e)) return e;
       const cls = /^\[\s*([A-Z]\w*)\s+class\s*\]$/.exec(e)?.[1] ?? /^([A-Z]\w*)\.class$/.exec(e)?.[1];
       if (cls) return cls;

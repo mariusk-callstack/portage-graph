@@ -476,6 +476,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     // a selector string that resolved is no longer an unknown
     expect(r.store.labelFindings("f:MiniApp/LegacySyncListener#start()").some((f) => (f.fact as { label: string }).label === "swift.dynamic-reference" && f.attrs?.name === "reloadAll")).toBe(false);
   });
+  it("PG-063 key-value observing: the observed property, Swift and Objective-C", () => {
+    const kvo = (from: string, to: string) => r.store.edges("ios.kvo.observes", { from, to }).length > 0;
+    expect(kvo("f:MiniApp/LegacySyncListener#start()", "p:MiniApp/SyncMonitor#status")).toBe(true); // monitor.observe(\.status)
+    expect(kvo("f:MiniApp/LegacySyncListener#start()", "p:MiniApp/LegacySyncListener#lastSync")).toBe(true); // #keyPath(lastSync)
+    expect(r.store.edges("app.subscribes", { from: "f:MiniApp/LegacySyncListener#start()", to: "p:MiniApp/SyncMonitor#status" }).length).toBe(1); // a refinement of subscribes
+    // Objective-C without an index has no property nodes: an explicit unknown, never NSObject's property
+    expect(r.store.edges("ios.kvo.observes", { from: id("LegacySync") }).length).toBe(0);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

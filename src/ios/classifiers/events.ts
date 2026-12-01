@@ -7,7 +7,9 @@ import type { IosFacts } from "../extract.js";
 import type { MemberSym, TypeSym } from "../symbols.js";
 import type { SArg, SSite } from "../syntax/types.js";
 import { attrNames, findMember, localBinding, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
-import { objcSites } from "./objc-index.js";
+import { externalType, guessModule } from "../frameworks.js";
+import { has, ROLE } from "../index/indexstore.js";
+import { objcSites, swiftNameOf } from "./objc-index.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -270,8 +272,84 @@ export const notifications: Classifier<IosFacts> = {
       if (n) { ctx.edge(src, type, node(n), 0.9, [ev(s.file, s.line, s.construct, n.name)]); continue; }
       ctx.label(src, "swift.dynamic-reference", 1, [ev(s.file, s.line, `${s.construct} with a name known only at run time`, s.name.text)], { attrs: { kind: s.kind === "post" ? "notification posted" : "notification observed", name: s.name.text.slice(0, 80), resolved: false } });
     }
+    keyValueObserving(ctx);
   },
 };
 
+/** An SDK class's property as an external node (`x:UIKit/UIScrollView.contentSize`). */
+function externalProperty(ctx: Ctx, cls: string, name: string): string {
+  const mod = externalType(cls)?.module ?? externalType(swiftNameOf(cls))?.module ?? guessModule(cls);
+  const id = ids.external(mod, `${swiftNameOf(cls)}.${name}`);
+  if (!ctx.nodes.has(id)) ctx.nodes.add({ id, kind: "external", name: `${swiftNameOf(cls)}.${name}`, module: mod, declKind: "var" });
+  return id;
+}
+/**
+ * Key-value observing: code that observes a property of an object by key path (`obj.observe(\.status)`,
+ * `addObserver(_:forKeyPath:options:context:)`, `[obj addObserver:self forKeyPath:@"status" …]`). The key path is
+ * resolved on the observed object's declared class (project property, or SDK property by name); a receiver or key
+ * known only at run time is an explicit unknown.
+ */
+function keyValueObserving(ctx: Ctx) {
+  const facts = ctx.facts;
+  const { sym } = facts;
+  const unknown = (src: string, e: ReturnType<typeof ev>, key: string) => ctx.label(src, "swift.dynamic-reference", 1, [e], { attrs: { kind: "key-value observing", name: key.slice(0, 80), resolved: false } });
+  /** The property an index occurrence at this line names (a key path component the compiler resolved). */
+  const indexed = (file: string, line: number, col: number, name: string): string | undefined => {
+    const o = facts.index?.byFile.get(file)?.find((x) => x.line === line && x.col > col && x.name === name && /Property$/.test(x.kind) && has(x.roles, ROLE.reference));
+    if (!o) return undefined;
+    const n = sym.nodeOfUsr(o.usr);
+    if (n && ctx.nodes.get(n)?.kind === "property") return n;
+    const c = /^c:objc\(cs\)(\w+)\(py\)(\w+)$/.exec(o.usr); // an Objective-C SDK property: its class is in the USR
+    return c ? externalProperty(ctx, c[1]!, c[2]!) : undefined;
+  };
+  for (const [file, f] of facts.files) for (const s of f.sites) {
+    let keyText: string | undefined;
+    if (s.callee === ".observe" && s.args[0] && /^\\/.test(s.args[0].text.trim())) keyText = s.args[0].text.trim();
+    else if (s.callee === ".addObserver") keyText = s.args.find((a) => a.label === "forKeyPath")?.text.trim();
+    if (!keyText) continue;
+    const src = sourceOf(facts, file, s.d);
+    if (!ctx.nodes.has(src)) continue;
+    // `\.status`, `\Monitor.status`, `#keyPath(Monitor.status)`, `#keyPath(status)`, "status"
+    const kp = /^\\(?:([A-Z][\w.]*))?\.([a-zA-Z_]\w*)/.exec(keyText) ?? /^#keyPath\(\s*(?:([A-Z][\w]*)\.)?([a-zA-Z_]\w*)/.exec(keyText) ?? /^"()([a-zA-Z_]\w*)(?:\.[\w.]*)?"$/.exec(keyText);
+    const e = ev(file, s, s.callee === ".observe" ? "observe(_:options:changeHandler:)" : "addObserver(_:forKeyPath:options:context:)", keyText.slice(0, 80));
+    if (!kp) { unknown(src, e, keyText); continue; }
+    const recv = s.base?.trim().replace(/^self\./, "");
+    let t: TypeSym | undefined;
+    if (kp[1]) { const r = sym.resolveTypeText(kp[1], file, s.d); t = r && !r.external ? sym.typeById.get(r.id) : undefined; }
+    else if (!recv || recv === "self") t = ownerTypeOf(facts, file, s.d);
+    else if (/^[a-z_]\w*$/.test(recv)) t = typeOfIdent(facts, file, s.d, recv, s.l);
+    const m = t ? findMember(facts, t, kp[2]!, undefined, ["var"]) : undefined;
+    const target = m?.id ?? indexed(file, s.l, s.c, kp[2]!);
+    if (target && ctx.nodes.has(target)) ctx.edge(src, "ios.kvo.observes", target, 0.9, [e], { attrs: { keyPath: keyText.replace(/^"|"$/g, "").slice(0, 80) } });
+    else unknown(src, e, keyText);
+  }
+  // Objective-C: [obj addObserver:self forKeyPath:@"status" options:… context:…]
+  const objc = objcSites(facts);
+  const objcProp = new Map<string, string>();
+  for (const m of sym.objcMembers) if (m.kind === "var") objcProp.set(`${m.ownerQ}|${m.name}`, m.id);
+  for (const s of facts.objcRuntime) {
+    if (s.kind !== "kvo" || !s.name) continue;
+    const src = objc.source(s);
+    if (!ctx.nodes.has(src)) continue;
+    const e = ev(s.file, s.line, s.construct, s.name.text.slice(0, 80));
+    const key = s.name.literal ?? (s.name.ident && facts.objcStrings.get(s.name.ident));
+    const first = key ? /^([a-zA-Z_]\w*)/.exec(key)?.[1] : undefined;
+    const cls = s.receiverType;
+    if (!first || !cls) { unknown(src, e, s.name.text); continue; }
+    // the class or a project superclass declares it (Objective-C), or a Swift class of the workspace
+    let target: string | undefined;
+    for (let c: string | undefined = cls, n = 0; c && !target && n < 12; n++) {
+      target = objcProp.get(`${c}|${first}`);
+      const tid = objc.unique(c);
+      const ty = tid ? sym.typeById.get(tid) : undefined;
+      if (!target && ty?.language === "swift") target = findMember(facts, ty, first, undefined, ["var"])?.id;
+      // an SDK class observed directly: its property by name (not when a project class merely inherits from one)
+      if (!ty) { if (!target && n === 0 && /^(UI|NS|AV|WK|MK|CA|PH|SK)[A-Z]/.test(c)) target = externalProperty(ctx, c, first); break; }
+      c = ty.inherits.find((i) => /^[A-Z]\w*$/.test(i.text))?.text;
+    }
+    if (target && ctx.nodes.has(target)) ctx.edge(src, "ios.kvo.observes", target, 0.9, [e], { attrs: { keyPath: key!.slice(0, 80) } });
+    else unknown(src, e, s.name.text);
+  }
+}
 /** An SDK notification constant (`UIApplicationDidBecomeActiveNotification`, `NSManagedObjectContextDidSaveNotification`). */
 const SYSTEM_OBJC_NOTIFICATION = /^(UI|NS|AV|MP|CL|UN|WK|SK|GK|CK|EK|PH|CN|MK|AS|WC|CB|CT|HK|MF|SF)[A-Z]\w*Notification$/;
