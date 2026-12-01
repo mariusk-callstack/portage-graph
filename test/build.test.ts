@@ -490,6 +490,19 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(to("x:UIKit/UIViewController.viewWillAppear:").map((f) => [(f.fact as { subject: string }).subject, f.attrs?.how, f.attrs?.with])).toEqual([["file:Sources/MiniApp/Legacy/LegacySync.m", "exchange", "legacy_viewWillAppear:"]]);
     expect(to("x:UIKit/UIViewController.viewDidAppear:").map((f) => [f.attrs?.how, f.attrs?.with])).toEqual([["exchange", "tracked_viewDidAppear:"]]);
   });
+  it("PG-065 isolation, Sendable and async as written", () => {
+    const lab = (n: string, l: string) => r.store.labelFindings(n).find((f) => (f.fact as { label: string }).label === l);
+    expect(has("GalleryModel", "swift.main-actor")).toBe(true);
+    expect(has("GalleryModel", "swift.global-actor")).toBe(true); // main-actor refines global-actor
+    expect(lab("f:MiniApp/AuditLog#persist(_:)", "swift.global-actor")?.attrs?.actor).toBe("StorageActor");
+    expect(r.store.hasLabel("f:MiniApp/AuditLog#show()", "swift.main-actor")).toBe(true);
+    expect(r.store.hasLabel("f:MiniApp/GalleryModel#load(_:)", "swift.main-actor")).toBe(false); // implied by its type, not repeated
+    expect(has("StorageActor", "swift.global-actor-type")).toBe(true);
+    expect(r.store.hasLabel("f:MiniApp/ThumbnailCache#key(for:)", "swift.nonisolated")).toBe(true);
+    expect(has("AuditLog", "swift.sendable.unchecked")).toBe(true);
+    expect(r.store.hasLabel("f:MiniApp/ThumbnailCache#image(for:)", "swift.async")).toBe(true);
+    expect(r.store.hasLabel("f:MiniApp/ThumbnailCache#store(_:for:)", "swift.async")).toBe(false);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

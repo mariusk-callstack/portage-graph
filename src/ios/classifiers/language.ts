@@ -30,13 +30,23 @@ export const syntaxDecls: Classifier<IosFacts> = {
   run(ctx: Ctx) {
     const { sym, files } = ctx.facts;
     const access = accessModel(ctx.facts);
+    // global actors: MainActor and the workspace's own @globalActor types
+    const actors = new Set(["MainActor", ...sym.types.filter((t) => t.language === "swift" && t.attrs.some((a) => a.n === "globalActor")).map((t) => t.name)]);
+    const isolation = (id: string, attrs: Set<string>, e: ReturnType<typeof ev>[]) => {
+      const a = [...attrs].find((x) => actors.has(x));
+      if (a === "MainActor") ctx.label(id, "swift.main-actor", 1, e);
+      else if (a) ctx.label(id, "swift.global-actor", 1, e, { attrs: { actor: a } });
+    };
     for (const t of sym.types) {
       if (t.language !== "swift") continue;
       const e = [ev(t.file, t.line, `${t.declKind} declaration`)];
       ctx.label(t.id, `swift.${t.declKind}`, 1, e, { complete: true });
       const a = new Set(t.attrs.map((x) => x.n));
       if (a.has("main") || a.has("UIApplicationMain") || a.has("NSApplicationMain")) ctx.label(t.id, "swift.main-entry", 1, [ev(t.file, t.line, "@main")]);
-      if (a.has("MainActor")) ctx.label(t.id, "swift.main-actor", 1, [ev(t.file, t.line, "@MainActor")]);
+      isolation(t.id, a, [ev(t.file, t.line, `@${[...a].find((x) => actors.has(x))}`)]);
+      if (a.has("globalActor")) ctx.label(t.id, "swift.global-actor-type", 1, [ev(t.file, t.line, "@globalActor")]);
+      const unchecked = t.inherits.find((i) => /^@unchecked\s+(Swift\.)?Sendable$/.test(i.text.trim()));
+      if (unchecked) ctx.label(t.id, "swift.sendable.unchecked", 1, [ev(unchecked.file, unchecked.line, "@unchecked Sendable")]);
       if (a.has("objc") || a.has("objcMembers")) ctx.label(t.id, "swift.objc-exposed", 1, [ev(t.file, t.line, "@objc")]);
       if (a.has("propertyWrapper")) ctx.label(t.id, "swift.property-wrapper-type", 1, [ev(t.file, t.line, "@propertyWrapper")]);
       if (a.has("resultBuilder")) ctx.label(t.id, "swift.result-builder", 1, [ev(t.file, t.line, "@resultBuilder")]);
@@ -67,6 +77,14 @@ export const syntaxDecls: Classifier<IosFacts> = {
       }
       if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e);
       else ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e);
+      // concurrency: an isolation written on the member or on its extension (a type's own isolation is the type's label)
+      const own = attrNames(d);
+      const parent = d.p >= 0 ? files.get(m.file)?.decls[d.p] : undefined;
+      if ([...own].some((x) => actors.has(x))) isolation(m.id, own, [ev(m.file, d.l, `@${[...own].find((x) => actors.has(x))}`)]);
+      else if (parent?.k === "extension" && (parent.attrs ?? []).some((x) => actors.has(x.n))) isolation(m.id, attrNames(parent), [ev(m.file, parent.l, `member of an @${(parent.attrs ?? []).find((x) => actors.has(x.n))!.n} extension`)]);
+      const nonisolated = (d.mods ?? []).find((x) => /^nonisolated/.test(x));
+      if (nonisolated) ctx.label(m.id, "swift.nonisolated", 1, [ev(m.file, d.l, nonisolated)], /unsafe/.test(nonisolated) ? { attrs: { unsafe: true } } : {});
+      if (d.async) ctx.label(m.id, "swift.async", 1, [ev(m.file, d.l, "async")]);
       // member-level public interface and Objective-C visibility
       if (access.swiftMemberObjc(m)) ctx.label(m.id, "swift.objc-exposed", 1, [ev(m.file, d.l, "@objc")]);
       const x = access.swiftMemberExport(m);

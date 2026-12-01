@@ -52,10 +52,34 @@ export const L1_CONCEPTS: Concept[] = [
     appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute main / UIApplicationMain on the type" }],
     classifiers: ["swift.syntax.decls"], examples: ["@main struct IceCubesApp: App"],
   },
+  // ---- concurrency: isolation, Sendable, async (as written; isolation inherited through protocols, superclasses
+  // or the build's default actor isolation is not followed) ----
   {
-    id: "swift.main-actor", layer: "L1.language", scope: "ios", name: "Main-actor isolated type", definition: "A type annotated @MainActor (all its members are main-actor isolated).",
-    appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute MainActor on the type declaration" }],
-    classifiers: ["swift.syntax.decls"], examples: ["@MainActor @Observable final class RouterPath"],
+    id: "swift.global-actor", layer: "L1.language", scope: "ios", name: "Global-actor isolated",
+    definition: "A declaration isolated to a global actor by an attribute written on it: a type (all its members are isolated), a member, or a member of an extension annotated with the actor. Attribute `actor`: the global actor (a project @globalActor type; MainActor is its own label).",
+    appliesTo: ["type", "function", "property"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "a global-actor attribute (@MainActor or a workspace @globalActor type) on the declaration or its extension" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@DatabaseActor final class Store", "@DatabaseActor func save()"],
+    notes: "Members of an isolated type carry no label of their own: the type's label implies them. Isolation inherited from a protocol, a superclass (UIViewController is @MainActor in the SDK) or from the build's default isolation is not labelled.",
+  },
+  {
+    id: "swift.main-actor", layer: "L1.language", scope: "ios", name: "Main-actor isolated", definition: "A declaration annotated @MainActor: a type (all its members are main-actor isolated), a member, or a member of an @MainActor extension.",
+    appliesTo: ["type", "function", "property"], parents: ["swift.global-actor"], detection: [{ method: "syntax", reliability: "exact", how: "attribute MainActor on the declaration, or on the extension that declares the member" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@MainActor @Observable final class RouterPath", "@MainActor func reload()"],
+  },
+  {
+    id: "swift.global-actor-type", layer: "L1.language", scope: "ios", name: "Global actor type", definition: "A type annotated @globalActor: it defines a global actor other declarations can be isolated to.",
+    appliesTo: ["type"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "attribute globalActor" }],
+    classifiers: ["swift.syntax.decls"], examples: ["@globalActor actor DatabaseActor { static let shared = DatabaseActor() }"],
+  },
+  {
+    id: "swift.nonisolated", layer: "L1.language", scope: "ios", name: "Nonisolated member", definition: "A member declared `nonisolated` (or `nonisolated(unsafe)`, attribute unsafe=true): it opts out of its type's actor isolation.",
+    appliesTo: ["function", "property"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "the nonisolated declaration modifier" }],
+    classifiers: ["swift.syntax.decls"], examples: ["nonisolated func hash(into hasher: inout Hasher)", "nonisolated(unsafe) static var shared"],
+  },
+  {
+    id: "swift.async", layer: "L1.language", scope: "ios", name: "Async function", definition: "A function or initializer declared `async`: calling it is a suspension point (it must be awaited).",
+    appliesTo: ["function"], parents: [], detection: [{ method: "syntax", reliability: "exact", how: "the async effect specifier of the function signature" }],
+    classifiers: ["swift.syntax.decls"], examples: ["func loadTimeline() async throws -> [Status]"],
   },
   {
     id: "swift.objc-exposed", layer: "L1.language", scope: "ios", name: "Objective-C exposed", definition: "A Swift declaration visible to the Objective-C runtime. A class annotated @objc / @objcMembers or inheriting from NSObject; a member annotated @objc (or @IBAction, @IBOutlet, @IBInspectable, @IBSegueAction, @NSManaged, which imply it), declared in an @objc extension, in an @objcMembers class, or a requirement of an @objc protocol.",
@@ -104,6 +128,11 @@ export const L1_CONCEPTS: Concept[] = [
   conformance("swift.error", "Error type", "Error / LocalizedError", "A type that conforms to Swift.Error.", [], ["enum APIError: Error"]),
   conformance("swift.identifiable", "Identifiable", "Identifiable", "A type that conforms to Identifiable.", []),
   conformance("swift.sendable", "Sendable", "Sendable", "A type that explicitly conforms to Sendable.", []),
+  {
+    id: "swift.sendable.unchecked", layer: "L1.language", scope: "ios", name: "Unchecked Sendable", definition: "A type that declares `@unchecked Sendable`: its thread safety is asserted by the author, not checked by the compiler.",
+    appliesTo: ["type"], parents: ["swift.sendable"], detection: [{ method: "syntax", reliability: "exact", how: "@unchecked Sendable in the inheritance clause of the type or an extension" }],
+    classifiers: ["swift.syntax.decls"], examples: ["final class ImageCache: @unchecked Sendable"],
+  },
 
   // ---- Objective-C ---------------------------------------------------------------------------------------
   {

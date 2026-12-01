@@ -143,6 +143,9 @@ export const COMPETENCY_QUESTIONS: CompetencyQuestion[] = [
   { id: "CQ37", question: "Which artifact in another workspace does X correspond to, or was it migrated from?", uses: ["x.corresponds-to", "x.migrated-from"],
     answer: (g) => g.edges().filter((e) => ok(e) && is(e.type, "x.corresponds-to")).map((e) => `${e.source} ${e.type} ${e.target}`).sort() },
   { id: "CQ38", question: "Which business domains or features does each artifact belong to?", uses: ["domain.feature"], answer: labelled("domain.feature") },
+  // concurrency: what a port to another threading model has to preserve
+  { id: "CQ39", question: "Where is code isolated to an actor, which functions are async, and which types assert Sendable unchecked?", uses: ["swift.global-actor", "swift.global-actor-type", "swift.nonisolated", "swift.async", "swift.sendable.unchecked"],
+    answer: (g) => ["swift.global-actor", "swift.global-actor-type", "swift.nonisolated", "swift.async", "swift.sendable.unchecked"].flatMap((l) => labelled(l)(g).map((x) => `${x} ${l}`)).sort() },
 ];
 
 /** Concepts and relationship types no competency question reads (directly or as a refinement of what one reads). */
