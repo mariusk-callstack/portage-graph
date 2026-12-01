@@ -318,6 +318,9 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(back("f:MiniApp/PhotoController#imagePickerControllerDidCancel(_:)", "PhotoController")).toBe(true);
     expect(back(id("PaymentRouter"), "CartController") || back("f:MiniApp/PaymentRouter#finish()", "CartController")).toBe(true);
     expect(back(id("LegacyCheckoutRouter"), "LegacyCartController")).toBe(true);
+    // PG-023: shown by a handler on a controller it holds, a screen returns to that controller (Swift and Objective-C)
+    expect(edge("ScannerSheet", "ios.swiftui.dismiss", "OverlayHostController")).toBe(true);
+    expect(edge("LegacyAboutController", "ios.uikit.dismiss", "LegacyHomeController")).toBe(true);
     // PG-021: under a dispatcher sheet's enum case, a view returns to the presenters choosing that case
     expect(edge("AboutPanel", "ios.swiftui.dismiss", "PanelHostA")).toBe(true);
     expect(edge("AboutPanel", "ios.swiftui.dismiss", "PanelHostB")).toBe(false);

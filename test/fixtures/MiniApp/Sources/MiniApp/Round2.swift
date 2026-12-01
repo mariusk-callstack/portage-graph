@@ -64,6 +64,20 @@ final class PaymentRouter {
     func finish() { viewController?.navigationController?.popViewController(animated: true) }
 }
 
+// shown by a handler on the controller it holds (typed by a protocol one controller adopts)
+protocol OverlayHost: AnyObject { func presentOverlay(_ controller: UIViewController) }
+final class OverlayHostController: UIViewController, OverlayHost {
+    func presentOverlay(_ controller: UIViewController) { present(controller, animated: true) }
+}
+struct ScannerSheet: View {
+    @Environment(\.dismiss) private var dismiss
+    var body: some View { Button("Cancel") { dismiss() } }
+}
+final class ScanRequestHandler {
+    weak var host: OverlayHost?
+    func scan() { host?.presentOverlay(UIHostingController(rootView: ScannerSheet())) }
+}
+
 // a dispatcher sheet: each view under a case returns to the presenters that choose that case
 enum PanelKind: Identifiable {
     case about, compose(draft: String)

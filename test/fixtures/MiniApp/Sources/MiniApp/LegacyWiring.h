@@ -19,3 +19,14 @@
 @interface LegacyCheckoutRouter : NSObject
 @property (nonatomic, weak) LegacyCheckoutController *viewController;
 @end
+
+// shown by a handler on the controller it holds: back navigation returns to that controller
+@interface LegacyHomeController : UIViewController
+@end
+
+@interface LegacyAboutController : UIViewController
+@end
+
+@interface LegacyLinkHandler : NSObject
+@property (nonatomic, weak) LegacyHomeController *home;
+@end

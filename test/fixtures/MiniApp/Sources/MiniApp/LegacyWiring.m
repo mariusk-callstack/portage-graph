@@ -29,3 +29,18 @@
     [self.viewController.navigationController popViewControllerAnimated:YES];
 }
 @end
+
+@implementation LegacyHomeController
+@end
+
+@implementation LegacyAboutController
+- (void)close {
+    [self dismissViewControllerAnimated:YES completion:nil];
+}
+@end
+
+@implementation LegacyLinkHandler
+- (void)openAbout {
+    [self.home presentViewController:[[LegacyAboutController alloc] init] animated:YES completion:nil];
+}
+@end

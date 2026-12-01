@@ -131,7 +131,10 @@ export function readObjcNavigation(root: string, file: string): ObjcNavSite[] {
       if (id) out.push({ owner: impl.name, file, line: lineAt(at), kind: "segue", selector: m[1]!, arg, segueId: id[1]!, ...(impl.category ? { category: true } : {}) });
       continue;
     }
-    out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(resolve(arg, body, 0, src) ? { target: resolve(arg, body, 0, src)! } : {}), ...(impl.category ? { category: true } : {}) });
+    // presented or pushed on a controller the method holds (`[mainViewController presentViewController:…]`): its class
+    const pr = /^(?:self\.|self->)?(_?[A-Za-z]\w*)$/.exec(src.slice(src.lastIndexOf("[", at) + 1, at).trim());
+    const prType = pr && pr[1] !== "self" && pr[1] !== "super" ? declaredType(pr[1]!, src.slice(impl.start + (head?.index ?? 0), at), src, header) : undefined;
+    out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(resolve(arg, body, 0, src) ? { target: resolve(arg, body, 0, src)! } : {}), ...(prType ? { receiver: { name: pr![1]!, type: prType } } : {}), ...(impl.category ? { category: true } : {}) });
   }
   // root assignments: `self.window.rootViewController = x;`, `[window setRootViewController:x]`
   for (const m of src.matchAll(/(?:\b([A-Za-z_][\w.]*)\.rootViewController\s*=(?!=)\s*|\[\s*([A-Za-z_][\w.]*)\s+setRootViewController\s*:\s*)/g)) {

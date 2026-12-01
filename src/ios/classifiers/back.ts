@@ -31,6 +31,32 @@ export const backNavigation: Classifier<IosFacts> = {
       if (n?.kind === "resource") return ctx.edges("ios.ib.custom-class", { from: id }).map((f) => (f.fact as { object: string }).object).find((x) => sym.isProjectType(x));
       return undefined;
     };
+    const isScreen = (id: string) => ctx.hasLabel(id, "ios.uikit.view-controller") || ctx.hasLabel(id, "ios.swiftui.view");
+    // a project controller an expression names: a controller class, or a protocol exactly one controller class outside
+    // the tests conforms to (`weak var webViewController: WebViewControllerProtocol?`)
+    const controllerOf = (id: string | undefined): string | undefined => {
+      if (!id || !sym.isProjectType(id)) return undefined;
+      if (ctx.hasLabel(id, "ios.uikit.view-controller")) return id;
+      if (sym.typeById.get(id)?.declKind !== "protocol") return undefined;
+      const vcs = [...new Set(ctx.edges("lang.conforms", { to: id }).map((c) => (c.fact as { subject: string }).subject))]
+        .filter((x) => ctx.hasLabel(x, "ios.uikit.view-controller") && !facts.testFiles.has(sym.typeById.get(x)?.file ?? ""));
+      return vcs.length === 1 ? vcs[0] : undefined;
+    };
+    const objcRecv = new Map<string, string>(); // file:line → class name of the receiver of a present / push
+    for (const s of facts.objcNav ?? []) if ((s.kind === "present" || s.kind === "push") && s.receiver && !s.receiver.container) objcRecv.set(`${s.file}:${s.line}`, s.receiver.type);
+    const presentingReceiver = (f: Finding): string | undefined => {
+      for (const e of ctx.claimsOf(f.key).flatMap((c) => c.evidence)) {
+        if (!e.file || !e.line) continue;
+        const oc = objcRecv.get(`${e.file}:${e.line}`);
+        if (oc) return controllerOf(sym.types.find((t) => t.language === "objc" && t.declKind === "class" && t.name === oc)?.id);
+        const s = facts.files.get(e.file)?.sites.find((x) => x.l === e.line && (e.col === undefined || x.c === e.col) && /^\.(present|push|show)/i.test(x.callee));
+        const base = s?.base?.replace(/[?!]/g, "");
+        if (!s || !base || /^(self|super)$/.test(base)) continue;
+        const r = exprType(ctx, e.file, s.d, base, s.l);
+        return controllerOf(r && !r.external ? r.id : undefined);
+      }
+      return undefined;
+    };
     // screen → the types that show it, with how (push-like or modal-like)
     const shownBy = new Map<string, { src: string; style: "stack" | "modal" | "other"; f: Finding }[]>();
     // type → what its code shows (project types and SDK controllers such as UIImagePickerController)
@@ -38,7 +64,11 @@ export const backNavigation: Classifier<IosFacts> = {
     for (const f of relationshipDescendants("app.navigates-to").flatMap((t) => ctx.edges(t))) {
       const { subject, object, type } = f.fact as { subject: string; object: string; type: string };
       if (type === "ios.uikit.root" || f.attrs?.recursive === "true") continue;
-      const to = typeOf(object), from = typeOf(subject);
+      const to = typeOf(object);
+      let from = typeOf(subject);
+      // shown by code outside a screen (a handler, a coordinator) on a controller it holds
+      // (`webViewController?.presentOverlayController(controller:)`): that controller is where the user returns
+      if (from && to && !isScreen(from)) from = presentingReceiver(f) ?? from;
       const shown = to ?? (ctx.nodes.get(object)?.kind === "external" ? object : undefined);
       if (from && shown && !shows.has(`${from}|${shown}`)) shows.set(`${from}|${shown}`, f);
       // going back lands on a screen: a coordinator that showed A is not where the user returns to
@@ -109,7 +139,6 @@ export const backNavigation: Classifier<IosFacts> = {
         ctx.edge(src, type, t, targets.size > 1 ? 0.6 : 0.75, evidence, { basis: "inference", derivedFrom: [f.key], attrs: { how, via: "presenters", ...extra, ...(fn ? { fn } : {}) }, ...(targets.size > 1 ? { conditional: "one of several possible targets" } : {}) });
       }
     };
-    const isScreen = (id: string) => ctx.hasLabel(id, "ios.uikit.view-controller") || ctx.hasLabel(id, "ios.swiftui.view");
     /** Back navigation on a receiver other than self: `x.dismiss(animated:)`, `x.navigationController?.popViewController`. */
     const typedBack = (callee: string, base: string, animated: boolean): { how: Back; head: string; container: string } | undefined => {
       const m = /(?:^|\.)(navigationController\.presentingViewController|navigationController|presentingViewController|parent)$/.exec(base);
