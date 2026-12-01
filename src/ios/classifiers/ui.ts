@@ -8,7 +8,7 @@ import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { externalType } from "../frameworks.js";
 import { parseTypeText, type MemberSym, type TypeSym } from "../symbols.js";
-import type { SArg, SDecl, SFile, SRef, SSite } from "../syntax/types.js";
+import type { SArg, SDecl, SFile, SRef, SSite, SStep } from "../syntax/types.js";
 import { attrNames, findMember, localBinding, ownerTypeOf, resolveCall, sourceOf, typeOfIdent, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
 import { flowTargets } from "./valueflow.js";
@@ -921,8 +921,11 @@ export const uikitNavigation: Classifier<IosFacts> = {
       }
       if (!a.ident) return false;
       const b = localBinding(facts.files.get(file)!, s.d, a.ident, s.l);
-      if (!b) { const p = facts.files.get(file)!.decls[s.d]?.params?.find((x) => x.n === a.ident); return !!p && /^UIAlertController[?!]?$/.test((p.t ?? "").trim()); }
-      return b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController";
+      if (!b) { const p = facts.files.get(file)!.decls[s.d]?.params?.find((x) => x.n === a.ident); if (p) return /^UIAlertController[?!]?$/.test((p.t ?? "").trim()); }
+      if (b && (b.ctor === "UIAlertController" || b.callBase === "UIAlertController" || b.cast === "UIAlertController" || b.t === "UIAlertController")) return true;
+      // a closure parameter or a chained value that can only be an alert (`showError.observeValues { alert in present(alert) }`)
+      const ext = new Set<string>();
+      return flowTargets(facts, file, s.d, a, accept, s.l, ext).size === 0 && ext.has("UIAlertController");
     };
     const sym0 = facts.sym;
     const segueTo = storyboardSegues(ctx);
@@ -939,13 +942,18 @@ export const uikitNavigation: Classifier<IosFacts> = {
         const recv = s.base?.replace(/[?!]$/, "");
         if (recv && f.decls[s.d]?.params?.some((p) => p.n === recv)) attrs = { ...attrs, presenter: "parameter" };
         if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
-        const t = argTarget(ctx, file, s, a, accept);
-        if (attrs.via !== "wrapper") for (const c of a.ctors ?? []) { const ia = navRootArg(ctx, file, s, c); if (ia?.arg.ident) recordWrapper(ctx, wrappers, file, s, ia.arg, type, attrs); }
-        if (!t) {
+        const flow = () => {
           const vs = [...flowTargets(facts, file, s.d, a, accept, s.l)].filter(([id]) => id !== src && !ctx.hasLabel(id, "ios.uikit.view-controller.alert"));
           for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow" }, ...(vs.length > 1 ? { conditional: "one of several possible targets" } : {}) });
-          if (vs.length) return;
-        }
+          return vs.length;
+        };
+        // a value with alternatives (`present(c ? A() : B())`, `let nav = UINavigationController(rootViewController: c ? A() : B())`):
+        // every alternative, not the first construction written
+        const flowed = hasAlternatives(f, s, a) ? flow() : 0;
+        if (flowed > 1) return;
+        const t = argTarget(ctx, file, s, a, accept);
+        if (attrs.via !== "wrapper") for (const c of a.ctors ?? []) { const ia = navRootArg(ctx, file, s, c); if (ia?.arg.ident) recordWrapper(ctx, wrappers, file, s, ia.arg, type, attrs); }
+        if (!t && (flowed || flow())) return;
         if (!t && type !== "ios.uikit.root") {
           // a controller built from a metatype chosen from data (`def.class.init()`, `item.controllerClass.init()`)
           const pool = metatypePool(ctx, file, s, a, accept).filter((x) => x.id !== src);
@@ -1004,7 +1012,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
         const a = s.args[0];
         if (!a) continue;
         for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
-        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
+        for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^([a-z_]\w*|\$\d)$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
       } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: overlayWindow(facts.files.get(file)!, s) ? "overlay" : "root" });
       else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
         // project wrappers (router.present(vc), coordinator.push(...)): weaker, named by verb
@@ -1017,6 +1025,13 @@ export const uikitNavigation: Classifier<IosFacts> = {
     objcNavigation(ctx);
   },
 };
+
+/** The shown value has alternatives: a ternary / `??` argument, or a local holding one (directly or as a wrapped root). */
+function hasAlternatives(f: SFile, s: SSite, a: SArg): boolean {
+  const alt = (ch: SStep[] | undefined) => !!ch && (ch[0]?.k === "alt" || (ch.length === 1 && ch[0]!.k === "ctor" && /(NavigationController|HostingController)$/.test(ch[0]!.n ?? "") && !!ch[0]!.a?.some((x) => x[0]?.k === "alt")));
+  if (alt(a.ch)) return true;
+  return !!a.ident && alt(localBinding(f, s.d, a.ident, s.l)?.ch);
+}
 
 /** A function that shows a controller it was handed: which parameter, and how it shows it. */
 interface Wrapper { member: MemberSym; param: number; label: string | undefined; type: string; attrs: Record<string, string>; file: string; line: number }

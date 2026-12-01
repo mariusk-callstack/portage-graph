@@ -54,7 +54,7 @@ export interface ExtractCache {
   /** What the last build reused (for logs and tests). */
   last?: { parsed: number; reusedSyntax: number; index: "read" | "reused" | "none"; stale: number };
 }
-export const CACHE_VERSION = 8; // 2: conditional-code spans; 3: closure-result bindings; 4: event and notification sites; 5-6: event-name initializers, string constants, raw values; 7: attributes and modifiers of subscripts and enum cases; 8: generic and where clauses of functions and initializers
+export const CACHE_VERSION = 9; // 2: conditional-code spans; 3: closure-result bindings; 4: event and notification sites; 5-6: event-name initializers, string constants, raw values; 7: attributes and modifiers of subscripts and enum cases; 8: generic and where clauses of functions and initializers; 9: value chains, closures and function arguments (def-use)
 export const emptyCache = (): ExtractCache => ({ version: CACHE_VERSION, syntax: new Map() });
 
 function storeFingerprint(store: string): string {

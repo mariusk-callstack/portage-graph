@@ -43,12 +43,23 @@ export interface SRef {
   /** Inside a parenthesized argument of the innermost call in `path`, not its trailing closures. */
   arg?: boolean;
 }
-export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean }
+export interface SArg { label?: string; text: string; ctors?: string[]; ident?: string; call?: string; callBase?: string; cast?: string; typeSelf?: string; closure?: boolean; /** alternatives (a ternary, `??`) as a value chain */ ch?: SStep[] }
 export interface SSite { d: number; callee: string; base?: string; l: number; c: number; args: SArg[]; r?: string }
 /** A local binding, visible from line `l` to line `e`. */
-export interface SBinding { d: number; n: string; l: number; e: number; ctor?: string; ctorQ?: string; call?: string; callBase?: string; t?: string; cast?: string; /** what a single-expression trailing closure of the call returns */ inner?: SBinding[]; /** initializer text of an event name */ v?: string }
+export interface SBinding { d: number; n: string; l: number; e: number; ctor?: string; ctorQ?: string; call?: string; callBase?: string; t?: string; cast?: string; /** what a single-expression trailing closure of the call returns */ inner?: SBinding[]; /** initializer text of an event name */ v?: string; /** the initializer as a value chain (def-use) */ ch?: SStep[] }
 /** Where a value goes: returned (`ret`), assigned to a name (`set`), or put in an array with a name (`add`). */
-export interface SFlow { d: number; k: "ret" | "set" | "add"; n?: string; l: number; v: SArg }
+export interface SFlow { d: number; k: "ret" | "set" | "add"; n?: string; l: number; v: SArg; /** the value as a chain */ ch?: SStep[] }
+/**
+ * One step of a value chain (the def-use form of an expression; see the extractor's `Step`): a root (`id`, `self`,
+ * `type`, `ctor`, free / implicit-self `call`, closure `clo`, immediately run closure `run`), then `prop`, `call`,
+ * `fnref` (an unapplied function), `cast`, `alt` (alternatives in `a`). Calls keep arguments (`a`, labels `lb`) and a
+ * trailing closure (`cl`, an index into `clos`).
+ */
+export interface SStep { k: "id" | "self" | "type" | "ctor" | "call" | "clo" | "run" | "prop" | "fnref" | "cast" | "alt"; n?: string; a?: SStep[][]; lb?: string[]; cl?: number; t?: string }
+/** A closure: lines, parameter names (`$0`… when anonymous), the call it is handed to and that call's receiver chain, returned values. */
+export interface SClosure { d: number; l: number; el: number; ps?: string[]; call?: string; on?: SStep[]; rets?: SStep[][] }
+/** A function value handed to a construction `n(...)` at argument `i` (label `lb`). */
+export interface SFArg { d: number; l: number; n: string; i: number; lb?: string; ch: SStep[] }
 export interface SFile {
   file: string;
   loc: number;
@@ -60,6 +71,8 @@ export interface SFile {
   refs: SRef[];
   sites: SSite[];
   flows?: SFlow[];
+  clos?: SClosure[];
+  fargs?: SFArg[];
   bindings: SBinding[];
   macros: { n: string; l: number; d: number }[];
   /** Conditionally executed code by kind: [startLine, startCol, endLine, endCol, flags] (see OccurrenceIndex). */

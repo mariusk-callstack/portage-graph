@@ -114,6 +114,22 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("FlowHomeController", "ios.uikit.push", "OtherFlowController")).toBe(true);
     expect(edge("FlowHomeController", "ios.uikit.push", "CardFlowController")).toBe(false);
   });
+  it("PG-030 def-use: closure parameters of signal observers, protocol outputs, element operators, initializer factories", () => {
+    // `outputs.showScreen.sink { vc in push(vc) }`: showScreen = tapped.compactMap(factory), factory = screen(for:)
+    expect(edge("DefUseListController", "ios.uikit.push", "DefUseDetailController")).toBe(true);
+    expect(edge("DefUseListController", "ios.uikit.push", "DefUseAboutView")).toBe(true); // through UIHostingController(rootView:)
+    // `.map { _ in makeDefUseAlert() }`, a file-private function returning an alert
+    expect(r.store.edges("ios.uikit.present-dialog", { from: id("DefUseListController") }).length).toBe(1);
+    // `.map { $0.map(UINavigationController.init(rootViewController:)) }`: the wrapper shows its input
+    expect(edge("DefUseListController", "ios.uikit.root", "DefUseFeedController")).toBe(true);
+    expect(edge("DefUseListController", "ios.uikit.root", "DefUseInboxController")).toBe(true);
+    // a ternary inside the navigation controller's root
+    expect(edge("DefUseOtherController", "ios.uikit.present", "DefUseDetailController")).toBe(true);
+    expect(edge("DefUseOtherController", "ios.uikit.present", "DefUseWideController")).toBe(true);
+    // a tuple element and a closure handed to a project helper name no controller
+    expect(r.store.edges("ios.uikit.push", { from: id("DefUseOtherController") }).length).toBe(0);
+    expect(r.store.edges("ios.uikit.present", { from: id("DefUseOtherController") }).length).toBe(2);
+  });
   it("SwiftUI relationships", () => {
     expect(edge("MiniApp", "ios.swiftui.scene-root", "RootView")).toBe(true);
     expect(edge("RootView", "ios.swiftui.tab", "FeedView")).toBe(true);

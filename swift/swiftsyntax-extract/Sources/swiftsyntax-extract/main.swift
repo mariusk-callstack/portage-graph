@@ -68,6 +68,7 @@ struct Arg: Encodable {
   var cast: String? = nil
   var typeSelf: String? = nil
   var closure: Bool? = nil
+  var ch: [Step]? = nil
 }
 struct Site: Encodable {
   var d: Int
@@ -85,7 +86,22 @@ struct Binding: Encodable {
   var inner: [Binding]? = nil
   /// The initializer's text, kept only for values that name an event (a Notification.Name).
   var v: String? = nil
+  /// The initializer as a value chain, when it is more than a plain construction (see Step).
+  var ch: [Step]? = nil
 }
+
+/// One step of a value chain, the def-use form of an expression: a root (`id` local / parameter, `self`, `type`, a
+/// construction `ctor`, a free or implicit-self `call`, a closure `clo`, an immediately run closure `run`), then member
+/// steps (`prop`, `call`, `fnref` for an unapplied function such as `X.make(for:)` or `UINavigationController.init`),
+/// `cast` (as / as? / as!) and `alt` (alternatives of a ternary, `??`, if / switch, an array's elements). Calls keep
+/// their arguments (`a`, labels in `lb`) and trailing closure (`cl`, an index into `clos`).
+struct Step: Encodable { var k: String; var n: String? = nil; var a: [[Step]]? = nil; var lb: [String]? = nil; var cl: Int? = nil; var t: String? = nil }
+/// A closure: its lines, its parameter names (`$0`… for anonymous ones it uses), the call it is handed to and that
+/// call's receiver chain (`on`), and the chains of the values it returns.
+struct Clo: Encodable { var d: Int; var l: Int; var el: Int; var ps: [String]? = nil; var call: String? = nil; var on: [Step]? = nil; var rets: [[Step]]? = nil }
+/// A function value handed to a construction (`SettingsViewModel(SettingsViewController.viewController(for:))`,
+/// `Coordinator(make: { X() })`): argument position, label and chain, so an initializer parameter can be followed to it.
+struct FArg: Encodable { var d: Int; var l: Int; var n: String; var i: Int; var lb: String? = nil; var ch: [Step] }
 
 /// Initializer text worth keeping: a notification name (`Notification.Name("x")`, `.didLogin`, `UIApplication.didBecomeActiveNotification`).
 func eventNameText(_ text: String, type: String?) -> String? {
@@ -96,7 +112,7 @@ func eventNameText(_ text: String, type: String?) -> String? {
   return nil
 }
 /// Where a value goes: returned by a declaration (`ret`), assigned to a name (`set`), or put in an array with a name (`add`).
-struct Flow: Encodable { var d: Int; var k: String; var n: String? = nil; var l: Int; var v: Arg }
+struct Flow: Encodable { var d: Int; var k: String; var n: String? = nil; var l: Int; var v: Arg; var ch: [Step]? = nil }
 struct Import: Encodable { var m: String; var l: Int; var testable: Bool? = nil }
 struct Macro: Encodable { var n: String; var l: Int; var d: Int }
 struct FileOut: Encodable {
@@ -110,6 +126,8 @@ struct FileOut: Encodable {
   var sites: [Site] = []
   var bindings: [Binding] = []
   var flows: [Flow] = []
+  var clos: [Clo] = []
+  var fargs: [FArg] = []
   var macros: [Macro] = []
   /// Conditionally executed code: [startLine, startCol, endLine, endCol, flags] per kind; flags bit 0 = the span starts
   /// at the first token of its start line, bit 1 = it ends at the last token of its end line (so whole lines are covered).
@@ -353,6 +371,7 @@ final class Extractor: SyntaxVisitor {
     bd.t = n.typeAnnotation?.type.trimmedDescription
     guard let v = n.initializer?.value else { return .visitChildren } // `if let x {` shorthand rebinds x: keep its earlier binding
     describeValue(v, into: &bd)
+    bd.ch = useful(chain(v))
     out.bindings.append(bd)
     return .visitChildren
   }
@@ -365,7 +384,7 @@ final class Extractor: SyntaxVisitor {
         guard let id = b.pattern.as(IdentifierPatternSyntax.self) else { continue }
         var bd = Binding(d: curDecl, n: id.identifier.text, l: pos(n).0, e: scopeEnd(n))
         bd.t = b.typeAnnotation?.type.trimmedDescription
-        if let v = b.initializer?.value { bd.v = eventNameText(v.trimmedDescription, type: bd.t); describeValue(v, into: &bd); if v.is(ArrayExprSyntax.self) { recordFlow("add", id.identifier.text, v) } else if v.is(IfExprSyntax.self) || v.is(SwitchExprSyntax.self) || v.is(TernaryExprSyntax.self) { recordFlow("set", id.identifier.text, v) } }
+        if let v = b.initializer?.value { bd.v = eventNameText(v.trimmedDescription, type: bd.t); describeValue(v, into: &bd); bd.ch = useful(chain(v)); if v.is(ArrayExprSyntax.self) { recordFlow("add", id.identifier.text, v) } else if v.is(IfExprSyntax.self) || v.is(SwitchExprSyntax.self) || v.is(TernaryExprSyntax.self) { recordFlow("set", id.identifier.text, v) } }
         out.bindings.append(bd)
       }
       varDepth.append(false)
@@ -475,6 +494,192 @@ final class Extractor: SyntaxVisitor {
       return nil
     }
     return nil
+  }
+
+  // ---- value chains (def-use) ----
+  var cloIdx: [SyntaxIdentifier: Int] = [:]
+  /// A chain worth keeping: more than a bare name or an argument-free construction (those the binding fields say).
+  func useful(_ c: [Step]?) -> [Step]? {
+    guard let c, let f = c.first else { return nil }
+    if c.count >= 2 || ["call", "alt", "clo", "run", "fnref"].contains(f.k) || (f.k == "ctor" && f.a != nil) { return c }
+    return nil
+  }
+  func stripOpt(_ t: String) -> String { t.replacingOccurrences(of: "?", with: "").replacingOccurrences(of: "!", with: "") }
+  func alt(_ es: [ExprSyntax], _ depth: Int) -> [Step]? {
+    let cs = es.prefix(8).compactMap { chain($0, depth + 1) }
+    return cs.isEmpty ? nil : [Step(k: "alt", a: cs)]
+  }
+  func branchValue(_ items: CodeBlockItemListSyntax) -> ExprSyntax? {
+    guard items.count == 1, let item = items.first?.item else { return nil }
+    if let e = item.as(ExprSyntax.self) { return e }
+    if let st = item.as(ExpressionStmtSyntax.self) { return st.expression }
+    return nil
+  }
+  func chain(_ e0: ExprSyntax, _ depth: Int = 0) -> [Step]? {
+    if depth > 6 { return nil }
+    var e = e0
+    while true {
+      if let t = e.as(TryExprSyntax.self) { e = t.expression; continue }
+      if let a = e.as(AwaitExprSyntax.self) { e = a.expression; continue }
+      if let o = e.as(OptionalChainingExprSyntax.self) { e = o.expression; continue }
+      if let f = e.as(ForceUnwrapExprSyntax.self) { e = f.expression; continue }
+      if let p = e.as(TupleExprSyntax.self), p.elements.count == 1, let x = p.elements.first, x.label == nil { e = x.expression; continue }
+      break
+    }
+    if let s = e.as(SequenceExprSyntax.self) {
+      let els = Array(s.elements)
+      if els.count == 3, els[1].is(UnresolvedAsExprSyntax.self), let te = els[2].as(TypeExprSyntax.self), var c = chain(els[0], depth) { c.append(Step(k: "cast", t: stripOpt(te.type.trimmedDescription))); return c }
+      if els.count == 3, let op = els[1].as(BinaryOperatorExprSyntax.self), op.operator.text == "??" { return alt([els[0], els[2]], depth) }
+      // `c ? a : b`, `x == 0 ? a : b` (unfolded: the ternary binds loosest, so its operands are the last two elements)
+      if els.count >= 3, let t = els[els.count - 2].as(UnresolvedTernaryExprSyntax.self) { return alt([t.thenExpression, els[els.count - 1]], depth) }
+      // `a ?? b ?? c`
+      if els.count >= 3, els.count % 2 == 1, (1..<els.count).filter({ $0 % 2 == 1 }).allSatisfy({ els[$0].as(BinaryOperatorExprSyntax.self)?.operator.text == "??" }) {
+        return alt(stride(from: 0, to: els.count, by: 2).map { els[$0] }, depth)
+      }
+      // `X.instantiate() |> \.a .~ b`: a pipe that configures its left side and passes it on
+      if els.count >= 3, let op = els[1].as(BinaryOperatorExprSyntax.self), op.operator.text == "|>" { return chain(els[0], depth) }
+      return nil
+    }
+    if let t = e.as(TernaryExprSyntax.self) { return alt([t.thenExpression, t.elseExpression], depth) }
+    if let a = e.as(AsExprSyntax.self), var c = chain(a.expression, depth) { c.append(Step(k: "cast", t: stripOpt(a.type.trimmedDescription))); return c }
+    if let d = e.as(DeclReferenceExprSyntax.self) {
+      let n = d.baseName.text
+      if n == "self" { return [Step(k: "self")] }
+      if d.argumentNames != nil { return [Step(k: "fnref", n: n)] }
+      return [Step(k: isUpper(n) ? "type" : "id", n: n)]
+    }
+    if let m = e.as(MemberAccessExprSyntax.self) {
+      let n = m.declName.baseName.text
+      guard let b = m.base else { return nil } // `.case`: an implicit member names no value here
+      if let bd = b.as(DeclReferenceExprSyntax.self), moduleQualifiers.contains(bd.baseName.text) { return isUpper(n) ? [Step(k: "type", n: n)] : nil }
+      guard var c = chain(b, depth) else { return nil }
+      if n == "self" { return nil } // a metatype
+      if m.declName.argumentNames != nil || n == "init" { c.append(Step(k: "fnref", n: n)) }
+      else if isUpper(n), c.count == 1, c[0].k == "type" { c[0].n = c[0].n! + "." + n }
+      else { c.append(Step(k: "prop", n: n)) }
+      return c.count > 16 ? nil : c
+    }
+    if let f = e.as(FunctionCallExprSyntax.self) {
+      let callee = f.calledExpression.as(GenericSpecializationExprSyntax.self)?.expression ?? f.calledExpression
+      var args: [[Step]] = [], lbs: [String] = []
+      for a in f.arguments.prefix(4) { args.append(chain(a.expression, depth + 1) ?? []); lbs.append(a.label?.text ?? "_") }
+      var step = Step(k: "call")
+      if args.contains(where: { !$0.isEmpty }) { step.a = args; if lbs.contains(where: { $0 != "_" }) { step.lb = lbs } }
+      if let tc = f.trailingClosure { step.cl = closure(tc) }
+      if let d = callee.as(DeclReferenceExprSyntax.self) {
+        step.n = d.baseName.text
+        if isUpper(d.baseName.text) { step.k = "ctor" }
+        return [step]
+      }
+      if let m = callee.as(MemberAccessExprSyntax.self) {
+        let n = m.declName.baseName.text
+        step.n = n
+        guard let b = m.base else { return nil }
+        if let bd = b.as(DeclReferenceExprSyntax.self), moduleQualifiers.contains(bd.baseName.text) { if isUpper(n) { step.k = "ctor"; return [step] }; return nil }
+        guard var c = chain(b, depth) else { return nil }
+        if c.count == 1, c[0].k == "type", isUpper(n) || n == "init" { step.k = "ctor"; step.n = isUpper(n) ? c[0].n! + "." + n : c[0].n; return [step] }
+        c.append(step)
+        return c.count > 16 ? nil : c
+      }
+      if let cl = callee.as(ClosureExprSyntax.self) { return [Step(k: "run", cl: closure(cl))] }
+      return nil
+    }
+    if let c = e.as(ClosureExprSyntax.self) { return [Step(k: "clo", cl: closure(c))] }
+    if let arr = e.as(ArrayExprSyntax.self) { return alt(arr.elements.map { $0.expression }, depth) }
+    if let x = e.as(IfExprSyntax.self) {
+      var es: [ExprSyntax] = []
+      var cur: IfExprSyntax? = x
+      while let c = cur {
+        if let v = branchValue(c.body.statements) { es.append(v) }
+        switch c.elseBody {
+        case .ifExpr(let n)?: cur = n
+        case .codeBlock(let b)?: if let v = branchValue(b.statements) { es.append(v) }; cur = nil
+        default: cur = nil
+        }
+      }
+      return alt(es, depth)
+    }
+    if let x = e.as(SwitchExprSyntax.self) {
+      return alt(x.cases.compactMap { $0.as(SwitchCaseSyntax.self).flatMap { branchValue($0.statements) } }, depth)
+    }
+    return nil
+  }
+  /// The call a closure is handed to (as its trailing closure or an argument).
+  func callTaking(_ c: ClosureExprSyntax) -> FunctionCallExprSyntax? {
+    if let f = c.parent?.as(FunctionCallExprSyntax.self), f.trailingClosure?.id == c.id { return f }
+    if let le = c.parent?.as(LabeledExprSyntax.self), let f = le.parent?.parent?.as(FunctionCallExprSyntax.self) { return f }
+    if let mt = c.parent?.as(MultipleTrailingClosureElementSyntax.self), let f = mt.parent?.parent?.as(FunctionCallExprSyntax.self) { return f }
+    return nil
+  }
+  func closure(_ c: ClosureExprSyntax) -> Int {
+    if let i = cloIdx[c.id] { return i }
+    let i = out.clos.count
+    cloIdx[c.id] = i
+    out.clos.append(Clo(d: curDecl, l: pos(c).0, el: endLine(c)))
+    var ps: [String] = []
+    if let sig = c.signature, let pc = sig.parameterClause {
+      switch pc {
+      case .simpleInput(let list): ps = list.map { $0.name.text }
+      case .parameterClause(let p): ps = p.parameters.map { ($0.secondName ?? $0.firstName).text }
+      }
+    } else {
+      // anonymous parameters it uses directly (not those of closures inside it)
+      final class Anon: SyntaxVisitor {
+        var top = -1
+        override func visit(_ n: ClosureExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+        override func visit(_ n: DeclReferenceExprSyntax) -> SyntaxVisitorContinueKind {
+          let t = n.baseName.text
+          if t.hasPrefix("$"), let k = Int(t.dropFirst()) { top = max(top, k) }
+          return .visitChildren
+        }
+      }
+      let v = Anon(viewMode: .sourceAccurate)
+      v.walk(c.statements)
+      if v.top >= 0 { ps = (0...min(v.top, 5)).map { "$\($0)" } }
+    }
+    var on: [Step]? = nil
+    var call: String? = nil
+    if let f = callTaking(c) {
+      call = calleeName(f)
+      if let m = (f.calledExpression.as(GenericSpecializationExprSyntax.self)?.expression ?? f.calledExpression).as(MemberAccessExprSyntax.self), let b = m.base { on = chain(b) }
+    }
+    var rets: [[Step]] = []
+    if let v = branchValue(c.statements), let ch = chain(v) { rets.append(ch) }
+    else {
+      final class Rets: SyntaxVisitor {
+        var found: [ExprSyntax] = []
+        override func visit(_ n: ClosureExprSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+        override func visit(_ n: FunctionDeclSyntax) -> SyntaxVisitorContinueKind { .skipChildren }
+        override func visit(_ n: ReturnStmtSyntax) -> SyntaxVisitorContinueKind { if let e = n.expression { found.append(e) }; return .skipChildren }
+      }
+      let v = Rets(viewMode: .sourceAccurate)
+      v.walk(c.statements)
+      for e in v.found.prefix(6) { if let ch = chain(e) { rets.append(ch) } }
+    }
+    if !ps.isEmpty { out.clos[i].ps = ps }
+    out.clos[i].call = call
+    out.clos[i].on = on
+    if !rets.isEmpty { out.clos[i].rets = rets }
+    return i
+  }
+  override func visit(_ n: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
+    if curDecl >= 0 { _ = closure(n) }
+    return .visitChildren
+  }
+  /// Function values handed to a construction: unapplied functions (`X.make(for:)`, `make(for:)`, `X.make`) and
+  /// parenthesized closures that return a value.
+  func recordFunctionArgs(_ n: FunctionCallExprSyntax) {
+    guard let name = calleeName(n), isUpper(name) else { return }
+    for (i, a) in n.arguments.enumerated() {
+      var e = a.expression
+      if let t = e.as(TupleExprSyntax.self), t.elements.count == 1, let x = t.elements.first { e = x.expression }
+      var fn = false
+      if let d = e.as(DeclReferenceExprSyntax.self) { fn = d.argumentNames != nil }
+      else if let m = e.as(MemberAccessExprSyntax.self) { fn = m.declName.argumentNames != nil || (m.base?.as(DeclReferenceExprSyntax.self).map { isUpper($0.baseName.text) } == true && !isUpper(m.declName.baseName.text)) }
+      else if let c = e.as(ClosureExprSyntax.self) { fn = out.clos[closure(c)].rets != nil }
+      guard fn, let ch = chain(e) else { continue }
+      out.fargs.append(FArg(d: curDecl, l: pos(a).0, n: name, i: i, lb: a.label?.text, ch: ch))
+    }
   }
 
   // ---- imports, macros ----
@@ -655,6 +860,7 @@ final class Extractor: SyntaxVisitor {
       }
     }
     recordSite(n)
+    recordFunctionArgs(n)
     if let m = n.calledExpression.as(MemberAccessExprSyntax.self), ["append", "insert"].contains(m.declName.baseName.text), let v = n.arguments.first?.expression {
       if let b = m.base?.as(DeclReferenceExprSyntax.self) { recordFlow("add", b.baseName.text, v) }
       else if let b = m.base?.as(MemberAccessExprSyntax.self), b.base?.as(DeclReferenceExprSyntax.self)?.baseName.text == "self" { recordFlow("add", b.declName.baseName.text, v) }
@@ -729,7 +935,11 @@ final class Extractor: SyntaxVisitor {
       var base: String? = nil
       if let m = els[0].as(MemberAccessExprSyntax.self) { target = m.declName.baseName.text; base = m.base?.trimmedDescription }
       else if let d = els[0].as(DeclReferenceExprSyntax.self) { target = d.baseName.text }
-      if let t = target, base == nil || base == "self" { recordFlow(els[2].is(ArrayExprSyntax.self) ? "add" : "set", t, ExprSyntax(els[2])) }
+      if let t = target, base == nil || base == "self" {
+        // `x = c ? a : b` (unfolded: [x, =, c, ?a, b]): both branches are assigned
+        if els.count == 5, let te = els[3].as(UnresolvedTernaryExprSyntax.self) { recordFlow("set", t, te.thenExpression); recordFlow("set", t, ExprSyntax(els[4])) }
+        else { recordFlow(els[2].is(ArrayExprSyntax.self) ? "add" : "set", t, ExprSyntax(els[2])) }
+      }
       // delegate wiring: `tableView.delegate = self`, `searchController.searchResultsUpdater = self`
       let wiring = { (t: String) in t == "delegate" || t == "dataSource" || t.hasSuffix("Delegate") || t.hasSuffix("DataSource") || t == "searchResultsUpdater" }
       if let t = target, ["rootViewController", "viewControllers", "rootView", "contentViewController", "detailViewController", "presentedViewController", "windowLevel"].contains(t) || wiring(t) {
@@ -766,8 +976,9 @@ final class Extractor: SyntaxVisitor {
       return
     }
     let a = describeArg(nil, v)
-    if a.ident == nil && a.call == nil && a.cast == nil && (a.ctors ?? []).isEmpty { return }
-    out.flows.append(Flow(d: curDecl, k: kind, n: name, l: pos(v).0, v: a))
+    let ch = useful(chain(v))
+    if a.ident == nil && a.call == nil && a.cast == nil && (a.ctors ?? []).isEmpty && ch == nil { return }
+    out.flows.append(Flow(d: curDecl, k: kind, n: name, l: pos(v).0, v: a, ch: ch))
   }
 
   /// A return belongs to the enclosing declaration unless a closure or a local function is in between.
@@ -816,6 +1027,8 @@ final class Extractor: SyntaxVisitor {
       }
     }
     if e.is(ClosureExprSyntax.self) { a.closure = true }
+    // alternatives (`c ? A() : B()`, `x ?? Y()`): kept as a chain so each one is followed
+    if let ch = chain(e0), ch.first?.k == "alt" { a.ch = ch }
     // constructions anywhere inside the argument (closures included), outermost first
     final class CV: SyntaxVisitor {
       var names: [String] = []
