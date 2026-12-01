@@ -8,6 +8,49 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Precision audit, held-out set and calibration (2026-12-01)
+
+**Precision audit (PG-004).** `eval/audit.py` sampled 211 trusted items from the 45-project corpus run (seed 20261201, library at 8bb21d5) in 11 strata. Two model judges of different families (Opus, Sonnet), each blind to the other and to the graph's confidence and classifiers, judged every item from the source with one brief that quotes the ontology's definitions. Raw agreement 0.96, **Cohen's kappa 0.79**. All 8 disagreements were TCA `@ObservableState` types: the brief paraphrased `ios.observation.observable` as "@Observable" while the ontology's definition includes `@ObservableState`; adjudicated right against the definition (the macro synthesises `Observation.Observable`, tca ObservableStateMacro.swift:616) and the brief now quotes the definition. No item was unsure, so none went to a human.
+
+| Stratum (pool) | n | Right | Precision, 95% Wilson | Stated confidence (mean) |
+|---|---|---|---|---|
+| Navigation, SwiftUI (623) | 25 | 24 | 0.96 [0.80, 0.99] | 0.90 |
+| Navigation, UIKit (470) | 25 | 15 | **0.60 [0.41, 0.77]** | 0.89 |
+| Navigation, Objective-C (252) | 20 | 20 | 1.00 [0.84, 1.00] | 0.80 |
+| Objective-C L1 edges from the index (53,400) | 40 | 40 | 1.00 [0.91, 1.00] | 0.99 |
+| Screens, `app.screen` (1,073) | 60 | 55 | 0.92 [0.82, 0.96] | 0.80 |
+| Construct "extras" the text-scan truth lacks (226) | 41 | 40 | 0.98 [0.87, 1.00] | 0.99 |
+| **All** | 211 | 194 | **0.92 [0.87, 0.95]** | 0.90 |
+
+- The 226 construct extras are almost all **truth gaps, not library errors**: 40 of 41 sampled are right (TCA `@ObservableState` types, AppIntent refinements, Error types, UIKit subclasses through project bases). The one wrong is a macOS-only Objective-C header in Chanify whose base class is a platform macro (`NSViewController` on macOS) that resolves through the iOS definition: not fixed, listed under known limits.
+- Objective-C parity: its navigation edges and index L1 edges are the most precise strata measured (the first Objective-C edge precision figure).
+- Every wrong navigation and screen item was traced; all but one are fixed (commits 9985959, 183e005, 8c2a1d1 and its follow-up):
+  - UIKit (9 of 10 wrong): Home Assistant's render tests call a harness, `SwiftUIScreenDriver.show(View())`, read as UIKit's `show(_:sender:)`; one was `ErrorHandler.present(self)`. UIKit's show now needs `sender:`, and a static helper is navigation only when its own body navigates.
+  - SwiftUI (1): two file-private `ChildView` types in TCA's examples; private types are now visible only in their own file.
+  - Screens (5): 3 were views hosted by test code (now excluded), 1 a toolbar button inside a sheet's inline content (a part, now excluded from presentation targets), 1 a dispatcher view switching over the presented case (`AC_Helper/Sheet`): judged wrong (a generic wrapper around the presented screens) and not changed, because whether a switch-dispatch wrapper or each case is the screen is a definition question this round left open.
+- **Calibration (T8, `eval/calibrate.py`).** Expected calibration error over all judged items 0.077, Brier 0.088. By cell: UIKit push (n = 17) stated 0.80 vs observed 0.47 (the harness case, fixed); `unify.labels|app.screen` (n = 60) stated 0.80 vs observed 0.92, the only cell with n >= 50, so it is fitted (isotonic, PAV) and enters the calibration table as accuracy 0.917. On the 5 eval apps the cell changes no finding's status, only its confidence. Every other cell has n < 50 and is reported, not fitted.
+
+**Held-out set (PG-009).** 12 projects never inspected by the people tuning the library (`research/heldout-1/`: 8 apps, 4 SDKs; 3 Objective-C-only or mixed; SwiftUI and UIKit; selection criteria, corpus list and truth frozen with sha256 before the first build, `FROZEN.txt`). Baseline at e86eb42: macro-average over 61 categories **0.9751 [0.9624, 0.9826]** (BCa over projects), semantic rows 0.7298 [0.6622, 0.7732]; weakest rows back navigation 0.353 and navigation 0.708. Scored at this round's intermediate commit 9eebd1a, one category moved: Core Data managed-object 11/13 → 7/13 on one project. It was located by bisecting commits on aggregate scores only (no held-out graph read) to PG-006's functional superclass check, whose cause was then reproduced in general terms and fixed (two resolutions of one superclass name are not rivals); the held-out set itself was not read to find it.
+
+**Final scores of this round (library at 2f83165).**
+
+| Measurement | Before this round | After | Note |
+|---|---|---|---|
+| Held-out macro-average, 61 categories | 0.9751 [0.9624, 0.9826] | 0.9749 [0.9622, 0.9825] | identical within the interval |
+| Held-out items found | 36,810 / 37,108 | 36,808 / 37,108 | −2: navigation 194 → 192 / 274 |
+| Corpus navigation (types with navigation calls → an edge) | 520 / 583 | 518 / 583 | see below |
+| Corpus back navigation, delegate wiring, I/O | 209 / 328, 484 / 552, 943 / 948 | unchanged | |
+| Corpus trusted edges | — | 39,766 gained, 2,106 lost | gained: 36,194 `lang.exports` (member-level API), split overloads; lost: edges moved to split overload nodes (PG-011), 24 wrong macro superclasses (Chanify), wrong navigation targets |
+
+The navigation recall loss is the precision fixes showing through a recall-only metric (PG-004). Home Assistant's
+TagApprovalSheet, AssistPipelinePicker, IconPicker and ImprovDiscoverView present sheets whose content is written
+inline; the only project view inside is a toolbar `CloseButton`, which was their navigation target before. The graph
+now has no edge for them (there is no separate screen to point at), and the corpus metric, which accepts any target,
+counts that as a miss. Octopod's tooltip segues, found before only through a wrong self-presentation, are now real
+segue edges to their storyboard scenes. The two held-out navigation items are most likely the same mechanism; the
+held-out graphs were not read to confirm it.
+
+
 ## Intervals and macro-averages (2026-11-30, PG-005)
 
 Every sampled figure in this file is a proportion from a small sample, so each one is given here with its n and a 95% Wilson interval (`eval/stats.py`; Brown, Cai & DasGupta 2001). `eval/score.py` now prints the same intervals on every precision and recall row, and leads each table with the macro-average (every concept or role counts once). Read a difference between two runs as real only when it is larger than these widths: most ablation decisions in §00 are inside them.
@@ -322,6 +365,8 @@ Kickstarter's memory comes from holding 612k index occurrences and 300k claims i
 Swift files without index data are all outside the shipped app: IceCubes 23 (tests of local Swift packages, which the app scheme's test action does not include); Kickstarter 20 (9 build-tool sources under `bin/StringsScript`, 7 Apollo schema files no target compiles, 4 test files outside the scheme). Index coverage of app code is complete in all three apps.
 
 ## 7. Known limits
+
+- **Added 2026-12-01.** A presentation whose content is written inline (no project view inside except parts) has no navigation edge: the graph has no node for "this view's own inline content". A switch-dispatch wrapper presented by a sheet (`AC_Helper/Sheet`) is labelled the screen; whether it or each case's view is the screen is not settled. Multi-platform Objective-C headers (macOS-only files whose base class is a platform macro) resolve through the iOS definition (Chanify's CHMainViewController). Calibration is fitted for one cell only (`unify.labels|app.screen`); every other cell has fewer than 50 judged items.
 
 - **Index preparation** (`portage-graph prepare`) runs one standard `xcodebuild`. Projects needing extra steps (pods, generated projects, special flags) must be built by hand and passed with `--index`.
 - **Objective-C** method bodies are read from the index (`objc.index.references`: sends, references, constructions, property reads / writes); without an index, declarations, supertypes and lexical references only. Objective-C edge precision is not measured yet.
