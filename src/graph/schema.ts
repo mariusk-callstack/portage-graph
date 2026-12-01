@@ -14,7 +14,8 @@ const Attrs = z.record(z.string(), z.unknown());
 export const GraphNodeSchema = z.object({
   id: z.string().min(1), kind: Kind, name: z.string(), qname: z.string().optional(), module: z.string().optional(),
   file: z.string().optional(), line: z.number().int().nonnegative().optional(), endLine: z.number().int().nonnegative().optional(),
-  language: z.enum(["swift", "objc"]).optional(), declKind: z.string().optional(), attrs: Attrs.optional(),
+  // the languages are the platform packs' (`PlatformPack.languages`); a build checks a node's against its active packs
+  language: z.string().regex(/^[a-z][a-z0-9+#-]*$/).optional(), declKind: z.string().optional(), attrs: Attrs.optional(),
 });
 
 export const EvidenceSchema = z.object({

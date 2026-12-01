@@ -78,6 +78,15 @@ export function unifiedRelationship(id: string): string | undefined {
   return relationshipAncestors(id).find((r) => relById.get(r)?.scope === "unified" && r !== "app.depends-on") ?? (relationshipAncestors(id).includes("app.depends-on") ? "app.depends-on" : undefined);
 }
 
+/**
+ * Labels that mark test code on any layer: the core test-source label, the unified test label, and every platform
+ * label a unification rule projects onto it (iOS: XCTest case, Swift Testing suite, the L3 twin). Shared views read
+ * this instead of naming a platform's test frameworks.
+ */
+export function testLabels(): string[] {
+  return [...new Set(["fs.test-source", "app.test", ...UNIFICATION_RULES.filter((u) => u.target === "app.test").flatMap((u) => u.from)])];
+}
+
 /** All concepts that are `id` or below it. */
 export function conceptDescendants(id: string): string[] {
   return CONCEPTS.filter((c) => conceptAncestors(c.id).includes(id)).map((c) => c.id);

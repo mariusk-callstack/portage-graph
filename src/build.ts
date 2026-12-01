@@ -6,7 +6,6 @@ import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classi
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 import { deltaToNdjson, diffGraphs } from "./graph/delta.js";
-import type { IosOptions } from "./ios/extract.js";
 import { factKey, isTrusted, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
 import { NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
@@ -14,7 +13,7 @@ import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
 import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import type { PlatformId } from "./ontology/types.js";
-import { bindFacts, type PlatformPack } from "./platform/pack.js";
+import { bindFacts, type PackOptions, type PlatformPack } from "./platform/pack.js";
 import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
 import { ClaimStore } from "./reconcile/store.js";
 import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
@@ -26,7 +25,9 @@ const CACHE_FILE = (root: string) => join(root, ".portage", "cache", "build.v8.g
 /** An engineer's decision (.portage/decisions.json). */
 export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string }
 
-export interface BuildOptions extends Omit<IosOptions, "cache" | "nodes"> {
+/** Shared build options, plus every pack's own (PackOptions; iOS adds indexStore, useRecordedIndex, exclude). */
+export interface BuildOptions extends PackOptions {
+  log?: (m: string) => void;
   /** Incremental builds: an in-memory cache (kept by a long-running process), `true` for the one persisted in
    *  <root>/.portage/cache, or off (default). The graph is the same either way. */
   cache?: BuildCache | boolean;
@@ -92,7 +93,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 
   const t0 = performance.now();
   const cache: BuildCache | undefined = typeof opts.cache === "object" ? opts.cache : opts.cache === true ? loadCache(root) : undefined;
-  const nodes = new NodeRegistry();
+  const nodes = new NodeRegistry({ languages: new Set(packs.flatMap((p) => p.languages)) });
   const facts: PackFacts = new Map();
   const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, workspace: _w, delta: _dl, ...options } = opts;
   void _drop; void _extra; void _p; void _d; void _o; void _x; void _w; void _dl;
@@ -165,7 +166,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const important = new Set([...IMPORTANT, ...packs.flatMap((p) => p.important ?? [])]);
   const escalations: Escalation[] = findings.filter((f) => (f.status === "disputed" || f.status === "conditional") && important.has(f.fact.kind === "label" ? f.fact.label : unifiedRelationship(f.fact.type) ?? f.fact.type))
     .map((f) => ({ key: f.key, status: f.status, fact: f.fact as LabelFact | EdgeFact, confidence: f.confidence, reason: f.reason, claims: store.claimsFor(f.key).map((c) => ({ classifier: c.classifier, polarity: c.polarity, confidence: c.confidence })) }));
-  const review = reviewQueue(findings, store);
+  const review = reviewQueue(findings, store, packs);
   const tMaterialise = performance.now() - t2;
 
   const stats = graphStats(graph, findings, store);
@@ -185,13 +186,19 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings, reads: run.reads, undeclaredReads: run.undeclaredReads };
 }
 
-/** Structure layers whose findings a reviewer does not need ranked (files, declarations, build wiring). */
-const STRUCTURE = /^(fs|lang|build|swift|objc)\./;
+/** Core namespaces of structure (files, source-level code facts, build wiring); each pack adds its own (`structure`). */
+const CORE_STRUCTURE = ["fs", "lang", "build"];
+/** Is a label or relationship type structure, whose findings a reviewer does not need ranked (files, declarations, build wiring)? */
+export function structural(packs: readonly PlatformPack[] = PACKS): (id: string) => boolean {
+  const ns = new Set([...CORE_STRUCTURE, ...packs.flatMap((p) => p.structure ?? [])]);
+  return (id) => { const dot = id.indexOf("."); return dot > 0 && ns.has(id.slice(0, dot)); };
+}
 /**
  * Impact-ranked review: trusted platform / architecture findings on hub nodes (top 2% by trusted edges, at least 20)
  * that rest on a single independent classifier group. Highest impact first, at most 100.
  */
-export function reviewQueue(findings: Finding[], store: ClaimStore): ReviewItem[] {
+export function reviewQueue(findings: Finding[], store: ClaimStore, packs: readonly PlatformPack[] = PACKS): ReviewItem[] {
+  const isStructure = structural(packs);
   const degree = new Map<string, number>();
   for (const f of findings) if (f.fact.kind === "edge" && isTrusted(f)) { degree.set(f.fact.subject, (degree.get(f.fact.subject) ?? 0) + 1); degree.set(f.fact.object, (degree.get(f.fact.object) ?? 0) + 1); }
   const ds = [...degree.values()].sort((a, b) => b - a);
@@ -200,7 +207,7 @@ export function reviewQueue(findings: Finding[], store: ClaimStore): ReviewItem[
   for (const f of findings) {
     if (!isTrusted(f) || f.groups.length > 1) continue;
     const id = f.fact.kind === "label" ? f.fact.label : f.fact.type;
-    if (STRUCTURE.test(id)) continue;
+    if (isStructure(id)) continue;
     const ends = f.fact.kind === "edge" ? [f.fact.subject, f.fact.object] : [f.fact.subject];
     const hubs = ends.filter((n) => (degree.get(n) ?? 0) >= cut);
     if (!hubs.length) continue;

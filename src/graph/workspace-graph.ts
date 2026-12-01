@@ -5,7 +5,7 @@ import Graphology from "graphology";
 import type { FindingStatus, Occurs } from "../model/claims.js";
 import { TRUSTED } from "../model/claims.js";
 import type { GraphNode } from "../model/nodes.js";
-import { conceptAncestors, labelId, layerOfRelationship, relationshipAncestors } from "../ontology/index.js";
+import { conceptAncestors, labelId, layerOfRelationship, relationshipAncestors, testLabels } from "../ontology/index.js";
 import type { Layer } from "../ontology/types.js";
 
 const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: new (opts?: object) => import("graphology-types").default };
@@ -162,7 +162,7 @@ export class WorkspaceGraph {
     const layers = new Set(VIEW_LAYERS[name]);
     const v = new WorkspaceGraph();
     // test code (declared in a test source, or labelled test code on any layer) can be left out: `tests: false`
-    const TEST = ["fs.test-source", "ios.arch.test", "app.test", "ios.xctest.case", "ios.swift-testing.suite"];
+    const TEST = testLabels();
     const isTest = (n: MaterialNode) => [n, n.file ? this.node(`file:${n.file}`) : undefined].some((x) => x?.labels.some((l) => TEST.includes(l.label) && TRUSTED.has(l.status)));
     for (const n of this.nodes()) {
       if (opts.tests === false && isTest(n)) continue;
