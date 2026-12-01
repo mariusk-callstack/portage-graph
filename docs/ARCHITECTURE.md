@@ -371,6 +371,12 @@ They are unified (L4) vocabulary in their own namespace, `x.*`, and the validato
 
 ---
 
+### 9a. Competency questions (PG-010)
+
+The ontology's scope is fixed by the questions Portage asks of a graph (Grüninger & Fox; Noy & McGuinness), written as executable queries in `src/graph/competency.ts` and run as acceptance tests on the fixture app (`test/competency.test.ts`). There are 38: which screens exist and how the user reaches each one from an entry point (CQ01–06, CQ08–10), a screen's transitive closure (CQ07), state, services, I/O, data models and injection (CQ11–16), composition, callbacks and deep links (CQ17–19), module seams (CQ20), tests, unreachable code and previews (CQ21–22, CQ29), the files, targets, declarations, language facts, frameworks and public API a port has to account for (CQ23–25, CQ30–35), the L3 evidence behind the unified roles (CQ36), cross-workspace correspondence (CQ37), domains (CQ38), and what the graph is unsure of (CQ26). Each declares the vocabulary it reads. Every one of the 276 concepts and 115 relationship types serves some question, directly, as a refinement, or by a unification rule that projects it onto one, so nothing is a pruning candidate (the test fails when a new term serves no question).
+
+Closure answers follow the relationships whose axioms say they compose (`transitive`: `lang.depends-on`, `app.depends-on`, `lang.specializes`) through a type's members, and say how much of the answer rests on files the compiler index did not cover. File nodes carry `fs.indexed` when the build had an index, so "this closure is 23% syntax-only" is computed, not guessed.
+
 ## 10. Efficiency and escalation
 
 - Findings are recomputed lazily, only for facts touched since the last read. Constraints are rechecked only on the nodes and pairs those facts touch.
