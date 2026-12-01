@@ -5,13 +5,13 @@
 //
 // Container and scheme choice, the retries and the stall watchdog follow research round 3, where they were measured
 // on 11 real repositories (automatic preparation went from 3 to 8 of 11 buildable after these rules).
-import { execFile, spawn } from "node:child_process";
+import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
-import { findDataStore } from "./index/indexstore.js";
+import { coveredFiles, findDataStore } from "./index/indexstore.js";
 import { classifyProject } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
 import { walk } from "./project/walk.js";
@@ -36,7 +36,11 @@ export interface IndexRecord {
   notes: string[];
   /** Files the build changed in the project (git status before vs after). */
   projectChanged: string[];
+  /** Schemes built after the chosen one into the same store, for the sources it does not compile. */
+  extraBuilds?: ExtraBuild[];
 }
+
+export interface ExtraBuild { container: string; scheme: string; action: string; status: "ok" | "failed" | "stalled"; files: number; seconds: number }
 
 export interface PrepareOptions {
   scheme?: string;
@@ -56,6 +60,15 @@ export interface PrepareOptions {
   chooseScheme?: (candidates: SchemeCandidate[], auto: string, totalSwiftFiles: number) => Promise<string>;
   log?: (m: string) => void;
   signal?: AbortSignal;
+  /**
+   * At most this many more schemes are built into the same store after the chosen one, each for sources no earlier
+   * build compiles (examples, test targets in no app scheme, extensions; default 8, 0: the chosen scheme only).
+   */
+  extraSchemes?: number;
+  /** Time for those builds together, in minutes (default 60); schemes not reached are listed in the record's notes. */
+  extraMinutes?: number;
+  /** Where to write the record (default `.portage/index.json`, the one `build` reads): a trial index next to the one in use. */
+  recordPath?: string;
   /** Build the root Package.swift even when a workspace or project is present (set by the SDK fallback). */
   packageOnly?: boolean;
 }
@@ -185,9 +198,120 @@ export function schemeFiles(root: string, facts: ProjectFacts, only?: string[]):
   return out;
 }
 
+const OTHER_PLATFORM = /(^|[\s_-])(mac|macos|osx|watch|watchos|tv|tvos|vision|visionos|catalyst)([\s_-]|$)|mac(os)?$|watch(os)?$|tvos$|visionos$/i;
+
+/** The SDK (SDKROOT of the Debug configuration, else the project's) of each native target of a project. */
+export function targetSdks(root: string, project: string): Map<string, string> {
+  const out = new Map<string, string>();
+  type O = Record<string, unknown>;
+  let objects: Record<string, O>;
+  try { objects = (JSON.parse(execFileSync("plutil", ["-convert", "json", "-o", "-", join(root, project, "project.pbxproj")], { encoding: "utf8", maxBuffer: 1 << 30 })) as { objects: Record<string, O> }).objects; } catch { return out; }
+  const sdkOf = (list: unknown): string | undefined => {
+    const cfgs = ((objects[list as string]?.buildConfigurations as string[] | undefined) ?? []).map((id) => objects[id]);
+    const c = cfgs.find((x) => x?.name === "Debug") ?? cfgs[0];
+    return (c?.buildSettings as Record<string, string> | undefined)?.SDKROOT;
+  };
+  const proj = Object.values(objects).find((o) => o.isa === "PBXProject");
+  const projectSdk = proj ? sdkOf(proj.buildConfigurationList) : undefined;
+  for (const o of Object.values(objects)) {
+    if (o.isa !== "PBXNativeTarget" && o.isa !== "PBXAggregateTarget") continue;
+    const sdk = sdkOf(o.buildConfigurationList) ?? projectSdk;
+    if (sdk) out.set(o.name as string, sdk.replace(/[\d.]+$/, ""));
+  }
+  return out;
+}
+
+/** The generic destination a scheme builds for, from its first target's SDK; undefined: a platform not indexed. */
+export function destinationFor(sdk: string | undefined): string | undefined {
+  if (!sdk || sdk === "iphoneos" || sdk === "auto") return "generic/platform=iOS Simulator";
+  if (sdk === "macosx") return "generic/platform=macOS";
+  return undefined; // tvOS, watchOS, visionOS: their simulator runtimes are often not installed
+}
+
+/** The root workspaces that reference a project (`<FileRef location = "group:App.xcodeproj">`). */
+function workspacesOf(root: string, project: string): string[] {
+  return readdirSync(root).filter((e) => e.endsWith(".xcworkspace")).filter((w) => {
+    try {
+      return [...readFileSync(join(root, w, "contents.xcworkspacedata"), "utf8").matchAll(/location = "(?:group|container):([^"]+)"/g)]
+        .some((m) => resolvePath(root, m[1]!) === resolvePath(root, project));
+    } catch { return false; }
+  });
+}
+
+/**
+ * The schemes to build after the chosen one, into the same store: a greedy cover of the sources (Swift, Objective-C,
+ * C) the chosen scheme does not compile, largest gain first, each adding at least `minFiles`. A scheme in a project a
+ * root workspace references is built through the workspace (CocoaPods and shared packages resolve there). A scheme
+ * builds for its first target's platform: iOS (simulator) or macOS; tvOS, watchOS and visionOS schemes are left out.
+ * A root package (the chosen container `Package.swift`) covers its own targets.
+ */
+export interface ExtraScheme {
+  args: string[]; label: string; scheme: string; files: number; destination: string;
+  /** The scheme's own project, when it is built through a workspace: tried when the workspace cannot resolve its packages. */
+  project?: string[];
+}
+export interface ExtraCandidate extends SchemeFiles { args: string[]; label: string; destination: string; project?: string[] }
+
+/** The schemes that may be built after the chosen one, with their build arguments and destination. */
+export function extraCandidates(root: string, facts: ProjectFacts, primary: { args: string[]; scheme: string }): ExtraCandidate[] {
+  // a scheme's platform: its first target's SDK (a name for another platform when the target is not in a project)
+  const sdks = new Map<string, string>();
+  for (const p of facts.xcodeprojs) for (const [t, sdk] of targetSdks(root, p)) if (!sdks.has(t) || sdk === "iphoneos") sdks.set(t, sdk);
+  const platformOf = (s: SchemeFiles) => {
+    const sdk = s.targets.length ? sdks.get(s.targets[0]!) : undefined;
+    if (sdk) return destinationFor(sdk);
+    if (OTHER_PLATFORM.test(s.scheme)) return /mac|osx|catalyst/i.test(s.scheme) && !/watch|tv|vision/i.test(s.scheme) ? destinationFor("macosx") : undefined;
+    return destinationFor(undefined);
+  };
+  const out: ExtraCandidate[] = [];
+  for (const s of schemeFiles(root, facts)) {
+    const destination = platformOf(s);
+    if (!destination) continue;
+    const ws = s.container.endsWith(".xcworkspace") ? s.container : workspacesOf(root, s.container)[0];
+    const c: ExtraCandidate = { ...s, destination, args: ws ? ["-workspace", ws] : ["-project", s.container], label: ws ?? s.container, ...(ws && s.container.endsWith(".xcodeproj") ? { project: ["-project", s.container] } : {}) };
+    if (!(c.scheme === primary.scheme && c.args.join("\0") === primary.args.join("\0"))) out.push(c);
+  }
+  return out;
+}
+
+/** The candidate compiling the most sources not yet covered (at least `minFiles`), skipping those already built. */
+export function nextExtra(cands: ExtraCandidate[], covered: ReadonlySet<string>, built: ReadonlySet<string>, minFiles = 3): { cand: ExtraCandidate; gain: number } | undefined {
+  let best: ExtraCandidate | undefined, gain = 0;
+  for (const c of cands) {
+    if (built.has(`${c.label}\0${c.scheme}`)) continue;
+    let g = 0;
+    for (const f of c.sources) if (!covered.has(f)) g++;
+    if (g > gain || (g === gain && best && c.scheme.localeCompare(best.scheme) < 0)) { best = c; gain = g; }
+  }
+  return best && gain >= minFiles ? { cand: best, gain } : undefined;
+}
+
+/**
+ * The schemes `prepare` would build after the chosen one, predicted from the project files alone (prepare itself
+ * measures what the index covers after each build instead). A root package covers its own targets.
+ */
+export function extraSchemePlan(root: string, facts: ProjectFacts, primary: { label: string; args: string[]; scheme: string }, opts: { max?: number; minFiles?: number; covered?: Iterable<string> } = {}): ExtraScheme[] {
+  const max = opts.max ?? 8;
+  const covered = new Set<string>(opts.covered ?? []);
+  if (primary.label === "Package.swift") {
+    for (const t of facts.targets) if (t.origin === "swiftpm" && (t.project === "." || t.project === "")) for (const f of t.sources) if (INDEXED_SOURCE.test(f)) covered.add(f);
+  }
+  const cands = extraCandidates(root, facts, primary);
+  if (primary.label !== "Package.swift") for (const s of schemeFiles(root, facts)) if (s.scheme === primary.scheme) for (const f of s.sources) covered.add(f);
+  const out: ExtraScheme[] = [];
+  const built = new Set<string>();
+  while (out.length < max) {
+    const n = nextExtra(cands, covered, built, opts.minFiles);
+    if (!n) break;
+    built.add(`${n.cand.label}\0${n.cand.scheme}`);
+    out.push({ args: n.cand.args, label: n.cand.label, scheme: n.cand.scheme, files: n.gain, destination: n.cand.destination, ...(n.cand.project ? { project: n.cand.project } : {}) });
+    for (const f of n.cand.sources) covered.add(f);
+  }
+  return out;
+}
+
 /** The scheme to build: an iOS app scheme that compiles the most Swift files; ties go to the shipped deliverable's name. */
 export function pickScheme(all: string[], shipped: string[], coverage: ReadonlyMap<string, number> = new Map(), isAppScheme: (s: string) => boolean = () => false, preferApps = true): string | undefined {
-  const OTHER_PLATFORM = /(^|[\s_-])(mac|macos|osx|watch|watchos|tv|tvos|vision|visionos|catalyst)([\s_-]|$)|mac(os)?$|watch(os)?$|tvos$|visionos$/i;
   const IOS_NAMED = /(^|[\s_-])i(pad|phone)?os([\s_-]|$)|ios$/i;
   const EXTENSION = /extension|widget|intents?(ui)?\b|share|notification|clip|sticker|keyboard|tests?\b|testing|uitests?|screenshots?|automation|snapshots?|benchmarks?|perf(ormance)?\b/i; // non-shipping schemes too (Pocket Casts "Screenshot Automation")
   // schemes that build an iOS app come first; an "-iOS" name only chooses among them (Home Assistant's app scheme is
@@ -261,10 +385,15 @@ export function descendantsCpu(pid: number): Promise<number | undefined> {
 
 /** Run xcodebuild; stop it when it neither prints, downloads nor computes for `stallMs` (an authorisation prompt or a dead download). */
 function xcodebuild(root: string, args: string[], log: string, stallMs: number, signal?: AbortSignal): Promise<{ code: number; lastLine: string }> {
+  return runLogged("xcodebuild", args, root, log, stallMs, signal);
+}
+
+/** Run a command into a log, with the same watchdog as the build (a silent, idle, not-downloading process is stopped). */
+function runLogged(cmd: string, args: string[], cwd: string, log: string, stallMs: number, signal?: AbortSignal): Promise<{ code: number; lastLine: string }> {
   return new Promise((resolveP) => {
     const out = createWriteStream(log, { flags: "a" });
-    out.write(`\n$ xcodebuild ${args.join(" ")}\n`);
-    const p = spawn("xcodebuild", args, { cwd: root, ...(signal ? { signal } : {}) });
+    out.write(`\n$ ${cmd} ${args.join(" ")}\n`);
+    const p = spawn(cmd, args, { cwd, ...(signal ? { signal } : {}) });
     let lastLine = "", stalled = false, finished = false, seen = 0;
     let quiet: NodeJS.Timeout;
     const stop = () => { stalled = true; p.kill("SIGKILL"); };
@@ -301,6 +430,18 @@ export function indexSettings(derived: string): string[] {
   return ["COMPILER_INDEX_STORE_ENABLE=YES", "SWIFT_INDEX_STORE_ENABLE=YES", "CLANG_INDEX_STORE_ENABLE=YES", `SWIFT_INDEX_STORE_PATH=${store}`, `CLANG_INDEX_STORE_PATH=${store}`];
 }
 
+/** The output of the last xcodebuild run a log holds (its last 4 MB at most). */
+function lastRunOf(log: string): string {
+  const fd = openSync(log, "r");
+  try {
+    const size = fstatSync(fd).size, n = Math.min(size, 4 << 20);
+    const buf = Buffer.alloc(n);
+    readSync(fd, buf, 0, n, size - n);
+    const text = buf.toString("utf8");
+    return text.slice(Math.max(0, text.lastIndexOf("\n$ xcodebuild ") + 1));
+  } finally { closeSync(fd); }
+}
+
 /** sha256 prefix of every Swift source: the index is trusted only for files unchanged since the build. */
 export function hashSources(root: string, files?: string[]): Record<string, string> {
   const list = files ?? walk(root, (p) => p.endsWith(".swift")).map((p) => relative(root, p));
@@ -323,14 +464,17 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
   const started = Date.now();
   const dir = ensurePortageDir(root);
   mkdirSync(join(dir, "logs"), { recursive: true });
-  const log = join(dir, "logs", "prepare.log");
+  const log = join(dir, "logs", opts.recordPath ? `prepare-${basename(opts.recordPath, ".json")}.log` : "prepare.log");
   writeFileSync(log, `portage-graph prepare, ${new Date().toISOString()}\n`);
+  const recordFile = opts.recordPath ?? indexRecordPath(root);
+  const stallMs = (opts.stallMinutes ?? 10) * 60_000;
+  const before = await gitChanges(root);
   const facts = readProject(root);
   const kind = classifyProject(facts);
   const record = (r: Omit<IndexRecord, "builtAt" | "durationSeconds" | "fileHashes"> & { fileHashes?: Record<string, string> }): PrepareResult => {
     const full: IndexRecord = { ...r, builtAt: new Date().toISOString(), durationSeconds: Math.round((Date.now() - started) / 1000), fileHashes: r.fileHashes ?? {} };
-    writeFileSync(indexRecordPath(root), JSON.stringify(full, null, 1));
-    return { record: full, recordPath: indexRecordPath(root), log };
+    writeFileSync(recordFile, JSON.stringify(full, null, 1));
+    return { record: full, recordPath: recordFile, log };
   };
 
   const container = opts.packageOnly ? packageContainer(root, dir) : opts.workspace ? { args: ["-workspace", opts.workspace], label: opts.workspace } : opts.project ? { args: ["-project", opts.project], label: opts.project } : buildContainer(root, facts.xcodeprojs, kind.primary);
@@ -371,11 +515,10 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
   // SwiftGen, a `find .`) would otherwise see the package checkouts and build products and fail on them
   const derived = derivedDir(root);
   try {
-    const prev = JSON.parse(readFileSync(indexRecordPath(root), "utf8")) as IndexRecord;
+    const prev = JSON.parse(readFileSync(recordFile, "utf8")) as IndexRecord;
     if (prev.scheme !== scheme || prev.container !== container.label) rmSync(derived, { recursive: true, force: true });
   } catch { /* first prepare */ }
 
-  const before = await gitChanges(root);
   const notes: string[] = [];
   const common = [
     ...container.args, "-scheme", scheme, "-configuration", opts.configuration ?? "Debug", "-destination", "generic/platform=iOS Simulator",
@@ -391,7 +534,6 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     { test: /resolved file is required|out-of-date resolved file/i, fix: (a) => a.filter((x) => x !== "-onlyUsePackageVersionsFromResolvedFile"), note: "Package.resolved missing or stale: packages resolved afresh (versions may differ from the project's pins)" },
     { test: /range of supported deployment target versions is ([\d.]+)/, fix: (a, t) => { const min = /range of supported deployment target versions is ([\d.]+)/.exec(t)?.[1]; return min ? [...a, `IPHONEOS_DEPLOYMENT_TARGET=${min}`] : undefined; }, note: "deployment target below what this Xcode supports: raised for the index build only" },
   ];
-  const stallMs = (opts.stallMinutes ?? 10) * 60_000;
   log0(`prepare: xcodebuild ${scheme} (${container.label}) → ${derived} (log ${relative(root, log)})`);
   let action = "build-for-testing";
   let { code, lastLine } = await xcodebuild(root, [...common, action], log, stallMs, opts.signal);
@@ -432,8 +574,6 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     ({ code, lastLine } = await xcodebuild(root, [...common, action], log, stallMs, opts.signal));
     notes.push("build-for-testing wrote no index store (a scheme testing through a test plan): indexed with a plain build");
   }
-  const after = await gitChanges(root);
-  const projectChanged = before && after ? after.filter((l) => !before.includes(l)) : [];
   const text = readFileSync(log, "utf8");
   const untrusted = code !== 0 && !opts.trustMacros && /must be enabled before it can be used|Macro "[^"]+" from package|Validate plug-in/i.test(text);
   if (untrusted) notes.push("the project uses macros / package plugins Xcode wants trusted: run prepare with --trust-macros if you accept running them");
@@ -445,9 +585,6 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
   if (code !== 0 && code !== STALLED && !errors.length) errors.push(...scriptFailures(lastRun, root));
   // an untrusted plugin fails validation without an `error:` line
   if (untrusted && !errors.length) errors.push(...[...new Set(text.split("\n").filter((l) => /^\s*Validate plug-in/.test(l)).map((l) => `${l.trim()} failed: not trusted (--trust-macros)`))].slice(0, 3));
-  // a failed build can still leave a partial index for the files it compiled: record it, build uses it
-  const store = findDataStore(derived);
-  if (code === 0 && opts.prune) { rmSync(join(derived, "Build"), { recursive: true, force: true }); notes.push("build products removed (--prune): the index is kept, the next prepare is not incremental"); }
   // an SDK whose workspace or project does not build (an example app's package graph, a demo's setup) usually still
   // builds as its own package: that indexes the library itself
   if (code !== 0 && code !== STALLED && !opts.packageOnly && !opts.workspace && !opts.project && !opts.scheme && kind.primary === "sdk"
@@ -455,14 +592,73 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     log0(`prepare: ${container.label} did not build; this is an SDK with a root Package.swift, building the package`);
     const r = await prepareIndex(root, { ...opts, packageOnly: true });
     r.record.notes.unshift(`${container.label} (scheme ${scheme}) did not build: ${errors[0] ?? "see the log"}; built the root Package.swift instead`);
-    writeFileSync(indexRecordPath(root), JSON.stringify(r.record, null, 1));
+    writeFileSync(recordFile, JSON.stringify(r.record, null, 1));
     return r;
   }
+  // the code the chosen scheme does not compile (examples, test targets, extensions, packages of their own): more
+  // schemes into the same store, each only when it compiles files nothing built so far does
+  const extraBuilds: ExtraBuild[] = [];
+  const maxExtra = opts.extraSchemes ?? 8;
+  const cands = code === STALLED || maxExtra <= 0 ? [] : extraCandidates(root, facts, { args: container.args, scheme });
+  if (cands.length) {
+    const extraLog = log.replace(/\.log$/, "-extra.log");
+    writeFileSync(extraLog, `portage-graph prepare, more schemes, ${new Date().toISOString()}\n`);
+    // the settings the chosen scheme ended up building with (retries included), without its container and scheme
+    const rest = common.slice(container.args.length + 2);
+    const budgetMin = opts.extraMinutes ?? 60, budget = Date.now() + budgetMin * 60_000;
+    const indexed = facts.files.filter((f) => INDEXED_SOURCE.test(f));
+    const built = new Set<string>(), tried = new Set<string>();
+    while (extraBuilds.length < maxExtra) {
+      // what the index covers so far, measured: a scheme's predicted sources may already be compiled by another
+      const st = findDataStore(derived);
+      const covered = st ? await coveredFiles(st, root, indexed, log0) : new Set<string>();
+      // sources an earlier extra build was expected to cover and did not (it failed there) count for nobody else
+      for (const f of tried) covered.add(f);
+      const n = nextExtra(cands, covered, built);
+      if (!n) break;
+      const x = n.cand;
+      if (Date.now() > budget) { notes.push(`more schemes: stopped after ${budgetMin} min; next would have been ${x.scheme} (${n.gain} more source files)`); break; }
+      built.add(`${x.label}\0${x.scheme}`);
+      const t0 = Date.now();
+      log0(`prepare: also building ${x.scheme} (${x.label}${x.destination.includes("macOS") ? ", macOS" : ""}): ${n.gain} more source files`);
+      let settings = rest.map((a, i) => (rest[i - 1] === "-destination" ? x.destination : a));
+      let args = x.args, xAction = "build-for-testing";
+      const run = () => xcodebuild(root, [...args, "-scheme", x.scheme, ...settings, "-IDEBuildingContinueBuildingAfterErrors=YES", xAction], extraLog, stallMs, opts.signal);
+      // a build, then the chosen scheme's retries (a stale Package.resolved, an old deployment target) as they apply
+      const attempt = async () => {
+        let r = await run();
+        for (const rt of RETRIES) {
+          if (r.code === 0 || r.code === STALLED) break;
+          const t = lastRunOf(extraLog);
+          const next = rt.test.test(t) ? rt.fix(settings, t) : undefined;
+          if (!next || next.join("\0") === settings.join("\0")) continue;
+          settings = next;
+          r = await run();
+        }
+        return r;
+      };
+      let r = await attempt();
+      // a workspace whose package graph does not resolve (TCA: two projects name one package by different URLs) may
+      // still build the scheme from its own project
+      if (r.code !== 0 && r.code !== STALLED && x.project && /Could not resolve package dependencies/i.test(lastRunOf(extraLog))) { args = x.project; r = await attempt(); }
+      if (r.code !== 0 && r.code !== STALLED && /is not currently configured for the test action|has no tests to build|no test bundles/i.test(lastRunOf(extraLog))) { xAction = "build"; r = await run(); }
+      for (const f of x.sources) if (!covered.has(f)) tried.add(f);
+      extraBuilds.push({ container: args === x.args ? x.label : args[1]!, scheme: x.scheme, action: xAction, status: r.code === 0 ? "ok" : r.code === STALLED ? "stalled" : "failed", files: n.gain, seconds: Math.round((Date.now() - t0) / 1000) });
+      if (r.code === STALLED) break;
+    }
+    const failed = extraBuilds.filter((b) => b.status !== "ok");
+    if (extraBuilds.length) notes.push(`also built ${extraBuilds.length} more scheme(s) into the same index (${extraBuilds.length - failed.length} without errors; log ${relative(root, extraLog)})`);
+  }
+  const after = await gitChanges(root);
+  const projectChanged = before && after ? after.filter((l) => !before.includes(l)) : [];
+  // a failed build can still leave a partial index for the files it compiled: record it, build uses it
+  const store = findDataStore(derived);
+  if (code === 0 && opts.prune) { rmSync(join(derived, "Build"), { recursive: true, force: true }); notes.push("build products removed (--prune): the index is kept, the next prepare is not incremental"); }
   const commit = await gitCommit(root);
   const sources = facts.files.filter((f) => /\.(swift|m|mm|h)$/.test(f)); // Swift and Objective-C: the index covers both
   return record({
     status: code === 0 ? "ok" : "failed", ...(store ? { store } : {}), container: container.label, scheme, action, ...(commit ? { commit } : {}),
-    fileHashes: store ? hashSources(root, sources) : {}, errors, notes, projectChanged,
+    fileHashes: store ? hashSources(root, sources) : {}, errors, notes, projectChanged, ...(extraBuilds.length ? { extraBuilds } : {}),
   });
 }
 

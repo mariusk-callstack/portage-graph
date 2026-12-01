@@ -1,7 +1,8 @@
 // indexstore-extract v3 — reads the compiler's index store (written by a normal Xcode / SwiftPM build) and streams
 // every symbol occurrence in the requested files: USR, kind, roles, position, relations. NDJSON, one line per file.
 //
-// usage: indexstore-extract <DataStore dir> <root>  < absolute file paths on stdin
+// usage: indexstore-extract <DataStore dir> <root> [--count]  < absolute file paths on stdin
+//   --count: only the number of occurrences per file ({"file":…,"count":n}), for `prepare` to measure coverage
 import Foundation
 import IndexStoreDB
 
@@ -11,6 +12,7 @@ struct Occ: Encodable, Hashable {
   var line: Int; var col: Int; var module: String; var system: Bool; var rels: [Rel]
 }
 struct FileOut: Encodable { var file: String; var occurrences: [Occ] }
+struct FileCount: Encodable { var file: String; var count: Int }
 
 let args = Array(CommandLine.arguments.dropFirst())
 let lib = try IndexStoreLibrary(dylibPath:
@@ -23,6 +25,7 @@ db.pollForUnitChangesAndWait(isInitialScan: true)
 defer { try? FileManager.default.removeItem(atPath: dbPath) }
 
 let root = args[1]
+let countOnly = args.dropFirst(2).contains("--count")
 var files: [String] = []
 while let l = readLine() { if !l.isEmpty { files.append(l) } }
 let stdout = FileHandle.standardOutput
@@ -52,7 +55,7 @@ while start < files.count {
       }.filter { seen.insert($0).inserted }
       let rel = f.hasPrefix(root + "/") ? String(f.dropFirst(root.count + 1)) : f
       let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
-      var line = try! enc.encode(FileOut(file: rel, occurrences: occs))
+      var line = countOnly ? try! enc.encode(FileCount(file: rel, count: occs.count)) : try! enc.encode(FileOut(file: rel, occurrences: occs))
       line.append(0x0A)
       slots.set(i, line)
     }

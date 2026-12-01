@@ -2,7 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
-import { buildContainer, hashSources, indexRecordPath, indexSettings, pickScheme, recordedIndex, schemeDetails, schemeFiles, scriptFailures } from "../src/ios/prepare.js";
+import { buildContainer, destinationFor, extraCandidates, extraSchemePlan, hashSources, indexRecordPath, indexSettings, nextExtra, pickScheme, recordedIndex, schemeDetails, schemeFiles, scriptFailures } from "../src/ios/prepare.js";
 
 const made: string[] = [];
 const tmp = () => { const d = mkdtempSync(join(tmpdir(), "pg-prep-")); made.push(d); return d; };
@@ -56,7 +56,7 @@ describe("prepare: why a build failed", () => {
   });
 });
 
-describe("prepare: schemes testing through a test plan", () => {
+describe("prepare: more of the workspace into the same index", () => {
   const scheme = (build: string[], test: string[] = [], plan?: string) => `<?xml version="1.0" encoding="UTF-8"?>\n<Scheme>\n   <BuildAction>\n${build.map((b) => `      <BuildableReference BlueprintName = "${b}" ReferencedContainer = "container:App.xcodeproj"></BuildableReference>\n`).join("")}   </BuildAction>\n   <TestAction buildConfiguration = "Debug">\n${plan ? `      <TestPlans>\n         <TestPlanReference reference = "container:${plan}" default = "YES"></TestPlanReference>\n      </TestPlans>\n` : ""}      <Testables>\n${test.map((t) => `         <TestableReference skipped = "NO"><BuildableReference BlueprintName = "${t}"></BuildableReference></TestableReference>\n`).join("")}      </Testables>\n   </TestAction>\n</Scheme>\n`;
   const t = (name: string, sources: string[], dependsOnTargets: string[] = [], project = "App.xcodeproj") => ({ id: `target:${project}#${name}`, name, project, origin: "xcode", moduleName: name, productType: "application", xcconfigs: [], sources, resources: [], syncedFolders: [], packageProducts: [], dependsOnTargets, dependsOnProducts: [], urlSchemes: [] });
   const fixture = () => {
@@ -84,7 +84,38 @@ describe("prepare: schemes testing through a test plan", () => {
     expect(kit.swift.size).toBe(4);
     expect(schemeDetails(root, facts).get("Kit")?.files).toBe(4);
   });
-  it("the index store is forced on for every compile (test-plan variants too)", () => {
+  it("adds schemes by the sources they compile that nothing built yet does, largest first, iOS and macOS only", () => {
+    const { root, facts } = fixture();
+    const primary = { label: "App.xcodeproj", args: ["-project", "App.xcodeproj"], scheme: "App" };
+    // App covers App/* and Kit/*; Kit adds its test plan's 4; Kit-macOS 3 on macOS; Widget's 2 are below the minimum; tvOS is not built
+    const plan = extraSchemePlan(root, facts, primary);
+    expect(plan.map((p) => [p.scheme, p.files, p.destination])).toEqual([["Kit", 4, "generic/platform=iOS Simulator"], ["Kit-macOS", 3, "generic/platform=macOS"]]);
+    expect(plan[0]!.args).toEqual(["-project", "App.xcodeproj"]);
+    expect(extraSchemePlan(root, facts, primary, { max: 1 })).toHaveLength(1);
+    // what the index already covers (measured) counts too
+    expect(extraSchemePlan(root, facts, primary, { covered: ["Tests/T1.swift", "Tests/T2.swift"] }).map((p) => p.scheme)).toEqual(["Kit-macOS"]);
+  });
+  it("picks the next scheme from what the index covers, skipping schemes already built", () => {
+    const { root, facts } = fixture();
+    const cands = extraCandidates(root, facts, { args: ["-project", "App.xcodeproj"], scheme: "App" });
+    expect(cands.map((c) => c.scheme).sort()).toEqual(["Kit", "Kit-macOS", "Widget"]);
+    const covered = new Set(["App/A.swift", "App/B.swift", "Kit/K.swift", "Kit/L.m"]);
+    expect(nextExtra(cands, covered, new Set())?.cand.scheme).toBe("Kit");
+    expect(nextExtra(cands, covered, new Set(["App.xcodeproj\0Kit"]))?.cand.scheme).toBe("Kit-macOS");
+    expect(nextExtra(cands, covered, new Set(["App.xcodeproj\0Kit", "App.xcodeproj\0Kit-macOS"]))).toBeUndefined();
+    expect(nextExtra(cands, covered, new Set(["App.xcodeproj\0Kit", "App.xcodeproj\0Kit-macOS"]), 2)?.cand.scheme).toBe("Widget");
+  });
+  it("a scheme in a project a root workspace references builds through the workspace, with its project as a fallback", () => {
+    const { root, facts } = fixture();
+    mkdirSync(join(root, "App.xcworkspace"));
+    writeFileSync(join(root, "App.xcworkspace", "contents.xcworkspacedata"), `<?xml version="1.0"?>\n<Workspace version = "1.0">\n   <FileRef location = "group:App.xcodeproj"></FileRef>\n   <FileRef location = "group:Pods/Pods.xcodeproj"></FileRef>\n</Workspace>\n`);
+    const kit = extraCandidates(root, facts, { args: ["-workspace", "App.xcworkspace"], scheme: "App" }).find((c) => c.scheme === "Kit")!;
+    expect(kit.args).toEqual(["-workspace", "App.xcworkspace"]);
+    expect(kit.project).toEqual(["-project", "App.xcodeproj"]);
+  });
+  it("destinations by SDK; the index store is forced on for every compile (test-plan variants too)", () => {
+    expect([destinationFor("iphoneos"), destinationFor(undefined), destinationFor("macosx"), destinationFor("appletvos"), destinationFor("watchos")])
+      .toEqual(["generic/platform=iOS Simulator", "generic/platform=iOS Simulator", "generic/platform=macOS", undefined, undefined]);
     expect(indexSettings("/d")).toEqual(["COMPILER_INDEX_STORE_ENABLE=YES", "SWIFT_INDEX_STORE_ENABLE=YES", "CLANG_INDEX_STORE_ENABLE=YES", "SWIFT_INDEX_STORE_PATH=/d/Index.noindex/DataStore", "CLANG_INDEX_STORE_PATH=/d/Index.noindex/DataStore"]);
   });
 });

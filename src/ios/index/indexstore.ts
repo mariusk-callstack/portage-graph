@@ -82,3 +82,11 @@ export async function readIndex(store: string, root: string, absFiles: string[],
   });
   return out;
 }
+
+/** The files (relative to the root) the store has occurrences for: what an index covers, without reading it. */
+export async function coveredFiles(store: string, root: string, files: string[], log: (m: string) => void = () => {}): Promise<Set<string>> {
+  const bin = ensureTool("indexstore-extract", log);
+  const out = new Set<string>();
+  await runTool<{ file: string; count: number }>(bin, [store, root, "--count"], files.map((f) => `${root}/${f}`), (f) => { if (f.count) out.add(f.file); });
+  return out;
+}
