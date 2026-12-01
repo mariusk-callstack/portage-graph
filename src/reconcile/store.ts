@@ -137,9 +137,12 @@ export class ClaimStore {
       const comp = (f: Finding) => (this.claims.get(f.key) ?? []).some((c) => c.complete && c.polarity === "affirm");
       const human = (f: Finding) => f.decidedBy === "human.assert";
       const obj = (f: Finding) => (f.fact as EdgeFact).object;
+      // two resolutions of one written name (an unresolved x:ext placeholder and the resolved type, or the same class
+      // seen from two modules) are one superclass, not two: only differently named targets compete
+      const written = (f: Finding) => obj(f).replace(/^[a-z]+:/, "").split(/[/.#]/).pop();
       this.resolveExclusive(
         cands,
-        (a, b) => obj(a) !== obj(b),
+        (a, b) => obj(a) !== obj(b) && written(a) !== written(b),
         (a, b) => (human(a) && !human(b) ? true : human(b) && !human(a) ? false : comp(a) && !comp(b) ? true : comp(b) && !comp(a) ? false : a.confidence - b.confidence >= MARGIN / 2 ? true : undefined),
         {
           denied: (win) => `${relationship(t)?.name ?? t} is functional (one target per source): ${obj(win)} holds instead`,

@@ -325,6 +325,14 @@ describe("PG-006 relation axioms in reconciliation", () => {
     expect([st2(t, inh("t:A", "t:B")), st2(t, inh("t:A", "t:C"))]).toEqual(["disputed", "disputed"]);
   });
 
+  it("functional: two resolutions of the same written name are one superclass, not rivals", () => {
+    const s = new ClaimStore();
+    add2(s, inh("t:A", "x:ext/BaseRecord"), "objc.text.decls", "syntax", "affirm", 0.8);
+    add2(s, inh("t:A", "t:Vendor/BaseRecord"), "objc.index.references", "compiler", "affirm", 0.99);
+    expect(st2(s, inh("t:A", "x:ext/BaseRecord"))).toBe("single");
+    expect(st2(s, inh("t:A", "t:Vendor/BaseRecord"))).toBe("single");
+  });
+
   it("functional constraint is a pure function of the claims: overturning the winner restores the other target", () => {
     const s = new ClaimStore();
     add2(s, inh("t:A", "t:B"), "swift.index.relations", "compiler", "affirm", 0.99);
