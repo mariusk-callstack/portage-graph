@@ -422,6 +422,15 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
             }
           }
           for (const a of s.args) {
+            // an initializer reference names the view (`.sheet(item: $request, content: IdentitySheet.init)`)
+            const initRef = /^([A-Z][\w.]*)\.init$/.exec(a.text.trim())?.[1];
+            if (initRef && !a.closure && ["content", "destination"].includes(a.label ?? "")) {
+              const p = parseTypeText(initRef);
+              const r = p ? facts.sym.resolveName(p.base, p.qualifier, file, s.d) : undefined;
+              const t = r && !r.external ? facts.sym.typeById.get(r.id) : undefined;
+              if (t && isView(ctx, t.id)) targets.push({ t, conf: 0.92, how: `construction by ${initRef}.init` });
+              continue;
+            }
             if (!a.ident || a.closure) continue;
             if (!(s.callee === "NavigationStack" ? ["destination"] : ["content", "destination"]).includes(a.label ?? "")) continue;
             const owner = ownerTypeOf(facts, file, s.d);
@@ -609,7 +618,7 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
       const leadId = lead ? byName(lead) : undefined;
       if (lead && leadId && isView(ctx, leadId)) { const t = ok(leadId); if (t) return { t, conf: 0.88, how: `${ident}: ${lead} with modifiers` }; }
       const base = byName(b.callBase);
-      const t = ok(base) ?? ok(factoryReturn(facts, base, b.call, file, s.d));
+      const t = ok(staticOwnType(facts, base, b.call)) ?? ok(factoryReturn(facts, base, b.call, file, s.d));
       if (t) return { t, conf: 0.88, how: `factory ${b.callBase}.${b.call}` };
     }
     if (b?.call && (!b.callBase || b.callBase === "self")) {
@@ -640,7 +649,7 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
   }
   if (a.call && a.callBase && /^[A-Z]/.test(a.callBase)) {
     const base = byName(a.callBase);
-    const t = ok(base) ?? ok(factoryReturn(facts, base, a.call, file, s.d));
+    const t = ok(staticOwnType(facts, base, a.call)) ?? ok(factoryReturn(facts, base, a.call, file, s.d));
     if (t) return { t, conf: 0.88, how: `factory ${a.callBase}.${a.call}` };
   }
   if (a.call && (!a.callBase || a.callBase === "self" || a.callBase === ".")) {
@@ -648,6 +657,12 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
     const m = owner ? findMember(facts, owner, a.call, undefined, ["func", "var"]) : undefined;
     const t = m ? ok(memberReturn(ctx, m, accept)) : undefined;
     if (t) return { t, conf: 0.8, how: `maker ${a.call}` };
+  }
+  // a SwiftUI modifier chain on a local view (`rootView: v.environmentObject(theme)`): a modifier wraps its receiver,
+  // so the view shown is the local's
+  if (a.call && a.callBase && /^[a-z_]\w*$/.test(a.callBase) && a.callBase !== "self" && !a.ident) {
+    const t = argTarget(ctx, file, s, { label: a.label, text: a.callBase, ident: a.callBase }, accept);
+    if (t && isView(ctx, t.t.id)) return { ...t, how: `${t.how} with modifiers` };
   }
   return undefined;
 }
@@ -708,6 +723,29 @@ function closureReturn(text: string): string | undefined {
   if (i < 0) return undefined;
   const r = text.slice(i + 2).trim().replace(/^\(|\)$/g, "").replace(/[?!]$/, "").trim();
   return /^[A-Z][\w.]*(<.*>)?$/.test(r) ? r : undefined;
+}
+
+/**
+ * `Base.member(…)` read as building a `Base` (`Storyboard.Main.instantiate()`, `DetailView.make()`): only when no
+ * declared member of Base says otherwise. A member declared to return or hold another type (`Element.largeCircleHeight`
+ * is a CGFloat, `ShareView.image(…)` a UIImage, `X.clearQueueAlert(…)` an alert) does not build the base; one returning a
+ * navigation or hosting container still shows the base it wraps.
+ */
+function staticOwnType(facts: IosFacts, typeId: string | undefined, call: string): string | undefined {
+  const t = typeId ? facts.sym.typeById.get(typeId) : undefined;
+  if (!t) return typeId;
+  const ms = t.members.filter((m) => m.name === call && (m.kind === "func" || m.kind === "var"));
+  if (!ms.length) return typeId;
+  return ms.some((m) => {
+    const text = (m.kind === "func" ? m.decl.ret : m.decl.t)?.trim();
+    if (!text) return m.kind === "func" && m.decl.k === "init";
+    if (/^Self\b/.test(text)) return true;
+    // a container built around the base by its own factory (`X.navigationController(…) -> UINavigationController`)
+    if (/(NavigationController|HostingController)[?!]?$/.test(text)) return true;
+    const r = facts.sym.resolveTypeText(text, m.file, m.decl.i);
+    if (r && !r.external && /(NavigationController|HostingController)$/.test(facts.sym.typeById.get(r.id)?.inherits.map((x) => x.text).join(" ") ?? "")) return true;
+    return r?.id === t.id;
+  }) ? typeId : undefined;
 }
 
 function factoryReturn(facts: IosFacts, typeId: string | undefined, call: string, file: string, d: number): string | undefined {
@@ -839,6 +877,15 @@ export const uikitComposition: Classifier<IosFacts> = {
   },
 };
 
+/**
+ * `w.rootViewController = x` on a window the same function raises above the normal level (`w.windowLevel = .alert + 1`):
+ * an overlay window (a toast, HUD or banner) whose root is shown over the app's screens, not a screen of its own.
+ */
+export function overlayWindow(f: SFile, s: SSite): boolean {
+  if (!s.base || s.base === "self") return false;
+  return f.sites.some((x) => x.d === s.d && x.callee === "=windowLevel" && x.base === s.base && !/^(\.normal|UIWindow\.Level\.normal)$/.test(x.args[0]?.text.trim() ?? ""));
+}
+
 const PUSH = new Set([".pushViewController", ".show", ".showViewController"]);
 const PRESENT = new Set([".present", ".presentViewController"]);
 
@@ -927,7 +974,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
         if (!a) continue;
         for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
         for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^[a-z_]\w*$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
-      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: "root" });
+      } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: overlayWindow(facts.files.get(file)!, s) ? "overlay" : "root" });
       else if (/^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
         // project wrappers (router.present(vc), coordinator.push(...)): weaker, named by verb
         // an argument naming the presenter (`from: self`, `fromViewController: vc`) is not what is shown
@@ -1073,8 +1120,9 @@ function objcNavigation(ctx: Ctx) {
   for (const t of sym.types) if (t.language === "objc" && t.declKind === "class" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
   const byStoryboardId = new Map<string, string>();
   for (const d of ib) for (const sc of d.scenes) if (sc.storyboardId && sc.customClass && !byStoryboardId.has(sc.storyboardId)) byStoryboardId.set(sc.storyboardId, sc.customClass);
-  const TYPE = { push: "ios.uikit.push", present: "ios.uikit.present", "show-detail": "ios.uikit.show-detail" } as const;
-  const PRES = { push: "push", present: "modal", "show-detail": "detail" } as const;
+  const TYPE = { push: "ios.uikit.push", present: "ios.uikit.present", "show-detail": "ios.uikit.show-detail", root: "ios.uikit.root" } as const;
+  const PRES = { push: "push", present: "modal", "show-detail": "detail", root: undefined } as const;
+  const kindAttrs = (s: (typeof objcNav)[number]): Record<string, string> => (s.kind === "root" ? { slot: s.overlay ? "overlay" : "root" } : { presentation: PRES[s.kind as keyof typeof PRES]! });
   let segues: ReturnType<typeof storyboardSegues> | undefined;
   for (const s of objcNav) {
     if (s.kind === "dismiss" || s.kind === "pop" || s.kind === "pop-to-root") continue; // back navigation: ios.navigation.back
@@ -1097,7 +1145,7 @@ function objcNavigation(ctx: Ctx) {
     if (s.target.how === "metatype") {
       const ids = (s.target.pool ?? []).map((n) => objcClass.get(n)).filter((x): x is string => !!x && x !== src && isVC(ctx, x));
       for (const id of ids) ctx.edge(src, TYPE[s.kind], id, 0.6, [ev(s.file, s.line, `${s.selector}: (controller built from a Class value)`, sym.typeById.get(id)?.name)],
-        { basis: "inference", attrs: { presentation: PRES[s.kind], language: "objc", via: "metatype" }, ...(ids.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+        { basis: "inference", attrs: { ...kindAttrs(s), language: "objc", via: "metatype" }, ...(ids.length > 1 ? { conditional: "one of several possible targets" } : {}) });
       continue;
     }
     const name = s.target.type ?? (s.target.storyboardId ? byStoryboardId.get(s.target.storyboardId) : undefined);
@@ -1106,11 +1154,11 @@ function objcNavigation(ctx: Ctx) {
     const target = r ? (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id) : undefined;
     const recursive = target === src && s.target.how === "construction";
     if (!target || (target === src && !recursive)) continue;
-    const alert = name === "UIAlertController" || ctx.hasLabel(target, "ios.uikit.view-controller.alert");
+    const alert = s.kind !== "root" && (name === "UIAlertController" || ctx.hasLabel(target, "ios.uikit.view-controller.alert"));
     if (!alert && !isVC(ctx, target) && !(r?.external && externalType(name)?.kind !== "protocol" && /ViewController$|Controller$/.test(name))) continue;
     const conf = s.target.how === "construction" ? 0.9 : s.target.how === "storyboard-id" ? 0.85 : 0.8;
     ctx.edge(src, alert ? "ios.uikit.present-dialog" : TYPE[s.kind], target, conf, [ev(s.file, s.line, `${s.selector}: (${s.target.how})`, name)],
-      { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { presentation: alert ? "alert" : PRES[s.kind], language: "objc", ...(recursive ? { recursive: "true" } : {}) } });
+      { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { ...(alert ? { presentation: "alert" } : kindAttrs(s)), language: "objc", ...(recursive ? { recursive: "true" } : {}) } });
   }
 }
 

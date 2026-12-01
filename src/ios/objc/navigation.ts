@@ -6,9 +6,9 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-export type ObjcNavKind = "push" | "present" | "show-detail" | "segue" | "dismiss" | "pop" | "pop-to-root";
+export type ObjcNavKind = "push" | "present" | "show-detail" | "segue" | "dismiss" | "pop" | "pop-to-root" | "root";
 export interface ObjcNavTarget { type?: string; storyboardId?: string; how: "construction" | "cast" | "local" | "storyboard-id" | "metatype"; /** classes a `Class` variable can hold (how = metatype) */ pool?: string[] }
-export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string; /** in a category (`@implementation X (Extras)`) */ category?: boolean }
+export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string; /** in a category (`@implementation X (Extras)`) */ category?: boolean; /** root of a window the method raises above the normal level (toast, HUD) */ overlay?: boolean }
 
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/\/\/[^\n]*/g, "");
 const SEND = /\b(pushViewController|presentViewController|presentModalViewController|showViewController|showDetailViewController|performSegueWithIdentifier|dismissViewControllerAnimated|dismissModalViewControllerAnimated|popViewControllerAnimated|popToRootViewControllerAnimated)\s*:\s*/g;
@@ -104,6 +104,22 @@ export function readObjcNavigation(root: string, file: string): ObjcNavSite[] {
       continue;
     }
     out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(resolve(arg, body, 0, src) ? { target: resolve(arg, body, 0, src)! } : {}), ...(impl.category ? { category: true } : {}) });
+  }
+  // root assignments: `self.window.rootViewController = x;`, `[window setRootViewController:x]`
+  for (const m of src.matchAll(/(?:\b([A-Za-z_][\w.]*)\.rootViewController\s*=(?!=)\s*|\[\s*([A-Za-z_][\w.]*)\s+setRootViewController\s*:\s*)/g)) {
+    const at = m.index!;
+    const impl = impls.filter((x) => x.start < at && !ends.some((e) => e > x.start && e < at)).at(-1);
+    if (!impl) continue;
+    const heads = [...src.slice(impl.start).matchAll(/^[ \t]*[-+]\s*\(/gm)].map((h) => impl.start + h.index!);
+    const start = heads.filter((h) => h < at).at(-1) ?? impl.start;
+    const end = Math.min(heads.find((h) => h > at) ?? src.length, ends.find((e) => e > at) ?? src.length);
+    const recv = (m[1] ?? m[2])!;
+    const arg = expressionAt(src, at + m[0].length);
+    const esc = recv.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const level = new RegExp(`(?:\\b${esc}\\.windowLevel\\s*=(?!=)\\s*|\\[\\s*${esc}\\s+setWindowLevel\\s*:\\s*)([^;\\]]+)`).exec(src.slice(start, end));
+    const overlay = !!level && !/^\s*UIWindowLevelNormal\s*$/.test(level[1]!);
+    const target = resolve(arg, src.slice(start, at), 0, src);
+    out.push({ owner: impl.name, file, line: lineAt(at), kind: "root", selector: m[1] ? "rootViewController=" : "setRootViewController", arg, ...(target ? { target } : {}), ...(impl.category ? { category: true } : {}), ...(overlay ? { overlay: true } : {}) });
   }
   return out;
 }

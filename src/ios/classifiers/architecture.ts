@@ -9,6 +9,7 @@ import { DATA_API } from "../frameworks.js";
 import { parseTypeText, type TypeSym } from "../symbols.js";
 import { findMember, localBinding } from "./language.js";
 import { ev } from "./structure.js";
+import { overlayWindow } from "./ui.js";
 import type { SRef } from "../syntax/types.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -32,7 +33,13 @@ function vcBases(ctx: Ctx): Set<string> {
 
 const PRESENTING = ["ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.route-push"];
 /** Views shown by presentation or navigation (not as tab / scene roots). */
-const presented = (ctx: Ctx) => new Set(PRESENTING.flatMap((t) => ctx.edges(t).map(obj)));
+const presented = (ctx: Ctx) => new Set([
+  ...PRESENTING.flatMap((t) => ctx.edges(t).map(obj)),
+  // a SwiftUI view shown by a presented or pushed hosting controller (`present(UIHostingController(rootView: V()))`)
+  ...["ios.uikit.present", "ios.uikit.push"].flatMap((t) => ctx.edges(t).map(obj).filter((id) => isView(ctx, id))),
+]);
+/** A window root above the normal window level (a toast, HUD or banner window): shown over screens, not a screen. */
+const overlayRoot = (f: Finding) => f.fact.kind === "edge" && f.fact.type === "ios.uikit.root" && f.attrs?.slot === "overlay";
 /** `host` is a hosting controller subclass whose generic argument (on itself or a project base) is `view`. */
 function isHostingSubclassOf(ctx: Ctx, host: string, view: string): boolean {
   const t = ctx.facts.sym.typeById.get(host);
@@ -81,7 +88,7 @@ function pagedBody(ctx: Ctx, t: TypeSym): boolean {
 
 export const containers: Classifier<IosFacts> = {
   id: "ios.arch.containers",
-  after: ["ios.swiftui.composition", "ios.swiftui.navigation", "ios.rule.framework-supertypes"],
+  after: ["ios.swiftui.composition", "ios.swiftui.navigation", "ios.uikit.navigation", "ios.rule.framework-supertypes"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const shown = presented(ctx);
@@ -136,7 +143,12 @@ export const screens: Classifier<IosFacts> = {
       mark(obj(f), "ios.arch.screen.swiftui-destination", conf, [fromEvidence(f, type)], f);
     }
     // 2. UIKit: shown controllers
-    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
+    for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) {
+      if (overlayRoot(f)) continue;
+      if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
+      // the SwiftUI root view of a shown hosting controller (the navigation edge reaches through the host to the view)
+      else if (isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.hosted-view", Math.min(0.9, f.confidence), [fromEvidence(f, `${type} of a hosting controller`)], f);
+    }
     // (edges() returns one relationship type exactly, so the through-calls edges are asked for by their own type)
     for (const f of ctx.edges("ios.arch.navigates-via-call")) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
     for (const f of ctx.edges("ios.arch.navigates-via-call")) if (isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.swiftui-destination", Math.min(0.85, f.confidence), [fromEvidence(f, "navigation through calls")], f);
@@ -158,10 +170,13 @@ export const screens: Classifier<IosFacts> = {
       if ((a.ctors ?? []).some((c) => /HostingController$/.test(c))) line = s.l;
       else if (a.ident) { const b = localBinding(fl, s.d, a.ident, s.l); if (b?.ctor && /HostingController$/.test(b.ctor)) line = b.l; }
       if (line === undefined) continue;
-      // the root view handed over by name: `UIHostingController(rootView: v)` where `v` is a local built just before
-      const host = fl.sites.find((h) => h.d === s.d && h.l === line && h.callee === "UIHostingController");
+      if (s.callee === "=rootViewController" && overlayWindow(fl, s)) continue;
+      // the root view handed over by name: `UIHostingController(rootView: v)` (or a project hosting subclass) where `v`
+      // is a local built just before, possibly modified on the way in (`v.environmentObject(theme)`)
+      const host = fl.sites.find((h) => h.d === s.d && h.l === line && /HostingController$/.test(h.callee));
       const rv = host?.args.find((x) => x.label === "rootView");
-      const rb = rv?.ident ? localBinding(fl, s.d, rv.ident, line) : undefined;
+      const rvName = rv?.ident ?? (rv?.callBase && /^[a-z_]\w*$/.test(rv.callBase) ? rv.callBase : undefined);
+      const rb = rvName ? localBinding(fl, s.d, rvName, line) : undefined;
       const rr = rb?.ctor ? sym.resolveTypeText(rb.ctor, file, s.d) : undefined;
       if (rr && !rr.external && isView(ctx, rr.id)) mark(rr.id, "ios.arch.screen.hosted-view", 0.88, [ev(file, rb!.l, `rootView of a hosting controller passed to ${s.callee}`, rb!.ctor)]);
       for (const r of fl.refs) {

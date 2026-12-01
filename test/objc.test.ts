@@ -62,6 +62,36 @@ describe("Objective-C navigation sites", () => {
   });
 });
 
+describe("Objective-C window roots", () => {
+  it("reads root assignments (property and setter); a window raised above the normal level is an overlay", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objcroot-"));
+    writeFileSync(join(dir, "AppDelegate.m"), [
+      "@implementation AppDelegate",
+      "- (BOOL)application:(UIApplication *)app didFinishLaunchingWithOptions:(NSDictionary *)o {",
+      "  self.window.rootViewController = [[MainTabBarController alloc] init];",
+      "  if (self.window.rootViewController == nil) { }",
+      "  return YES;",
+      "}",
+      "- (void)showLogin { LoginViewController *l = [LoginViewController new]; [self.window setRootViewController:l]; }",
+      "@end",
+      "@implementation HUDWindowManager",
+      "- (void)show {",
+      "  _hud.rootViewController = [[HUDViewController alloc] init];",
+      "  _hud.windowLevel = UIWindowLevelAlert + 1;",
+      "}",
+      "- (void)plain { [_main setWindowLevel:UIWindowLevelNormal]; _main.rootViewController = [MainViewController new]; }",
+      "@end",
+    ].join("\n"));
+    const sites = readObjcNavigation(dir, "AppDelegate.m").filter((s) => s.kind === "root").map((s) => ({ owner: s.owner, target: s.target?.type, ...(s.overlay ? { overlay: true } : {}) }));
+    expect(sites).toEqual([
+      { owner: "AppDelegate", target: "MainTabBarController" },
+      { owner: "AppDelegate", target: "LoginViewController" },
+      { owner: "HUDWindowManager", target: "HUDViewController", overlay: true },
+      { owner: "HUDWindowManager", target: "MainViewController" },
+    ]);
+  });
+});
+
 import { readObjc } from "../src/ios/objc/reader.js";
 import { readObjcReferences } from "../src/ios/objc/references.js";
 

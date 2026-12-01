@@ -147,6 +147,23 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("FilterHeaderView", "app.component")).toBe(true);
     expect(has("FilterSheetView", "app.screen")).toBe(true); // presented through a local name
   });
+  it("presentations through hosting subclasses, modifier chains, static factories, properties, T.init; overlay windows", () => {
+    // a presented view with its own NavigationView is the screen, not a navigator over its content
+    expect(edge("EditLauncherViewController", "ios.uikit.present", "EditListView")).toBe(true);
+    expect(has("EditListView", "app.screen")).toBe(true);
+    expect(has("EditListView", "app.navigator")).toBe(false);
+    expect(has("EditPickerView", "app.screen")).toBe(false);
+    expect(has("AssistPanelView", "app.screen")).toBe(true);
+    expect(has("DiscoverPanelView", "app.screen")).toBe(true);
+    expect(edge("IdentityHostView", "ios.swiftui.sheet", "IdentitySheet")).toBe(true);
+    expect(has("IdentitySheet", "app.screen")).toBe(true);
+    expect(has("IdentitySheet", "app.navigator")).toBe(false);
+    // a toast window's root is shown over screens: neither it nor what it wraps is a screen
+    expect(r.store.edges("ios.uikit.root", { from: id("ToastOverlay") }).every((f) => f.attrs?.slot === "overlay")).toBe(true);
+    expect(has("ToastWindowRoot", "app.screen")).toBe(false);
+    expect(has("ToastBanner", "app.screen")).toBe(false);
+  });
+
   it("claims record the label conditions they were made under (truth maintenance in- and out-lists)", () => {
     const [child] = r.store.edges("ios.swiftui.body-child", { from: id("FeedView"), to: id("RowView") });
     const claims = r.store.claimsFor(child!.key);

@@ -729,7 +729,7 @@ final class Extractor: SyntaxVisitor {
       if let t = target, base == nil || base == "self" { recordFlow(els[2].is(ArrayExprSyntax.self) ? "add" : "set", t, ExprSyntax(els[2])) }
       // delegate wiring: `tableView.delegate = self`, `searchController.searchResultsUpdater = self`
       let wiring = { (t: String) in t == "delegate" || t == "dataSource" || t.hasSuffix("Delegate") || t.hasSuffix("DataSource") || t == "searchResultsUpdater" }
-      if let t = target, ["rootViewController", "viewControllers", "rootView", "contentViewController", "detailViewController", "presentedViewController"].contains(t) || wiring(t) {
+      if let t = target, ["rootViewController", "viewControllers", "rootView", "contentViewController", "detailViewController", "presentedViewController", "windowLevel"].contains(t) || wiring(t) {
         let (l, c) = pos(n)
         let key = "=\(t)@\(l):\(c)"
         if siteSeen.insert(key).inserted { out.sites.append(Site(d: curDecl, callee: "=" + t, base: base, l: l, c: c, args: [describeArg(nil, ExprSyntax(els[2]))], r: context(Syntax(n)).region)) }
