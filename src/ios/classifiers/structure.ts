@@ -6,6 +6,7 @@ import type { Classifier, ClassifierContext } from "../../classifiers/contract.j
 import type { Evidence } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import type { IosFacts } from "../extract.js";
+import type { GeneratedSource } from "../generated.js";
 import { ensureExternal } from "../extract.js";
 import { isAppleModule } from "../frameworks.js";
 
@@ -56,7 +57,17 @@ export const fsFiles: Classifier<IosFacts> = {
 export const fsGenerated: Classifier<IosFacts> = {
   id: "ios.fs.generated",
   run(ctx: Ctx) {
-    for (const f of ctx.facts.generatedFiles) ctx.label(ids.file(f), "fs.generated", 0.9, [ev(f, 1, "generator marker or generated path")]);
+    const { generatedFiles, sym } = ctx.facts;
+    const attrs = (g: GeneratedSource) => ({ generator: g.generator, how: g.how });
+    for (const [f, g] of generatedFiles) {
+      if (!ctx.nodes.has(ids.file(f))) continue;
+      ctx.label(ids.file(f), "fs.generated", g.how === "path" ? 0.85 : 0.95, [ev(f, 1, g.how === "header" ? "generator header" : g.how === "build-phase" ? "output of a generator build phase" : "generated file name or folder", g.marker)], { attrs: attrs(g) });
+    }
+    // a type whose declaration is generated is the generator's (extensions written by hand do not change that)
+    for (const t of sym.types) {
+      const g = generatedFiles.get(t.file);
+      if (g && ctx.nodes.has(t.id)) ctx.label(t.id, "fs.generated", g.how === "path" ? 0.85 : 0.95, [ev(t.file, t.line, `declared in generated source (${g.generator})`, g.marker)], { attrs: attrs(g) });
+    }
   },
 };
 

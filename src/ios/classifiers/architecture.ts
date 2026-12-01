@@ -22,6 +22,8 @@ const isUIView = (ctx: Ctx, id: string) => ctx.hasLabel(id, "ios.uikit.view") ||
 const isUI = (ctx: Ctx, id: string) => isView(ctx, id) || isVC(ctx, id) || isUIView(ctx, id) || ctx.hasLabel(id, "ios.swiftui.app") || ctx.hasLabel(id, "ios.swiftui.view-modifier");
 const isContainerVC = (ctx: Ctx, id: string) => ["navigation", "tab-bar", "split", "page"].some((k) => ctx.hasLabel(id, `ios.uikit.view-controller.${k}`));
 const inTests = (ctx: Ctx, t: TypeSym) => ctx.facts.testFiles.has(t.file);
+/** Declared in generated code (SwiftGen, protobuf, Apollo, …): its shape is the generator's, not the engineer's design, so it gets no role. */
+const generatedCode = (ctx: Ctx, t: TypeSym) => ctx.facts.generatedFiles.has(t.file);
 const fromEvidence = (f: Finding, what: string) => ev(undefined, undefined, what, `${subj(f)} → ${obj(f)}`);
 
 /** View controllers that have project subclasses (abstract bases are not screens by themselves). */
@@ -93,7 +95,7 @@ export const containers: Classifier<IosFacts> = {
     const { sym } = ctx.facts;
     const shown = presented(ctx);
     for (const t of sym.types) {
-      if (inTests(ctx, t)) continue;
+      if (inTests(ctx, t) || generatedCode(ctx, t)) continue;
       const e = (what: string) => [ev(t.file, t.line, what)];
       if (ctx.hasLabel(t.id, "ios.uikit.view-controller.navigation")) ctx.label(t.id, "ios.arch.container.navigation-stack", 0.95, e("UINavigationController subclass"));
       if (ctx.hasLabel(t.id, "ios.uikit.view-controller.tab-bar")) ctx.label(t.id, "ios.arch.container.tabs", 0.95, e("UITabBarController subclass"));
@@ -127,7 +129,7 @@ export const screens: Classifier<IosFacts> = {
     const screen = new Map<string, number>();
     const mark = (id: string, label: string, conf: number, evidence: ReturnType<typeof ev>[], from?: Finding) => {
       const t = sym.typeById.get(id);
-      if (!t || inTests(ctx, t) || container(id) || ctx.hasLabel(id, "ios.uikit.view-controller.alert") || ctx.hasLabel(id, "ios.swiftui.preview-provider")) return;
+      if (!t || inTests(ctx, t) || generatedCode(ctx, t) || container(id) || ctx.hasLabel(id, "ios.uikit.view-controller.alert") || ctx.hasLabel(id, "ios.swiftui.preview-provider")) return;
       ctx.label(id, label, conf, evidence, from ? { derivedFrom: [from.key] } : {});
       screen.set(id, Math.max(screen.get(id) ?? 0, conf));
     };
@@ -217,14 +219,14 @@ export const screens: Classifier<IosFacts> = {
     }
     for (const id of embedded) {
       const t = sym.typeById.get(id);
-      if (!t || screen.has(id) || inTests(ctx, t) || container(id)) continue;
+      if (!t || screen.has(id) || inTests(ctx, t) || generatedCode(ctx, t) || container(id)) continue;
       ctx.label(id, "ios.arch.embedded-controller", 0.85, [ev(t.file, t.line, "embedded or held by another UI type, never navigated to")]);
     }
     const builtByUI = new Set<string>();
     for (const f of ctx.edges("lang.instantiates")) { const s = subj(f); const owner = sym.memberById.get(s)?.owner ?? s; if (owner !== obj(f) && isUI(ctx, owner)) builtByUI.add(obj(f)); }
     for (const t of sym.types) {
       if (!isVC(ctx, t.id) || t.declKind === "protocol" || screen.has(t.id) || embedded.has(t.id) || container(t.id) || inTests(ctx, t) || bases.has(t.id) || builtByUI.has(t.id)) continue;
-      if (facts.generatedFiles.has(t.file) || ctx.hasLabel(t.id, "ios.uikit.view-controller.alert") || ctx.hasLabel(t.id, "ios.swiftui.hosting-controller")) continue;
+      if (generatedCode(ctx, t) || ctx.hasLabel(t.id, "ios.uikit.view-controller.alert") || ctx.hasLabel(t.id, "ios.swiftui.hosting-controller")) continue;
       ctx.label(t.id, "ios.arch.screen.view-controller", 0.5, [ev(t.file, t.line, "app view controller not built or embedded by another UI type (fallback)")]);
     }
   },
@@ -252,7 +254,7 @@ export const stateHolders: Classifier<IosFacts> = {
     const inputsP = new Set(sym.types.filter((t) => t.declKind === "protocol" && /Inputs$/.test(t.name)).map((t) => t.id));
     const outputsP = new Set(sym.types.filter((t) => t.declKind === "protocol" && /Outputs$/.test(t.name)).map((t) => t.id));
     for (const t of sym.types) {
-      if (t.declKind === "protocol" || inTests(ctx, t) || isUI(ctx, t.id)) continue;
+      if (t.declKind === "protocol" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id)) continue;
       if (ctx.hasLabel(t.id, "ios.tca.reducer")) { ctx.label(t.id, "ios.arch.tca.feature", 0.95, [ev(t.file, t.line, "TCA reducer")]); continue; }
       const own = owners.get(t.id) ?? [];
       const isRouterLike = /Router(Path)?$|Navigator$|Coordinator$/.test(t.name);
@@ -294,7 +296,7 @@ export const coordinators: Classifier<IosFacts> = {
       if (r && !r.external) { routeTypes.add(r.id); const t = sym.typeById.get(r.id)!; ctx.label(r.id, "ios.arch.route", 0.9, [ev(t.file, t.line, "navigationDestination(for:) type", ft)], { derivedFrom: [f.key] }); }
     }
     for (const t of sym.types) {
-      if (t.declKind === "protocol" || inTests(ctx, t) || isUI(ctx, t.id)) continue;
+      if (t.declKind === "protocol" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id)) continue;
       const named = /(Coordinator|Router|Flow|Navigator|FlowController)$/.test(t.name);
       const n = navSources.get(t.id) ?? 0;
       const ownsNav = t.members.some((m) => m.kind === "var" && /^(UINavigationController|UITabBarController)\??!?$/.test((m.decl.t ?? "").trim()) || (m.kind === "var" && (() => { const r = sym.propertyType(m); return !!r && !r.external && isContainerVC(ctx, r.id); })()));
@@ -462,13 +464,15 @@ export const errors: Classifier<IosFacts> = {
     const { sym } = ctx.facts;
     for (const id of ctx.nodesWithLabel("swift.error")) {
       const t = sym.typeById.get(id);
-      if (!t || inTests(ctx, t) || ["ios.swiftui.view", "ios.uikit.view-controller", "ios.arch.service"].some((l) => ctx.hasLabel(id, l))) continue;
+      if (!t || inTests(ctx, t) || generatedCode(ctx, t) || ["ios.swiftui.view", "ios.uikit.view-controller", "ios.arch.service"].some((l) => ctx.hasLabel(id, l))) continue;
       const f = ctx.labels(id).find((x) => (x.fact as { label: string }).label === "swift.error")!;
       ctx.label(id, "ios.arch.data.model.error", Math.min(0.9, f.confidence), [ev(t.file, t.line, "conforms to Error")], { derivedFrom: [f.key] });
     }
   },
 };
 
+/** Generators of wire formats: their value types are transport data models (protobuf messages, GraphQL operations and fragments). */
+const WIRE_GENERATORS = new Set(["swift-protobuf", "protobuf", "grpc", "apollo"]);
 const dataKind = (name: string): "api" | "database" | "key-value" | "file" | undefined =>
   DATA_API.api.has(name) ? "api" : DATA_API.database.has(name) ? "database" : DATA_API.keyValue.has(name) ? "key-value" : DATA_API.file.has(name) ? "file" : undefined;
 
@@ -494,7 +498,7 @@ export const dataRoles: Classifier<IosFacts> = {
     const sources = new Map<string, string>();
     const hasRole = (id: string) => ["ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.arch.environment-state", "ios.arch.coordinator", "ios.arch.router", "ios.arch.tca.feature", "ios.arch.di.container", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.swiftui.app"].some((l) => ctx.hasLabel(id, l));
     for (const t of sym.types) {
-      if (t.declKind === "protocol" || inTests(ctx, t) || isUI(ctx, t.id) || hasRole(t.id)) continue;
+      if (t.declKind === "protocol" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id) || hasRole(t.id)) continue;
       const out = uses.get(t.id) ?? new Map();
       const extNames = [...out.keys()].map((id) => ctx.nodes.get(id)).filter((n) => n?.kind === "external").map((n) => n!.name);
       if (extNames.some((n) => DATA_API.stack.has(n))) ctx.label(t.id, "ios.arch.persistence-stack", 0.9, [ev(t.file, t.line, "creates or holds a persistence container", extNames.filter((n) => DATA_API.stack.has(n)).join(", "))]);
@@ -513,7 +517,7 @@ export const dataRoles: Classifier<IosFacts> = {
     const sourceProtocols = new Set<string>();
     for (const src of sources.keys()) for (const f of ctx.edges("lang.conforms", { from: src })) if (sym.isProjectType(obj(f))) sourceProtocols.add(obj(f));
     for (const t of sym.types) {
-      if (t.declKind === "protocol" || t.declKind === "enum" || inTests(ctx, t) || isUI(ctx, t.id) || hasRole(t.id) || sources.has(t.id)) continue;
+      if (t.declKind === "protocol" || t.declKind === "enum" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id) || hasRole(t.id) || sources.has(t.id)) continue;
       if (!t.members.some((m) => m.kind === "func") || /(Interactor|UseCase|Handler|ViewModel|Coordinator)$/.test(t.name)) continue;
       if (ctx.hasLabel(t.id, "swift.codable")) continue; // a Codable value is data, not behaviour (as for services)
       const held = t.members.filter((m) => m.kind === "var" && !m.decl.computed).map((m) => sym.propertyType(m)?.id).filter((x): x is string => !!x && (sources.has(x) || sourceProtocols.has(x)));
@@ -532,7 +536,8 @@ export const dataRoles: Classifier<IosFacts> = {
       const users = usedBy.get(t.id) ?? new Set();
       const codable = ctx.hasLabel(t.id, "swift.codable");
       const simpleEnum = t.declKind === "enum" && t.members.filter((m) => m.kind === "case").every((m) => !m.decl.params?.length);
-      const generatedTransport = facts.generatedFiles.has(t.file) && /\.graphql\.swift$|\.pb\.swift$|(^|\/)(Protos?|GraphAPI|Generated)\//.test(t.file) && t.declKind !== "class";
+      const generatedTransport = WIRE_GENERATORS.has(facts.generatedFiles.get(t.file)?.generator ?? "") && t.language === "swift" && t.declKind !== "class";
+      if (generatedCode(ctx, t) && !generatedTransport) continue;
       if (generatedTransport) ctx.label(t.id, "ios.arch.data.model.dto", 0.8, [ev(t.file, t.line, "generated transport type (GraphQL / protobuf)")]);
       else if (codable && [...users].some((u) => apiClients.has(u) || apiClients.has(sym.typeById.get(u)?.parent ?? ""))) ctx.label(t.id, "ios.arch.data.model.dto", 0.8, [ev(t.file, t.line, "Codable and used by an API client")]);
       else if (codable && !simpleEnum && t.members.filter((m) => m.kind === "var" && !m.decl.computed).length >= 2) ctx.label(t.id, "ios.arch.data.model", 0.7, [ev(t.file, t.line, "Codable data shape")]);
@@ -562,7 +567,7 @@ export const services: Classifier<IosFacts> = {
     }
     const hasRole = (id: string) => ctx.labels(id).some((f) => { const l = (f.fact as { label: string }).label; return l.startsWith("ios.arch.") || l.startsWith("app."); });
     for (const t of sym.types) {
-      if (!(t.declKind === "class" || t.declKind === "actor") || inTests(ctx, t) || facts.generatedFiles.has(t.file) || isUI(ctx, t.id) || hasRole(t.id)) continue;
+      if (!(t.declKind === "class" || t.declKind === "actor") || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id) || hasRole(t.id)) continue;
       if (NOT_SERVICE_NAME.test(t.name) || /fastlane/i.test(t.file) || t.name === "Coordinator") continue;
       if (t.parent && isUI(ctx, t.parent)) continue;
       if (ctx.hasLabel(t.id, "ios.uikit.app-delegate") || ctx.hasLabel(t.id, "ios.framework.delegate") && /Delegate$/.test(t.name) || ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object")) continue;
@@ -596,7 +601,7 @@ export const diContainers: Classifier<IosFacts> = {
     const refCount = new Map<string, number>();
     for (const type of ["lang.references", "lang.has-type", "ios.init-injection"]) for (const f of ctx.edges(type)) refCount.set(obj(f), (refCount.get(obj(f)) ?? 0) + 1);
     for (const t of sym.types) {
-      if (t.declKind === "protocol" || inTests(ctx, t) || isUI(ctx, t.id)) continue;
+      if (t.declKind === "protocol" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id)) continue;
       const stored = t.members.filter((m) => m.kind === "var" && !m.decl.computed && !(m.decl.mods ?? []).includes("static"));
       const deps = stored.map((m) => sym.propertyType(m)).filter((r) => r && !r.external).map((r) => sym.typeById.get(r!.id)!)
         .filter((d) => !isUI(ctx, d.id) && !ctx.hasLabel(d.id, "swift.codable") && (d.declKind === "protocol" || d.declKind === "class" || d.declKind === "actor" || d.declKind === "typealias" || /(Interactors|Repositories|Services|Clients|Dependencies|Container|Handlers)$/.test(d.name)));
@@ -651,7 +656,7 @@ export const namingRoles: Classifier<IosFacts> = {
   run(ctx: Ctx) {
     const facts = ctx.facts;
     for (const t of facts.sym.types) {
-      if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "ios.arch.test")) continue;
+      if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "ios.arch.test")) continue;
       const e = (rule: string) => [ev(t.file, t.line, "type name", rule)];
       // a name suggests a role only for a type with behaviour: methods, and not an enumeration of cases
       // (`enum UseCase { case enableBackups … }` is a value; a caseless enum of static functions is a namespace)

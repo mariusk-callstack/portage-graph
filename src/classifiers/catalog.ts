@@ -59,10 +59,10 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Info.plist files are recognised by name or by INFOPLIST_FILE; other plists are not config."], status: "implemented",
   },
   {
-    id: "ios.fs.generated", name: "Generated code", purpose: "Mark generated sources (header markers, generator paths).",
-    layers: ["L0.filesystem"], scope: "ios", target: "node", method: "text", group: "filesystem", inputs: { ...NONE, facts: ["file head (first 2 KB)"] },
-    strategy: "heuristic", alternatives: [{ strategy: "manifest", note: "build-phase scripts that write the file (pbxproj shellScript outputPaths)" }], reliability: "high",
-    limitations: ["Generated files without a marker or a conventional path are missed."], status: "implemented",
+    id: "ios.fs.generated", name: "Generated code", purpose: "Mark generated sources (Swift and the C family) and the types they declare, naming the generator: header signatures, generator build phases, generator file names and folders.",
+    layers: ["L0.filesystem"], scope: "ios", target: "node", method: "text", group: "filesystem", inputs: { ...NONE, facts: ["file head (first 2 KB)", "pbxproj shell-script build phases"] },
+    strategy: "heuristic", alternatives: [{ strategy: "index", note: "files the build wrote (DerivedSources) are outside the workspace and surface as swift:Unresolved instead" }], reliability: "high",
+    limitations: ["Generated files without a marker, a conventional name or a build phase that lists them as outputs are missed.", "Package build-tool plugins (SwiftGenPlugin, SwiftProtobufPlugin) write into the build folder, not the workspace: nothing to mark."], status: "implemented",
   },
   {
     id: "ios.fs.test-paths", name: "Test sources", purpose: "Mark files compiled only into test targets; fall back to test folder / name conventions for unclaimed files.",

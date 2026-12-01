@@ -447,6 +447,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     // ancestors are described too: a reader can follow any label up to its roots
     for (const v of vocabulary) for (const p of v.parents) expect(byId.has(`${v.kind}|${p}`), `${v.id} -> ${p}`).toBe(true);
   });
+  it("PG-060 generated code names its generator, and its types get no architectural role", () => {
+    const file = "file:Sources/MiniApp/Generated/TokenStoreService.generated.swift";
+    const gen = (n: string) => r.store.labelFindings(n).find((f) => (f.fact as { label: string }).label === "fs.generated");
+    expect(gen(file)?.attrs).toEqual({ generator: "sourcery", how: "header" });
+    expect(gen(id("TokenStoreService"))?.attrs?.generator).toBe("sourcery");
+    expect(has("TokenStoreService", "ios.arch.service")).toBe(false); // a *Service name with methods would be a service if hand-written
+    expect(has("TokenStoreService", "app.service")).toBe(false);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);
