@@ -3,7 +3,7 @@
 // of every label and relationship type it uses), nodes and edges; claims.ndjson holds every claim with its evidence (the
 // provenance behind each finding).
 import type { PlatformId } from "../ontology/types.js";
-import { closeSync, createReadStream, mkdirSync, openSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, mkdirSync, openSync, readSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Claim } from "../model/claims.js";
@@ -61,16 +61,34 @@ export function vocabularyOf(graph: WorkspaceGraph): VocabularyEntry[] {
   return out;
 }
 
+/**
+ * Lines to a file in ~1 MB writes: a snapshot is never held as one string (Kickstarter: 170 MB each for graph and
+ * claims, which as line arrays, joined strings and UTF-8 buffers raised the build's peak from 2.1 to 3.9 GB).
+ * Same bytes as `lines.join("\n") + "\n"`.
+ */
+function lineWriter(file: string): { line(s: string): void; close(): void } {
+  const fd = openSync(file, "w");
+  let buf: string[] = [], size = 0, any = false;
+  const flush = () => { if (buf.length) { writeSync(fd, buf.join("\n") + "\n"); buf = []; size = 0; } };
+  return {
+    line(s) { buf.push(s); size += s.length; any = true; if (size >= 1 << 20) flush(); },
+    close() { if (!any) writeSync(fd, "\n"); flush(); closeSync(fd); },
+  };
+}
+
 export function writeSnapshot(dir: string, header: SnapshotHeader, graph: WorkspaceGraph, claims: Claim[]): { graphFile: string; claimsFile: string } {
   mkdirSync(dir, { recursive: true });
-  const lines = [canonical({ h: header })];
-  for (const v of vocabularyOf(graph)) lines.push(canonical({ v }));
-  for (const n of graph.nodes().sort((a, b) => a.id.localeCompare(b.id))) lines.push(canonical({ n: { ...n, labels: [...n.labels].sort((a, b) => a.label.localeCompare(b.label)) } }));
-  for (const e of graph.edges().sort((a, b) => a.id.localeCompare(b.id))) lines.push(canonical({ e }));
   const graphFile = join(dir, "graph.ndjson");
-  writeFileSync(graphFile, lines.join("\n") + "\n");
+  const g = lineWriter(graphFile);
+  try {
+    g.line(canonical({ h: header }));
+    for (const v of vocabularyOf(graph)) g.line(canonical({ v }));
+    for (const n of graph.nodes().sort((a, b) => a.id.localeCompare(b.id))) g.line(canonical({ n: { ...n, labels: [...n.labels].sort((a, b) => a.label.localeCompare(b.label)) } }));
+    for (const e of graph.edges().sort((a, b) => a.id.localeCompare(b.id))) g.line(canonical({ e }));
+  } finally { g.close(); }
   const claimsFile = join(dir, "claims.ndjson");
-  writeFileSync(claimsFile, claims.map((c) => canonical({ c })).join("\n") + "\n");
+  const c = lineWriter(claimsFile);
+  try { for (const x of claims) c.line(canonical({ c: x })); } finally { c.close(); }
   return { graphFile, claimsFile };
 }
 
