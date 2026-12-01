@@ -44,7 +44,7 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
   disputes                                             disputed and conditional findings (escalations)
   stats
   ontology [--check]                                   vocabulary sizes; --check validates
-  docs --out <dir>                                     regenerate the catalogs from the ontology data
+  docs --out <dir>                                     regenerate the catalogs and the OWL 2 / SKOS / PROV-O export (ontology.ttl) from the ontology data
   schema [--out docs/schema]                           JSON Schemas of the snapshot, claims and delta formats (from the Zod contract)
   view [--root <dir> | --graph <file>] [--start <id|name>] [--port 4173] [--host 127.0.0.1] [--open]
                                                        explore the built graph in a browser: search, expand on demand, labels with

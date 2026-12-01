@@ -1,0 +1,3077 @@
+@prefix pg: <https://portage.dev/ontology#> .
+@prefix owl: <http://www.w3.org/2002/07/owl#> .
+@prefix rdf: <http://www.w3.org/1999/02/22-rdf-syntax-ns#> .
+@prefix rdfs: <http://www.w3.org/2000/01/rdf-schema#> .
+@prefix skos: <http://www.w3.org/2004/02/skos/core#> .
+@prefix prov: <http://www.w3.org/ns/prov#> .
+@prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
+
+<https://portage.dev/ontology> a owl:Ontology ; owl:versionInfo "1.0.0" ; rdfs:label "portage-graph ontology" .
+
+pg:rigidity a owl:AnnotationProperty ; rdfs:comment "OntoClean rigidity: rigid kind, anti-rigid role, or a derived graph-query answer." .
+pg:acyclic a owl:AnnotationProperty ; rdfs:comment "No cycle through instances of the property (not expressible as an OWL 2 axiom)." .
+pg:layer a owl:AnnotationProperty .
+pg:scope a owl:AnnotationProperty .
+pg:id a owl:AnnotationProperty .
+
+# the claim model in PROV-O terms
+pg:Classifier a owl:Class ; rdfs:subClassOf prov:SoftwareAgent ; skos:definition "A source of claims: an extractor rule, the compiler index, a model or an engineer." .
+pg:Claim a owl:Class ; rdfs:subClassOf prov:Entity ; skos:definition "One source's statement that a label or relationship holds (or not), with confidence and evidence." .
+pg:Finding a owl:Class ; rdfs:subClassOf prov:Entity ; skos:definition "The reconciled status of one fact, derived from its claims." .
+pg:Artifact a owl:Class ; skos:definition "A node of the workspace graph: file, type, function, property, target, module, resource." .
+pg:classifier a owl:ObjectProperty ; rdfs:subPropertyOf prov:wasAttributedTo ; rdfs:domain pg:Claim ; rdfs:range pg:Classifier .
+pg:derivedFrom a owl:ObjectProperty ; rdfs:subPropertyOf prov:wasDerivedFrom ; rdfs:domain pg:Claim ; rdfs:range pg:Finding .
+pg:support a owl:ObjectProperty ; rdfs:subPropertyOf prov:wasDerivedFrom ; rdfs:domain pg:Finding ; rdfs:range pg:Claim .
+pg:subject a owl:ObjectProperty ; rdfs:range pg:Artifact .
+pg:object a owl:ObjectProperty ; rdfs:range pg:Artifact .
+pg:confidence a owl:DatatypeProperty ; rdfs:range xsd:decimal .
+pg:status a owl:DatatypeProperty ; rdfs:range xsd:string .
+
+pg:fs_directory a owl:Class ;
+  pg:id "fs.directory" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Directory"@en ;
+  skos:definition "A folder in the workspace."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:fs_file a owl:Class ;
+  pg:id "fs.file" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "File"@en ;
+  skos:definition "A file in the workspace that the analysis read or recorded."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:fs_source a owl:Class ;
+  pg:id "fs.source" ;
+  rdfs:subClassOf pg:fs_file ;
+  skos:prefLabel "Source file"@en ;
+  skos:definition "A file of program source compiled into some product."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_source_swift a owl:Class ;
+  pg:id "fs.source.swift" ;
+  rdfs:subClassOf pg:fs_source ;
+  skos:prefLabel "Swift source"@en ;
+  skos:definition "A Swift source file."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_source_objc a owl:Class ;
+  pg:id "fs.source.objc" ;
+  rdfs:subClassOf pg:fs_source ;
+  skos:prefLabel "Objective-C implementation"@en ;
+  skos:definition "An Objective-C or Objective-C++ implementation file."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_source_objc-header a owl:Class ;
+  pg:id "fs.source.objc-header" ;
+  rdfs:subClassOf pg:fs_source ;
+  skos:prefLabel "C-family header"@en ;
+  skos:definition "A C / C++ / Objective-C header."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_source_c a owl:Class ;
+  pg:id "fs.source.c" ;
+  rdfs:subClassOf pg:fs_source ;
+  skos:prefLabel "C source"@en ;
+  skos:definition "A C implementation file."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_source_cpp a owl:Class ;
+  pg:id "fs.source.cpp" ;
+  rdfs:subClassOf pg:fs_source ;
+  skos:prefLabel "C++ source"@en ;
+  skos:definition "A C++ implementation file."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_source_metal a owl:Class ;
+  pg:id "fs.source.metal" ;
+  rdfs:subClassOf pg:fs_source ;
+  skos:prefLabel "Metal shader"@en ;
+  skos:definition "A Metal shading-language source."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource a owl:Class ;
+  pg:id "fs.resource" ;
+  rdfs:subClassOf pg:fs_file ;
+  skos:prefLabel "Resource file"@en ;
+  skos:definition "A non-source file bundled into a product."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_storyboard a owl:Class ;
+  pg:id "fs.resource.storyboard" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Storyboard"@en ;
+  skos:definition "An Interface Builder storyboard."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_xib a owl:Class ;
+  pg:id "fs.resource.xib" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "XIB"@en ;
+  skos:definition "An Interface Builder nib source."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_asset-catalog a owl:Class ;
+  pg:id "fs.resource.asset-catalog" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Asset catalog"@en ;
+  skos:definition "An .xcassets catalog of images, colours, data and app icons."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_strings a owl:Class ;
+  pg:id "fs.resource.strings" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Localized strings"@en ;
+  skos:definition "A localization table (.strings, .stringsdict) or string catalog (.xcstrings)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_coredata-model a owl:Class ;
+  pg:id "fs.resource.coredata-model" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Core Data model"@en ;
+  skos:definition "A Core Data managed object model bundle."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_asset a owl:Class ;
+  pg:id "fs.asset" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Asset"@en ;
+  skos:definition "An entry of an asset catalog: an image, colour, app icon, symbol or data set."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_asset_image a owl:Class ;
+  pg:id "fs.asset.image" ;
+  rdfs:subClassOf pg:fs_asset ;
+  skos:prefLabel "Image set"@en ;
+  skos:definition "An image set in an asset catalog."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_asset_color a owl:Class ;
+  pg:id "fs.asset.color" ;
+  rdfs:subClassOf pg:fs_asset ;
+  skos:prefLabel "Color set"@en ;
+  skos:definition "A named colour in an asset catalog."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_asset_app-icon a owl:Class ;
+  pg:id "fs.asset.app-icon" ;
+  rdfs:subClassOf pg:fs_asset ;
+  skos:prefLabel "App icon set"@en ;
+  skos:definition "An app icon set in an asset catalog."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_asset_symbol a owl:Class ;
+  pg:id "fs.asset.symbol" ;
+  rdfs:subClassOf pg:fs_asset ;
+  skos:prefLabel "Symbol set"@en ;
+  skos:definition "A custom SF Symbol in an asset catalog."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_asset_data a owl:Class ;
+  pg:id "fs.asset.data" ;
+  rdfs:subClassOf pg:fs_asset ;
+  skos:prefLabel "Data set"@en ;
+  skos:definition "A data asset in an asset catalog."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_string-key a owl:Class ;
+  pg:id "fs.string-key" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Localized string key"@en ;
+  skos:definition "A key of a localization table, one node per table across languages (attribute `languages`)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_data-entity a owl:Class ;
+  pg:id "fs.data-entity" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Data model entity"@en ;
+  skos:definition "An entity declared in a Core Data model."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_font a owl:Class ;
+  pg:id "fs.resource.font" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Font"@en ;
+  skos:definition "A bundled font."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_media a owl:Class ;
+  pg:id "fs.resource.media" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Media"@en ;
+  skos:definition "A bundled image, sound, video or JSON fixture outside an asset catalog."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config a owl:Class ;
+  pg:id "fs.config" ;
+  rdfs:subClassOf pg:fs_file ;
+  skos:prefLabel "Build configuration file"@en ;
+  skos:definition "A file that configures how a product is built or what it is entitled to."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config_info-plist a owl:Class ;
+  pg:id "fs.config.info-plist" ;
+  rdfs:subClassOf pg:fs_config ;
+  skos:prefLabel "Info.plist"@en ;
+  skos:definition "A bundle Info.plist (the product's declared identity, entry points and capabilities)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config_entitlements a owl:Class ;
+  pg:id "fs.config.entitlements" ;
+  rdfs:subClassOf pg:fs_config ;
+  skos:prefLabel "Entitlements"@en ;
+  skos:definition "A code-signing entitlements plist."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config_xcconfig a owl:Class ;
+  pg:id "fs.config.xcconfig" ;
+  rdfs:subClassOf pg:fs_config ;
+  skos:prefLabel "Build settings file"@en ;
+  skos:definition "An .xcconfig build-settings file."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config_privacy-manifest a owl:Class ;
+  pg:id "fs.config.privacy-manifest" ;
+  rdfs:subClassOf pg:fs_config ;
+  skos:prefLabel "Privacy manifest"@en ;
+  skos:definition "A PrivacyInfo.xcprivacy privacy manifest."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config_storekit a owl:Class ;
+  pg:id "fs.config.storekit" ;
+  rdfs:subClassOf pg:fs_config ;
+  skos:prefLabel "StoreKit configuration"@en ;
+  skos:definition "A StoreKit testing configuration."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_resource_intent-definition a owl:Class ;
+  pg:id "fs.resource.intent-definition" ;
+  rdfs:subClassOf pg:fs_resource ;
+  skos:prefLabel "Intent definition"@en ;
+  skos:definition "A SiriKit intent definition (custom intents, types and enums Xcode generates code for)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_entitlement a owl:Class ;
+  pg:id "fs.entitlement" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Entitlement"@en ;
+  skos:definition "One key of an entitlements file: a capability or entitled identifier (app group, keychain group, associated domain, push, iCloud)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_intent-definition a owl:Class ;
+  pg:id "fs.intent-definition" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Intent definition entry"@en ;
+  skos:definition "A custom intent, type or enum declared in an .intentdefinition file."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_config_test-plan a owl:Class ;
+  pg:id "fs.config.test-plan" ;
+  rdfs:subClassOf pg:fs_config ;
+  skos:prefLabel "Test plan"@en ;
+  skos:definition "An Xcode test plan."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_manifest a owl:Class ;
+  pg:id "fs.manifest" ;
+  rdfs:subClassOf pg:fs_file ;
+  skos:prefLabel "Project manifest"@en ;
+  skos:definition "A file that declares projects, targets or dependencies."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_manifest_pbxproj a owl:Class ;
+  pg:id "fs.manifest.pbxproj" ;
+  rdfs:subClassOf pg:fs_manifest ;
+  skos:prefLabel "Xcode project file"@en ;
+  skos:definition "The project.pbxproj inside an .xcodeproj."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_manifest_package-swift a owl:Class ;
+  pg:id "fs.manifest.package-swift" ;
+  rdfs:subClassOf pg:fs_manifest ;
+  skos:prefLabel "Swift package manifest"@en ;
+  skos:definition "A Package.swift manifest."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_manifest_cocoapods a owl:Class ;
+  pg:id "fs.manifest.cocoapods" ;
+  rdfs:subClassOf pg:fs_manifest ;
+  skos:prefLabel "CocoaPods manifest"@en ;
+  skos:definition "A Podfile or podspec."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_manifest_xcscheme a owl:Class ;
+  pg:id "fs.manifest.xcscheme" ;
+  rdfs:subClassOf pg:fs_manifest ;
+  skos:prefLabel "Scheme"@en ;
+  skos:definition "An Xcode scheme."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:fs_generated a owl:Class ;
+  pg:id "fs.generated" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Generated source"@en ;
+  skos:definition "Source produced by a generator (Apollo, SwiftGen, R.swift, Sourcery, protobuf, mocks generator) rather than written by hand."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Generated code is not migrated by hand; its edges are real but its roles are not the engineer's design."@en .
+pg:fs_test-source a owl:Class ;
+  pg:id "fs.test-source" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Test source"@en ;
+  skos:definition "A source file compiled only into test bundles, or (when no target claims it) living in a test folder or named *Tests / *Spec."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:fs_vendored a owl:Class ;
+  pg:id "fs.vendored" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Vendored third-party source"@en ;
+  skos:definition "Third-party source checked into the repository (Pods/, Carthage/Checkouts, vendor/, third_party/)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:build_project a owl:Class ;
+  pg:id "build.project" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Project"@en ;
+  skos:definition "A unit that declares targets: an Xcode project, a Swift package or a podspec."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:build_project_xcode a owl:Class ;
+  pg:id "build.project.xcode" ;
+  rdfs:subClassOf pg:build_project ;
+  skos:prefLabel "Xcode project"@en ;
+  skos:definition "An .xcodeproj."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_project_swift-package a owl:Class ;
+  pg:id "build.project.swift-package" ;
+  rdfs:subClassOf pg:build_project ;
+  skos:prefLabel "Swift package"@en ;
+  skos:definition "A directory with a Package.swift."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target a owl:Class ;
+  pg:id "build.target" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Target"@en ;
+  skos:definition "A buildable unit that compiles sources into a product."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:build_target_application a owl:Class ;
+  pg:id "build.target.application" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Application target"@en ;
+  skos:definition "A target whose product type is application."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-clip a owl:Class ;
+  pg:id "build.target.app-clip" ;
+  rdfs:subClassOf pg:build_target_application ;
+  skos:prefLabel "App Clip target"@en ;
+  skos:definition "A target whose product type is application.on-demand-install-capable."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_watch-app a owl:Class ;
+  pg:id "build.target.watch-app" ;
+  rdfs:subClassOf pg:build_target_application ;
+  skos:prefLabel "Watch app target"@en ;
+  skos:definition "A target whose product type is application.watchapp2 / watchapp2-container."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-extension a owl:Class ;
+  pg:id "build.target.app-extension" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "App extension target"@en ;
+  skos:definition "A target whose product type is app-extension*."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-extension_widget a owl:Class ;
+  pg:id "build.target.app-extension.widget" ;
+  rdfs:subClassOf pg:build_target_app-extension ;
+  skos:prefLabel "Widget extension"@en ;
+  skos:definition "A target whose product type is app-extension (com.apple.widgetkit-extension)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-extension_share a owl:Class ;
+  pg:id "build.target.app-extension.share" ;
+  rdfs:subClassOf pg:build_target_app-extension ;
+  skos:prefLabel "Share / action extension"@en ;
+  skos:definition "A target whose product type is app-extension (com.apple.share-services / ui-services)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-extension_notification a owl:Class ;
+  pg:id "build.target.app-extension.notification" ;
+  rdfs:subClassOf pg:build_target_app-extension ;
+  skos:prefLabel "Notification extension"@en ;
+  skos:definition "A target whose product type is app-extension (usernotifications.service / .content-extension)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-extension_intents a owl:Class ;
+  pg:id "build.target.app-extension.intents" ;
+  rdfs:subClassOf pg:build_target_app-extension ;
+  skos:prefLabel "Intents extension"@en ;
+  skos:definition "A target whose product type is app-extension (com.apple.intents-service / intents-ui-service / appintents-extension)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_app-extension_messages a owl:Class ;
+  pg:id "build.target.app-extension.messages" ;
+  rdfs:subClassOf pg:build_target_app-extension ;
+  skos:prefLabel "iMessage extension"@en ;
+  skos:definition "A target whose product type is app-extension.messages / messages-sticker-pack."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_framework a owl:Class ;
+  pg:id "build.target.framework" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Framework target"@en ;
+  skos:definition "A target whose product type is framework / framework.static."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_library a owl:Class ;
+  pg:id "build.target.library" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Library target"@en ;
+  skos:definition "A target whose product type is library.static / library.dynamic."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_bundle a owl:Class ;
+  pg:id "build.target.bundle" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Resource bundle target"@en ;
+  skos:definition "A target whose product type is bundle."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_unit-tests a owl:Class ;
+  pg:id "build.target.unit-tests" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Unit test bundle"@en ;
+  skos:definition "A target whose product type is bundle.unit-test."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_ui-tests a owl:Class ;
+  pg:id "build.target.ui-tests" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "UI test bundle"@en ;
+  skos:definition "A target whose product type is bundle.ui-testing."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_tool a owl:Class ;
+  pg:id "build.target.tool" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Command-line tool"@en ;
+  skos:definition "A target whose product type is tool."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_package a owl:Class ;
+  pg:id "build.target.package" ;
+  rdfs:subClassOf pg:build_target ;
+  skos:prefLabel "Swift package target"@en ;
+  skos:definition "A target declared in a Package.swift."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_package_library a owl:Class ;
+  pg:id "build.target.package.library" ;
+  rdfs:subClassOf pg:build_target_package ;
+  skos:prefLabel "Package library target"@en ;
+  skos:definition "A regular (library) package target."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_package_executable a owl:Class ;
+  pg:id "build.target.package.executable" ;
+  rdfs:subClassOf pg:build_target_package ;
+  skos:prefLabel "Package executable target"@en ;
+  skos:definition "An executable package target."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_package_test a owl:Class ;
+  pg:id "build.target.package.test" ;
+  rdfs:subClassOf pg:build_target_package ;
+  skos:prefLabel "Package test target"@en ;
+  skos:definition "A package test target."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_package_macro a owl:Class ;
+  pg:id "build.target.package.macro" ;
+  rdfs:subClassOf pg:build_target_package ;
+  skos:prefLabel "Package macro target"@en ;
+  skos:definition "A Swift macro implementation target."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_target_package_plugin a owl:Class ;
+  pg:id "build.target.package.plugin" ;
+  rdfs:subClassOf pg:build_target_package ;
+  skos:prefLabel "Package plugin target"@en ;
+  skos:definition "A SwiftPM build or command plugin."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_module a owl:Class ;
+  pg:id "build.module" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Module"@en ;
+  skos:definition "A Swift or Clang module produced by a target: the name `import` uses and the namespace of its symbols."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:build_external-module a owl:Class ;
+  pg:id "build.external-module" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "External module"@en ;
+  skos:definition "A module imported but not built from workspace sources: an Apple SDK framework or a fetched dependency."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" .
+pg:build_external-module_apple a owl:Class ;
+  pg:id "build.external-module.apple" ;
+  rdfs:subClassOf pg:build_external-module ;
+  skos:prefLabel "Apple SDK module"@en ;
+  skos:definition "A module shipped in the iOS SDK."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_external-module_package a owl:Class ;
+  pg:id "build.external-module.package" ;
+  rdfs:subClassOf pg:build_external-module ;
+  skos:prefLabel "Third-party module"@en ;
+  skos:definition "A module from a fetched dependency (SwiftPM remote package, CocoaPods, Carthage)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:build_kind_app a owl:Class ;
+  pg:id "build.kind.app" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "App project"@en ;
+  skos:definition "The workspace ships one or more apps and publishes no library."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Decides how a migration is planned: an app goes feature by feature; an SDK goes by its public API."@en ;
+  owl:disjointWith pg:build_kind_sdk, pg:build_kind_app-and-sdk, pg:build_kind_tooling .
+pg:build_kind_sdk a owl:Class ;
+  pg:id "build.kind.sdk" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SDK project"@en ;
+  skos:definition "The workspace ships libraries (package products, frameworks, pods, XCFrameworks); apps in it are samples."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:build_kind_app, pg:build_kind_app-and-sdk, pg:build_kind_tooling .
+pg:build_kind_app-and-sdk a owl:Class ;
+  pg:id "build.kind.app-and-sdk" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "App and SDK project"@en ;
+  skos:definition "The workspace ships both an app and a published library."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:build_kind_app, pg:build_kind_sdk, pg:build_kind_tooling .
+pg:build_kind_tooling a owl:Class ;
+  pg:id "build.kind.tooling" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Tooling project"@en ;
+  skos:definition "The workspace ships only macros, plugins or command-line tools."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:build_kind_app, pg:build_kind_sdk, pg:build_kind_app-and-sdk .
+pg:swift_type a owl:Class ;
+  pg:id "swift.type" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Swift type"@en ;
+  skos:definition "A nominal type declared in Swift (class, struct, enum, protocol, actor) or a typealias."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_class a owl:Class ;
+  pg:id "swift.class" ;
+  rdfs:subClassOf pg:swift_type ;
+  skos:prefLabel "Class"@en ;
+  skos:definition "A Swift class."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_struct, pg:swift_enum, pg:swift_protocol, pg:swift_actor .
+pg:swift_struct a owl:Class ;
+  pg:id "swift.struct" ;
+  rdfs:subClassOf pg:swift_type ;
+  skos:prefLabel "Struct"@en ;
+  skos:definition "A Swift struct."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_class, pg:swift_enum, pg:swift_protocol, pg:swift_actor .
+pg:swift_enum a owl:Class ;
+  pg:id "swift.enum" ;
+  rdfs:subClassOf pg:swift_type ;
+  skos:prefLabel "Enum"@en ;
+  skos:definition "A Swift enum."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_class, pg:swift_struct, pg:swift_protocol, pg:swift_actor .
+pg:swift_protocol a owl:Class ;
+  pg:id "swift.protocol" ;
+  rdfs:subClassOf pg:swift_type ;
+  skos:prefLabel "Protocol"@en ;
+  skos:definition "A Swift protocol."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_class, pg:swift_struct, pg:swift_enum, pg:swift_actor .
+pg:swift_actor a owl:Class ;
+  pg:id "swift.actor" ;
+  rdfs:subClassOf pg:swift_type ;
+  skos:prefLabel "Actor"@en ;
+  skos:definition "A Swift actor (reference type with isolated state)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_class, pg:swift_struct, pg:swift_enum, pg:swift_protocol .
+pg:swift_typealias a owl:Class ;
+  pg:id "swift.typealias" ;
+  rdfs:subClassOf pg:swift_type ;
+  skos:prefLabel "Type alias"@en ;
+  skos:definition "A typealias declaration."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_function a owl:Class ;
+  pg:id "swift.function" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Function"@en ;
+  skos:definition "A free (top-level) function."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_method a owl:Class ;
+  pg:id "swift.method" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Method"@en ;
+  skos:definition "A function declared inside a type or extension."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_initializer a owl:Class ;
+  pg:id "swift.initializer" ;
+  rdfs:subClassOf pg:swift_method ;
+  skos:prefLabel "Initializer"@en ;
+  skos:definition "An init declared in a type or extension."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_property a owl:Class ;
+  pg:id "swift.property" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Property"@en ;
+  skos:definition "A variable declared in a type or extension, or a global variable."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_property_stored a owl:Class ;
+  pg:id "swift.property.stored" ;
+  rdfs:subClassOf pg:swift_property ;
+  skos:prefLabel "Stored property"@en ;
+  skos:definition "A property with storage (no getter-only accessor block)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_property_computed .
+pg:swift_property_computed a owl:Class ;
+  pg:id "swift.property.computed" ;
+  rdfs:subClassOf pg:swift_property ;
+  skos:prefLabel "Computed property"@en ;
+  skos:definition "A property computed by a getter."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  owl:disjointWith pg:swift_property_stored .
+pg:swift_property_static a owl:Class ;
+  pg:id "swift.property.static" ;
+  rdfs:subClassOf pg:swift_property ;
+  skos:prefLabel "Static property"@en ;
+  skos:definition "A static or class property."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_enum-case a owl:Class ;
+  pg:id "swift.enum-case" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Enum case"@en ;
+  skos:definition "A case of an enum."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_property_wrapped a owl:Class ;
+  pg:id "swift.property.wrapped" ;
+  rdfs:subClassOf pg:swift_property ;
+  skos:prefLabel "Wrapped property"@en ;
+  skos:definition "A property declared with a property-wrapper attribute (@State, @Published, @AppStorage, a project wrapper, ...). The framework meaning of the wrapper is an L2 label."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_main-entry a owl:Class ;
+  pg:id "swift.main-entry" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "@main entry type"@en ;
+  skos:definition "A type annotated @main (or @UIApplicationMain / @NSApplicationMain): the program's entry point."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_main-actor a owl:Class ;
+  pg:id "swift.main-actor" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Main-actor isolated type"@en ;
+  skos:definition "A type annotated @MainActor (all its members are main-actor isolated)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_objc-exposed a owl:Class ;
+  pg:id "swift.objc-exposed" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Objective-C exposed"@en ;
+  skos:definition "A Swift declaration visible to the Objective-C runtime. A class annotated @objc / @objcMembers or inheriting from NSObject; a member annotated @objc (or @IBAction, @IBOutlet, @IBInspectable, @IBSegueAction, @NSManaged, which imply it), declared in an @objc extension, in an @objcMembers class, or a requirement of an @objc protocol."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Members of an NSObject subclass are not exposed by inheritance alone (Swift 4 and later): they need @objc or @objcMembers. On an exported member the export edge also carries objc=true."@en .
+pg:swift_property-wrapper-type a owl:Class ;
+  pg:id "swift.property-wrapper-type" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Property wrapper type"@en ;
+  skos:definition "A type annotated @propertyWrapper (it defines a wrapper)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_result-builder a owl:Class ;
+  pg:id "swift.result-builder" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Result builder type"@en ;
+  skos:definition "A type annotated @resultBuilder."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_macro-generated a owl:Class ;
+  pg:id "swift.macro-generated" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Macro-generated declaration"@en ;
+  skos:definition "A declaration that does not exist in source: the compiler synthesises it when it expands a macro (the hidden EnvironmentKey struct of @Entry, the observation registrar of @Observable, the PreviewRegistry struct of #Preview, ...). It is linked to the declaration that carries the macro by swift.expands-to."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Generated declarations never get architectural roles; they exist so compiler facts about them (conformances, references) have a node, and so migration sees what the macro hides."@en .
+pg:swift_macro-expanded a owl:Class ;
+  pg:id "swift.macro-expanded" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Macro-annotated declaration"@en ;
+  skos:definition "A declaration with an attached macro whose expansion adds members or conformances not visible in source (@Observable, @Model, @Reducer, @DependencyClient, ...)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "The index sees macro-synthesised conformances only when the build ran the macro; the syntax pass reads the attribute."@en .
+pg:swift_codable a owl:Class ;
+  pg:id "swift.codable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Codable"@en ;
+  skos:definition "A type that conforms to Decodable and/or Encodable (directly, through Codable, or through a project protocol that refines them)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_codable_decodable a owl:Class ;
+  pg:id "swift.codable.decodable" ;
+  rdfs:subClassOf pg:swift_codable ;
+  skos:prefLabel "Decodable"@en ;
+  skos:definition "A Decodable conformer."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_codable_encodable a owl:Class ;
+  pg:id "swift.codable.encodable" ;
+  rdfs:subClassOf pg:swift_codable ;
+  skos:prefLabel "Encodable"@en ;
+  skos:definition "An Encodable conformer."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_error a owl:Class ;
+  pg:id "swift.error" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Error type"@en ;
+  skos:definition "A type that conforms to Swift.Error."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_identifiable a owl:Class ;
+  pg:id "swift.identifiable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Identifiable"@en ;
+  skos:definition "A type that conforms to Identifiable."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_sendable a owl:Class ;
+  pg:id "swift.sendable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Sendable"@en ;
+  skos:definition "A type that explicitly conforms to Sendable."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_type a owl:Class ;
+  pg:id "objc.type" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Objective-C type"@en ;
+  skos:definition "A type declared in Objective-C."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_class a owl:Class ;
+  pg:id "objc.class" ;
+  rdfs:subClassOf pg:objc_type ;
+  skos:prefLabel "Objective-C class"@en ;
+  skos:definition "An @interface X : Super declaration."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_category a owl:Class ;
+  pg:id "objc.category" ;
+  rdfs:subClassOf pg:objc_type ;
+  skos:prefLabel "Objective-C category"@en ;
+  skos:definition "A category or class extension @interface X (Name) adding members or conformances to X."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Conformances declared in a class extension `@interface X ()` belong to X itself and are inherited by its subclasses."@en .
+pg:objc_protocol a owl:Class ;
+  pg:id "objc.protocol" ;
+  rdfs:subClassOf pg:objc_type ;
+  skos:prefLabel "Objective-C protocol"@en ;
+  skos:definition "An @protocol declaration."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_method a owl:Class ;
+  pg:id "objc.method" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Objective-C method"@en ;
+  skos:definition "A - or + method a project class, protocol or category declares or implements."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_enum a owl:Class ;
+  pg:id "objc.enum" ;
+  rdfs:subClassOf pg:objc_type ;
+  skos:prefLabel "Enum"@en ;
+  skos:definition "An NS_ENUM / NS_OPTIONS / C enum declared in project Objective-C or C code."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_struct a owl:Class ;
+  pg:id "objc.struct" ;
+  rdfs:subClassOf pg:objc_type ;
+  skos:prefLabel "Struct"@en ;
+  skos:definition "A C struct declared in project Objective-C or C code."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_enum-case a owl:Class ;
+  pg:id "objc.enum-case" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Enum constant"@en ;
+  skos:definition "A constant of a project enum."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_function a owl:Class ;
+  pg:id "objc.function" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "C function"@en ;
+  skos:definition "A C function defined in project Objective-C or C code (including static functions)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:objc_property a owl:Class ;
+  pg:id "objc.property" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Objective-C property"@en ;
+  skos:definition "An @property of a project class, protocol or category; its getter and setter are the property."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_dynamic-reference a owl:Class ;
+  pg:id "swift.dynamic-reference" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Dynamic reference"@en ;
+  skos:definition "Code that reaches a class, selector, key, nib or resource by a name at runtime (NSClassFromString, NSSelectorFromString, perform / responds(to:) without #selector, value(forKey:), Mirror, UINib(nibName:), UIImage(named:), Image(\"…\"), NSLocalizedString). Attributes: `kind`, `name` when it is a literal, `resolved` whether the literal names something in the workspace. An unresolved one is an explicit unknown: the target is not guessed."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_unresolved a owl:Class ;
+  pg:id "swift.unresolved" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Unresolved symbol"@en ;
+  skos:definition "A type the compiler resolved to a workspace module that no workspace file declares: code generated at build time outside the root (asset symbols, credentials, protobufs into DerivedSources). Attributes `reason`, `uses`. Needs an index; names inside #if clauses are not counted."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_view a owl:Class ;
+  pg:id "ios.swiftui.view" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI view"@en ;
+  skos:definition "A type that conforms to SwiftUI.View. Says nothing about whether it is a screen."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "A View is a component until navigation, presentation or a scene makes it a screen (L3). Most views are not screens."@en .
+pg:ios_swiftui_native-view a owl:Class ;
+  pg:id "ios.swiftui.native-view" ;
+  rdfs:subClassOf pg:ios_swiftui_view ;
+  skos:prefLabel "Native SwiftUI view"@en ;
+  skos:definition "A SwiftUI view written in SwiftUI: it conforms to View (directly or through project protocols) and is not a UIKit wrapper (UIViewRepresentable / UIViewControllerRepresentable)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "The narrow reading. ios.swiftui.view is the broad one (every View conformer, UIKit wrappers included); both labels exist so either reading can be queried."@en ;
+  owl:disjointWith pg:ios_swiftui_representable .
+pg:ios_swiftui_view-modifier a owl:Class ;
+  pg:id "ios.swiftui.view-modifier" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "View modifier"@en ;
+  skos:definition "A type that conforms to ViewModifier."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_style a owl:Class ;
+  pg:id "ios.swiftui.style" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI style"@en ;
+  skos:definition "A type that conforms to a SwiftUI style protocol."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_shape a owl:Class ;
+  pg:id "ios.swiftui.shape" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Shape"@en ;
+  skos:definition "A type that conforms to Shape."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_layout a owl:Class ;
+  pg:id "ios.swiftui.layout" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Custom layout"@en ;
+  skos:definition "A type that conforms to SwiftUI's Layout protocol (a container layout algorithm). Not a style: it places subviews."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_app a owl:Class ;
+  pg:id "ios.swiftui.app" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI app"@en ;
+  skos:definition "The type that conforms to SwiftUI.App (with @main it is the process entry)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_scene a owl:Class ;
+  pg:id "ios.swiftui.scene" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI scene"@en ;
+  skos:definition "A custom type that conforms to SwiftUI.Scene."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_environment-key a owl:Class ;
+  pg:id "ios.swiftui.environment-key" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Environment key"@en ;
+  skos:definition "A type that conforms to EnvironmentKey (defines an environment value)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_environment-entry a owl:Class ;
+  pg:id "ios.swiftui.environment-entry" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Environment value"@en ;
+  skos:definition "A property that declares an environment value: @Entry inside an EnvironmentValues extension, or a computed property of an EnvironmentValues extension."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_preference-key a owl:Class ;
+  pg:id "ios.swiftui.preference-key" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Preference key"@en ;
+  skos:definition "A type that conforms to PreferenceKey."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_representable a owl:Class ;
+  pg:id "ios.swiftui.representable" ;
+  rdfs:subClassOf pg:ios_swiftui_view ;
+  skos:prefLabel "UIKit representable"@en ;
+  skos:definition "A SwiftUI type that wraps a UIKit view or view controller."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_representable_view a owl:Class ;
+  pg:id "ios.swiftui.representable.view" ;
+  rdfs:subClassOf pg:ios_swiftui_representable ;
+  skos:prefLabel "UIView representable"@en ;
+  skos:definition "Wraps a UIView."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_representable_view-controller a owl:Class ;
+  pg:id "ios.swiftui.representable.view-controller" ;
+  rdfs:subClassOf pg:ios_swiftui_representable ;
+  skos:prefLabel "UIViewController representable"@en ;
+  skos:definition "Wraps a UIViewController."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_hosting-controller a owl:Class ;
+  pg:id "ios.swiftui.hosting-controller" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Hosting controller"@en ;
+  skos:definition "A UIHostingController subclass: a UIKit view controller that hosts SwiftUI."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_preview-provider a owl:Class ;
+  pg:id "ios.swiftui.preview-provider" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Preview provider"@en ;
+  skos:definition "A PreviewProvider (Xcode previews only, never shipped behaviour)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_preview a owl:Class ;
+  pg:id "ios.swiftui.preview" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "#Preview"@en ;
+  skos:definition "A #Preview macro block (a preview, not part of the app's runtime)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_dynamic-property a owl:Class ;
+  pg:id "ios.swiftui.dynamic-property" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI dynamic property"@en ;
+  skos:definition "A property managed by SwiftUI's dynamic-property machinery: one of the SwiftUI / SwiftData wrappers below."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_state a owl:Class ;
+  pg:id "ios.swiftui.state" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@State"@en ;
+  skos:definition "View-owned state (value, or an @Observable object since iOS 17)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_state-object a owl:Class ;
+  pg:id "ios.swiftui.state-object" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@StateObject"@en ;
+  skos:definition "View-owned ObservableObject (created once per view identity)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_observed-object a owl:Class ;
+  pg:id "ios.swiftui.observed-object" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@ObservedObject"@en ;
+  skos:definition "An ObservableObject passed in and observed, not owned."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_environment-object a owl:Class ;
+  pg:id "ios.swiftui.environment-object" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@EnvironmentObject"@en ;
+  skos:definition "An ObservableObject read from the environment."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_environment a owl:Class ;
+  pg:id "ios.swiftui.environment" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@Environment"@en ;
+  skos:definition "An environment value (key path) or an @Observable object (type) read from the environment."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_binding a owl:Class ;
+  pg:id "ios.swiftui.binding" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@Binding"@en ;
+  skos:definition "A two-way reference to state owned elsewhere."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_bindable a owl:Class ;
+  pg:id "ios.swiftui.bindable" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@Bindable"@en ;
+  skos:definition "Bindings into an @Observable object."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_app-storage a owl:Class ;
+  pg:id "ios.swiftui.app-storage" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@AppStorage"@en ;
+  skos:definition "A UserDefaults-backed value."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_scene-storage a owl:Class ;
+  pg:id "ios.swiftui.scene-storage" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@SceneStorage"@en ;
+  skos:definition "Per-scene restored state."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_focus-state a owl:Class ;
+  pg:id "ios.swiftui.focus-state" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@FocusState"@en ;
+  skos:definition "Keyboard focus state."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_namespace a owl:Class ;
+  pg:id "ios.swiftui.namespace" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@Namespace"@en ;
+  skos:definition "A matched-geometry namespace."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftdata_query a owl:Class ;
+  pg:id "ios.swiftdata.query" ;
+  rdfs:subClassOf pg:ios_swiftui_dynamic-property ;
+  skos:prefLabel "@Query"@en ;
+  skos:definition "A SwiftData fetch bound to the view."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller a owl:Class ;
+  pg:id "ios.uikit.view-controller" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "View controller"@en ;
+  skos:definition "A UIViewController subclass. Says nothing about whether it is a screen, a child or a container."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Inheritance is followed through project base classes (Signal OWSViewController, Firefox ThemedTableViewController)."@en .
+pg:ios_uikit_view-controller_navigation a owl:Class ;
+  pg:id "ios.uikit.view-controller.navigation" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Navigation controller"@en ;
+  skos:definition "A UINavigationController subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller_tab-bar a owl:Class ;
+  pg:id "ios.uikit.view-controller.tab-bar" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Tab bar controller"@en ;
+  skos:definition "A UITabBarController subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller_split a owl:Class ;
+  pg:id "ios.uikit.view-controller.split" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Split view controller"@en ;
+  skos:definition "A UISplitViewController subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller_page a owl:Class ;
+  pg:id "ios.uikit.view-controller.page" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Page view controller"@en ;
+  skos:definition "A UIPageViewController subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller_table a owl:Class ;
+  pg:id "ios.uikit.view-controller.table" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Table view controller"@en ;
+  skos:definition "A UITableViewController subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller_collection a owl:Class ;
+  pg:id "ios.uikit.view-controller.collection" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Collection view controller"@en ;
+  skos:definition "A UICollectionViewController subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view-controller_alert a owl:Class ;
+  pg:id "ios.uikit.view-controller.alert" ;
+  rdfs:subClassOf pg:ios_uikit_view-controller ;
+  skos:prefLabel "Alert controller"@en ;
+  skos:definition "A UIAlertController subclass (a dialog, not a screen)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view a owl:Class ;
+  pg:id "ios.uikit.view" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "UIKit view"@en ;
+  skos:definition "A UIView subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view_table-cell a owl:Class ;
+  pg:id "ios.uikit.view.table-cell" ;
+  rdfs:subClassOf pg:ios_uikit_view ;
+  skos:prefLabel "Table cell"@en ;
+  skos:definition "A UITableViewCell subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view_collection-cell a owl:Class ;
+  pg:id "ios.uikit.view.collection-cell" ;
+  rdfs:subClassOf pg:ios_uikit_view ;
+  skos:prefLabel "Collection cell"@en ;
+  skos:definition "A UICollectionViewCell subclass (supplementary headers / footers are plain views)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view_control a owl:Class ;
+  pg:id "ios.uikit.view.control" ;
+  rdfs:subClassOf pg:ios_uikit_view ;
+  skos:prefLabel "Control"@en ;
+  skos:definition "A UIControl subclass (button, switch, slider, custom control)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_view_scroll a owl:Class ;
+  pg:id "ios.uikit.view.scroll" ;
+  rdfs:subClassOf pg:ios_uikit_view ;
+  skos:prefLabel "Scroll view"@en ;
+  skos:definition "A UIScrollView subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_app-delegate a owl:Class ;
+  pg:id "ios.uikit.app-delegate" ;
+  rdfs:subClassOf pg:ios_uikit_delegate ;
+  skos:prefLabel "App delegate"@en ;
+  skos:definition "The type that conforms to UIApplicationDelegate."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_scene-delegate a owl:Class ;
+  pg:id "ios.uikit.scene-delegate" ;
+  rdfs:subClassOf pg:ios_uikit_delegate ;
+  skos:prefLabel "Scene delegate"@en ;
+  skos:definition "The type that conforms to UIWindowSceneDelegate."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_external_delegate a owl:Class ;
+  pg:id "ios.external.delegate" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "External delegate"@en ;
+  skos:definition "A type that conforms to a delegate protocol from any SDK the project links: Apple's or a third party's. Project-defined delegate protocols are not included."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "The parent reading: query it to get Apple and third-party delegates together. Classifiers emit the children (ios.framework.delegate, ios.thirdparty.delegate)."@en .
+pg:ios_thirdparty_delegate a owl:Class ;
+  pg:id "ios.thirdparty.delegate" ;
+  rdfs:subClassOf pg:ios_external_delegate ;
+  skos:prefLabel "Third-party delegate"@en ;
+  skos:definition "A type that conforms to a *Delegate protocol from a non-Apple SDK (Stripe, Braze, Lottie, ...): declared outside the project's own modules and not an Apple framework type."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Conformance only: the SDK's own symbols are not read. A delegate protocol vendored as project sources is a project protocol, not this."@en .
+pg:ios_framework_delegate a owl:Class ;
+  pg:id "ios.framework.delegate" ;
+  rdfs:subClassOf pg:ios_external_delegate ;
+  skos:prefLabel "Apple framework delegate"@en ;
+  skos:definition "A type that conforms to a delegate protocol of any Apple SDK framework. Third-party delegates (Stripe, Lottie, ...) are ios.thirdparty.delegate."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "The broad reading. ios.uikit.delegate is the UIKit / Foundation subset; both labels exist so either reading can be queried."@en .
+pg:ios_uikit_delegate a owl:Class ;
+  pg:id "ios.uikit.delegate" ;
+  rdfs:subClassOf pg:ios_framework_delegate ;
+  skos:prefLabel "UIKit / Foundation delegate"@en ;
+  skos:definition "A type that conforms to a UIKit or Foundation delegate protocol."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "A role in a framework callback protocol, not an architectural role. Many view controllers carry it too."@en .
+pg:ios_uikit_data-source a owl:Class ;
+  pg:id "ios.uikit.data-source" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Framework data source"@en ;
+  skos:definition "A type that conforms to an Apple framework *DataSource protocol."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_ib-outlet a owl:Class ;
+  pg:id "ios.uikit.ib-outlet" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "IBOutlet"@en ;
+  skos:definition "A property annotated @IBOutlet (connected from a storyboard or xib)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_ib-action a owl:Class ;
+  pg:id "ios.uikit.ib-action" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "IBAction"@en ;
+  skos:definition "A method annotated @IBAction."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_view-builder a owl:Class ;
+  pg:id "ios.swiftui.view-builder" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "View builder"@en ;
+  skos:definition "A function or property that produces SwiftUI views: annotated @ViewBuilder or returning `some View`."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftui_body a owl:Class ;
+  pg:id "ios.swiftui.body" ;
+  rdfs:subClassOf pg:ios_swiftui_view-builder ;
+  skos:prefLabel "Body"@en ;
+  skos:definition "The `body` requirement of a SwiftUI View, App, Scene (property) or ViewModifier (`body(content:)`): what the framework renders."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_lifecycle-method a owl:Class ;
+  pg:id "ios.uikit.lifecycle-method" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Lifecycle method"@en ;
+  skos:definition "An override of a UIViewController or UIView lifecycle method (viewDidLoad, viewWillAppear, layoutSubviews, prepare(for:sender:), …): code UIKit calls at a defined moment."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_uikit_app-lifecycle-method a owl:Class ;
+  pg:id "ios.uikit.app-lifecycle-method" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "App lifecycle method"@en ;
+  skos:definition "A UIApplicationDelegate or UIWindowSceneDelegate method (application(_:didFinishLaunchingWithOptions:), scene(_:willConnectTo:options:), sceneDidBecomeActive, …) implemented by an app or scene delegate."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_ib_scene a owl:Class ;
+  pg:id "ios.ib.scene" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Storyboard scene"@en ;
+  skos:definition "A view controller scene in a storyboard, with its customClass, storyboard identifier and whether it is the initial scene."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_ib_initial-scene a owl:Class ;
+  pg:id "ios.ib.initial-scene" ;
+  rdfs:subClassOf pg:ios_ib_scene ;
+  skos:prefLabel "Initial storyboard scene"@en ;
+  skos:definition "The scene named by the storyboard's initialViewController."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_ib_nib-view a owl:Class ;
+  pg:id "ios.ib.nib-view" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "XIB root object"@en ;
+  skos:definition "A top-level view or view controller in a xib, with its customClass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_combine_observable-object a owl:Class ;
+  pg:id "ios.combine.observable-object" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "ObservableObject"@en ;
+  skos:definition "A class that conforms to ObservableObject."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_combine_published a owl:Class ;
+  pg:id "ios.combine.published" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "@Published"@en ;
+  skos:definition "A property annotated @Published (emits on change)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_observation_observable a owl:Class ;
+  pg:id "ios.observation.observable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "@Observable"@en ;
+  skos:definition "A class annotated @Observable (Observation framework, iOS 17), or a TCA @ObservableState / Perception @Perceptible type."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_observation_tracked a owl:Class ;
+  pg:id "ios.observation.tracked" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Tracked stored property"@en ;
+  skos:definition "A stored instance var of an @Observable class not marked @ObservationIgnored (reads of it are tracked)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swiftdata_model a owl:Class ;
+  pg:id "ios.swiftdata.model" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftData model"@en ;
+  skos:definition "A class annotated @Model."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_coredata_managed-object a owl:Class ;
+  pg:id "ios.coredata.managed-object" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Core Data entity class"@en ;
+  skos:definition "An NSManagedObject subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_grdb_record a owl:Class ;
+  pg:id "ios.grdb.record" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "GRDB record"@en ;
+  skos:definition "A GRDB record type."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_realm_object a owl:Class ;
+  pg:id "ios.realm.object" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Realm object"@en ;
+  skos:definition "A Realm object subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_tca_reducer a owl:Class ;
+  pg:id "ios.tca.reducer" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "TCA reducer"@en ;
+  skos:definition "A type annotated @Reducer, or conforming to ComposableArchitecture.Reducer / ReducerProtocol."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_tca_dependency-client a owl:Class ;
+  pg:id "ios.tca.dependency-client" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "TCA dependency client"@en ;
+  skos:definition "A type annotated @DependencyClient, or registered as a DependencyKey (liveValue)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_widgetkit_widget a owl:Class ;
+  pg:id "ios.widgetkit.widget" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Widget"@en ;
+  skos:definition "A type that conforms to Widget."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_widgetkit_widget-bundle a owl:Class ;
+  pg:id "ios.widgetkit.widget-bundle" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Widget bundle"@en ;
+  skos:definition "A WidgetBundle (with @main, the extension's entry)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_widgetkit_timeline-provider a owl:Class ;
+  pg:id "ios.widgetkit.timeline-provider" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Timeline provider"@en ;
+  skos:definition "A widget timeline provider."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_widgetkit_timeline-entry a owl:Class ;
+  pg:id "ios.widgetkit.timeline-entry" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Timeline entry"@en ;
+  skos:definition "A widget timeline entry."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_activitykit_attributes a owl:Class ;
+  pg:id "ios.activitykit.attributes" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Live Activity attributes"@en ;
+  skos:definition "The data model of a Live Activity."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_appintents_intent a owl:Class ;
+  pg:id "ios.appintents.intent" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "App intent"@en ;
+  skos:definition "A type that conforms to AppIntent."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_sirikit_intent a owl:Class ;
+  pg:id "ios.sirikit.intent" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SiriKit intent"@en ;
+  skos:definition "A custom SiriKit intent class (generated from an .intentdefinition)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_sirikit_intent-response a owl:Class ;
+  pg:id "ios.sirikit.intent-response" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SiriKit intent response"@en ;
+  skos:definition "The response class of a custom SiriKit intent."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_sirikit_intent-handler a owl:Class ;
+  pg:id "ios.sirikit.intent-handler" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SiriKit intent handler"@en ;
+  skos:definition "A type that handles a custom SiriKit intent: it conforms to the generated XIntentHandling protocol."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_appintents_entity a owl:Class ;
+  pg:id "ios.appintents.entity" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "App entity"@en ;
+  skos:definition "A type exposed to App Intents as an entity or enum."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_appintents_shortcuts-provider a owl:Class ;
+  pg:id "ios.appintents.shortcuts-provider" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "App shortcuts provider"@en ;
+  skos:definition "Declares App Shortcuts."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_extension_principal a owl:Class ;
+  pg:id "ios.extension.principal" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Extension principal class"@en ;
+  skos:definition "The class an app extension's Info.plist names as its principal class, or a known extension base class."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_xctest_case a owl:Class ;
+  pg:id "ios.xctest.case" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "XCTest case"@en ;
+  skos:definition "An XCTestCase subclass."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_swift-testing_suite a owl:Class ;
+  pg:id "ios.swift-testing.suite" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Swift Testing suite"@en ;
+  skos:definition "A type annotated @Suite, or a type with an @Test method."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_texture_node a owl:Class ;
+  pg:id "ios.texture.node" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Texture node"@en ;
+  skos:definition "A Texture (AsyncDisplayKit) node subclass: a UI element outside UIKit's view hierarchy."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:ios_arch_screen a owl:Class ;
+  pg:id "ios.arch.screen" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "iOS screen (any route)"@en ;
+  skos:definition "An iOS UI type that the app shows as a whole screen: it is navigated to, presented, set as a root, or reached by a segue. Abstract; one of the children says how."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_screen_swiftui-destination a owl:Class ;
+  pg:id "ios.arch.screen.swiftui-destination" ;
+  rdfs:subClassOf pg:ios_arch_screen ;
+  skos:prefLabel "SwiftUI destination view"@en ;
+  skos:definition "A SwiftUI view constructed as the destination of NavigationLink, the content of .navigationDestination, .sheet, .fullScreenCover or .popover, a NavigationStack / TabView root, or a WindowGroup root."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" ;
+  skos:scopeNote "A view inside the destination's body is a component, not a screen. A destination that is only a thin wrapper (its body is one other view) passes the screen to that view, unless that view is a container generic over its View content (it lays out what it is given) or other UI also renders it as a part (a reused component the screen shows)."@en .
+pg:ios_arch_screen_view-controller a owl:Class ;
+  pg:id "ios.arch.screen.view-controller" ;
+  rdfs:subClassOf pg:ios_arch_screen ;
+  skos:prefLabel "Shown view controller"@en ;
+  skos:definition "A view controller that is pushed, presented, shown, set as a window / navigation / tab root, the destination of a storyboard segue or the initial scene, or the principal class of a UI extension."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_screen_hosted-view a owl:Class ;
+  pg:id "ios.arch.screen.hosted-view" ;
+  rdfs:subClassOf pg:ios_arch_screen ;
+  skos:prefLabel "Hosted SwiftUI screen"@en ;
+  skos:definition "A SwiftUI view passed as the rootView of a UIHostingController that is shown as a screen."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_screen_wrapped-controller a owl:Class ;
+  pg:id "ios.arch.screen.wrapped-controller" ;
+  rdfs:subClassOf pg:ios_arch_screen ;
+  skos:prefLabel "Wrapped controller screen"@en ;
+  skos:definition "A view controller returned by a UIViewControllerRepresentable's makeUIViewController, when that representable is itself a screen (or the whole body of one)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_embedded-controller a owl:Class ;
+  pg:id "ios.arch.embedded-controller" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Embedded child controller"@en ;
+  skos:definition "A view controller embedded in another controller's view (addChild, a container's child list) or held in a stored property of another UI type and never navigated to."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_container_navigation-stack a owl:Class ;
+  pg:id "ios.arch.container.navigation-stack" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "iOS navigation stack container"@en ;
+  skos:definition "A UINavigationController subclass, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_container_tabs a owl:Class ;
+  pg:id "ios.arch.container.tabs" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "iOS tab container"@en ;
+  skos:definition "A UITabBarController subclass, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_container_split a owl:Class ;
+  pg:id "ios.arch.container.split" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "iOS split container"@en ;
+  skos:definition "A UISplitViewController subclass, or a SwiftUI view whose body root is NavigationSplitView."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_container_pager a owl:Class ;
+  pg:id "ios.arch.container.pager" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "iOS pager container"@en ;
+  skos:definition "A UIPageViewController subclass (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_view-model_observable a owl:Class ;
+  pg:id "ios.arch.view-model.observable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Observable view model"@en ;
+  skos:definition "An ObservableObject or @Observable class that a UI type owns or observes (@StateObject, @State, @ObservedObject, @Bindable, a stored property of a view controller) and that is not shared app-wide."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_view-model_reactive a owl:Class ;
+  pg:id "ios.arch.view-model.reactive" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Reactive (inputs/outputs) view model"@en ;
+  skos:definition "A non-UI type held by a view controller whose type conforms to a project *ViewModelType / *ViewModelInputs / *ViewModelOutputs protocol (ReactiveSwift / RxSwift MVVM)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_environment-state a owl:Class ;
+  pg:id "ios.arch.environment-state" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Environment-shared state"@en ;
+  skos:definition "An observable object injected into the SwiftUI environment (.environment(obj) / .environmentObject(obj)) and read by several views: app-wide shared state."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_tca_feature a owl:Class ;
+  pg:id "ios.arch.tca.feature" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "TCA feature reducer"@en ;
+  skos:definition "A TCA reducer: state, actions and effects of one feature, driven by a Store."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_coordinator a owl:Class ;
+  pg:id "ios.arch.coordinator" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "UIKit coordinator"@en ;
+  skos:definition "A non-UI class that decides navigation: it creates view controllers and pushes / presents them, or owns a navigation controller it drives."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_router a owl:Class ;
+  pg:id "ios.arch.router" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI router"@en ;
+  skos:definition "An observable object that holds navigation state (a NavigationPath, a [Route] path array or a presented-sheet value) that views bind to."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_route a owl:Class ;
+  pg:id "ios.arch.route" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "SwiftUI route value"@en ;
+  skos:definition "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_persistence-stack a owl:Class ;
+  pg:id "ios.arch.persistence-stack" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Persistence stack owner"@en ;
+  skos:definition "The type that creates and owns a Core Data NSPersistentContainer / NSManagedObjectContext stack, a SwiftData ModelContainer, a GRDB DatabaseQueue/Pool or a Realm configuration."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_service a owl:Class ;
+  pg:id "ios.arch.service" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Service (iOS evidence)"@en ;
+  skos:definition "A non-UI object that performs work for others (networking, persistence, business logic). It may also be a state holder: an observable store or a reactive view model that performs work for others plays both roles."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_service_use-case a owl:Class ;
+  pg:id "ios.arch.service.use-case" ;
+  rdfs:subClassOf pg:ios_arch_service ;
+  skos:prefLabel "Use case / interactor (iOS evidence)"@en ;
+  skos:definition "A service that implements one business operation (Clean Architecture interactor / use case)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_repository a owl:Class ;
+  pg:id "ios.arch.data.repository" ;
+  rdfs:subClassOf pg:ios_arch_service ;
+  skos:prefLabel "Repository (iOS evidence)"@en ;
+  skos:definition "A service that wraps one or more data sources behind a domain-facing interface."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_source a owl:Class ;
+  pg:id "ios.arch.data.source" ;
+  rdfs:subClassOf pg:ios_arch_service ;
+  skos:prefLabel "Data source (iOS evidence)"@en ;
+  skos:definition "A service that talks to a storage or transport directly."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_source_api a owl:Class ;
+  pg:id "ios.arch.data.source.api" ;
+  rdfs:subClassOf pg:ios_arch_data_source ;
+  skos:prefLabel "API client (iOS evidence)"@en ;
+  skos:definition "A data source that performs network requests."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_source_database a owl:Class ;
+  pg:id "ios.arch.data.source.database" ;
+  rdfs:subClassOf pg:ios_arch_data_source ;
+  skos:prefLabel "Database (iOS evidence)"@en ;
+  skos:definition "A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_source_key-value a owl:Class ;
+  pg:id "ios.arch.data.source.key-value" ;
+  rdfs:subClassOf pg:ios_arch_data_source ;
+  skos:prefLabel "Key-value store (iOS evidence)"@en ;
+  skos:definition "A data source over UserDefaults, Keychain or iCloud KVS."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_source_file a owl:Class ;
+  pg:id "ios.arch.data.source.file" ;
+  rdfs:subClassOf pg:ios_arch_data_source ;
+  skos:prefLabel "File store (iOS evidence)"@en ;
+  skos:definition "A data source over files (FileManager, Data(contentsOf:), write(to:))."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_model a owl:Class ;
+  pg:id "ios.arch.data.model" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Data model (iOS evidence)"@en ;
+  skos:definition "A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_model_dto a owl:Class ;
+  pg:id "ios.arch.data.model.dto" ;
+  rdfs:subClassOf pg:ios_arch_data_model ;
+  skos:prefLabel "DTO (iOS evidence)"@en ;
+  skos:definition "A data model that mirrors a transport payload (decoded from / encoded to a network or file format)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_di_container a owl:Class ;
+  pg:id "ios.arch.di.container" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Dependency container (iOS evidence)"@en ;
+  skos:definition "An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_test a owl:Class ;
+  pg:id "ios.arch.test" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Test code (iOS evidence)"@en ;
+  skos:definition "Code that exists to test the app."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_test_mock a owl:Class ;
+  pg:id "ios.arch.test.mock" ;
+  rdfs:subClassOf pg:ios_arch_test ;
+  skos:prefLabel "Test double (iOS evidence)"@en ;
+  skos:definition "A mock, stub, fake or spy standing in for a real dependency."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_data_model_error a owl:Class ;
+  pg:id "ios.arch.data.model.error" ;
+  rdfs:subClassOf pg:ios_arch_data_model ;
+  skos:prefLabel "Error model (iOS evidence)"@en ;
+  skos:definition "A type that represents a failure."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
+pg:ios_arch_test-only a owl:Class ;
+  pg:id "ios.arch.test-only" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Test-only (iOS evidence)"@en ;
+  skos:definition "Reachable only from test code."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "derived-query" .
+pg:ios_arch_unreachable a owl:Class ;
+  pg:id "ios.arch.unreachable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Unreachable (iOS evidence)"@en ;
+  skos:definition "Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "derived-query" ;
+  skos:scopeNote "Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint."@en .
+pg:app_ui a owl:Class ;
+  pg:id "app.ui" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "UI element"@en ;
+  skos:definition "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_screen a owl:Class ;
+  pg:id "app.screen" ;
+  rdfs:subClassOf pg:app_ui, pg:app_navigation-destination ;
+  skos:prefLabel "Screen"@en ;
+  skos:definition "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root. Being a view or a view controller is not enough."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  skos:scopeNote "Screen and component are roles, not kinds: an artifact navigated to as a whole and also composed into another UI artifact's content carries both labels. A consumer that needs one role per artifact takes screen as the primary one."@en ;
+  owl:disjointWith pg:app_navigator, pg:app_dialog .
+pg:app_component a owl:Class ;
+  pg:id "app.component" ;
+  rdfs:subClassOf pg:app_ui ;
+  skos:prefLabel "Component"@en ;
+  skos:definition "A UI piece composed into another UI artifact's content (a view in a body, a subview, a child controller, a cell). It may also be a screen elsewhere: an artifact can play both roles. A wrapper that shows a screen (a hosting controller, a representable) does not make that screen a component."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  owl:disjointWith pg:app_navigator, pg:app_dialog .
+pg:app_navigator a owl:Class ;
+  pg:id "app.navigator" ;
+  rdfs:subClassOf pg:app_ui ;
+  skos:prefLabel "Navigator"@en ;
+  skos:definition "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  owl:disjointWith pg:app_screen, pg:app_component, pg:app_dialog .
+pg:app_navigator_stack a owl:Class ;
+  pg:id "app.navigator.stack" ;
+  rdfs:subClassOf pg:app_navigator ;
+  skos:prefLabel "Stack navigator"@en ;
+  skos:definition "Push / pop navigation."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_navigator_tabs a owl:Class ;
+  pg:id "app.navigator.tabs" ;
+  rdfs:subClassOf pg:app_navigator ;
+  skos:prefLabel "Tab navigator"@en ;
+  skos:definition "Sibling screens switched by tabs."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_navigator_split a owl:Class ;
+  pg:id "app.navigator.split" ;
+  rdfs:subClassOf pg:app_navigator ;
+  skos:prefLabel "Split navigator"@en ;
+  skos:definition "Master / detail columns."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_navigator_pager a owl:Class ;
+  pg:id "app.navigator.pager" ;
+  rdfs:subClassOf pg:app_navigator ;
+  skos:prefLabel "Pager"@en ;
+  skos:definition "Swipeable pages."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_dialog a owl:Class ;
+  pg:id "app.dialog" ;
+  rdfs:subClassOf pg:app_ui ;
+  skos:prefLabel "Dialog"@en ;
+  skos:definition "A transient window over a screen that is not a screen: an alert, action sheet or confirmation dialog type."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  owl:disjointWith pg:app_screen, pg:app_component, pg:app_navigator .
+pg:app_preview a owl:Class ;
+  pg:id "app.preview" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Preview"@en ;
+  skos:definition "Design-time preview code; not part of runtime behaviour."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_navigation_coordinator a owl:Class ;
+  pg:id "app.navigation.coordinator" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Navigation coordinator"@en ;
+  skos:definition "A non-UI object that decides navigation: coordinators, routers, flow controllers."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_route a owl:Class ;
+  pg:id "app.route" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Route"@en ;
+  skos:definition "A value that names a destination (route enum, path value, deep-link target)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_state_holder a owl:Class ;
+  pg:id "app.state.holder" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "State holder"@en ;
+  skos:definition "An object that holds UI-relevant state and logic that UI observes."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_state_holder_view-model a owl:Class ;
+  pg:id "app.state.holder.view-model" ;
+  rdfs:subClassOf pg:app_state_holder ;
+  skos:prefLabel "View model"@en ;
+  skos:definition "A state holder dedicated to one screen or component."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  owl:disjointWith pg:app_state_holder_store .
+pg:app_state_holder_store a owl:Class ;
+  pg:id "app.state.holder.store" ;
+  rdfs:subClassOf pg:app_state_holder ;
+  skos:prefLabel "Store"@en ;
+  skos:definition "A state holder shared across screens (app-wide or feature-wide state container)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  owl:disjointWith pg:app_state_holder_view-model .
+pg:app_service a owl:Class ;
+  pg:id "app.service" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Service"@en ;
+  skos:definition "A non-UI object that performs work for others (networking, persistence, business logic). It may also be a state holder: an observable store or a reactive view model that performs work for others plays both roles."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_service_use-case a owl:Class ;
+  pg:id "app.service.use-case" ;
+  rdfs:subClassOf pg:app_service ;
+  skos:prefLabel "Use case / interactor"@en ;
+  skos:definition "A service that implements one business operation (Clean Architecture interactor / use case)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_repository a owl:Class ;
+  pg:id "app.data.repository" ;
+  rdfs:subClassOf pg:app_service ;
+  skos:prefLabel "Repository"@en ;
+  skos:definition "A service that wraps one or more data sources behind a domain-facing interface."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_source a owl:Class ;
+  pg:id "app.data.source" ;
+  rdfs:subClassOf pg:app_service ;
+  skos:prefLabel "Data source"@en ;
+  skos:definition "A service that talks to a storage or transport directly."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_source_api a owl:Class ;
+  pg:id "app.data.source.api" ;
+  rdfs:subClassOf pg:app_data_source ;
+  skos:prefLabel "API client"@en ;
+  skos:definition "A data source that performs network requests."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_source_database a owl:Class ;
+  pg:id "app.data.source.database" ;
+  rdfs:subClassOf pg:app_data_source ;
+  skos:prefLabel "Database"@en ;
+  skos:definition "A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_source_key-value a owl:Class ;
+  pg:id "app.data.source.key-value" ;
+  rdfs:subClassOf pg:app_data_source ;
+  skos:prefLabel "Key-value store"@en ;
+  skos:definition "A data source over UserDefaults, Keychain or iCloud KVS."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_source_file a owl:Class ;
+  pg:id "app.data.source.file" ;
+  rdfs:subClassOf pg:app_data_source ;
+  skos:prefLabel "File store"@en ;
+  skos:definition "A data source over files (FileManager, Data(contentsOf:), write(to:))."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_model a owl:Class ;
+  pg:id "app.data.model" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Data model"@en ;
+  skos:definition "A data shape that crosses a network, storage or feature boundary. UI state and small option enums are not data models."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_model_dto a owl:Class ;
+  pg:id "app.data.model.dto" ;
+  rdfs:subClassOf pg:app_data_model ;
+  skos:prefLabel "DTO"@en ;
+  skos:definition "A data model that mirrors a transport payload (decoded from / encoded to a network or file format)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_model_entity a owl:Class ;
+  pg:id "app.data.model.entity" ;
+  rdfs:subClassOf pg:app_data_model ;
+  skos:prefLabel "Persistent entity"@en ;
+  skos:definition "A data model stored in a database."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_data_model_error a owl:Class ;
+  pg:id "app.data.model.error" ;
+  rdfs:subClassOf pg:app_data_model ;
+  skos:prefLabel "Error model"@en ;
+  skos:definition "A type that represents a failure."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_di_container a owl:Class ;
+  pg:id "app.di.container" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Dependency container"@en ;
+  skos:definition "An object whose job is to create and hand out dependencies (DI container, environment/dependencies struct, service locator)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_test a owl:Class ;
+  pg:id "app.test" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Test code"@en ;
+  skos:definition "Code that exists to test the app."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_test_mock a owl:Class ;
+  pg:id "app.test.mock" ;
+  rdfs:subClassOf pg:app_test ;
+  skos:prefLabel "Test double"@en ;
+  skos:definition "A mock, stub, fake or spy standing in for a real dependency."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_entry a owl:Class ;
+  pg:id "app.entry" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Entry point"@en ;
+  skos:definition "Where the system starts running app code."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_entry_app a owl:Class ;
+  pg:id "app.entry.app" ;
+  rdfs:subClassOf pg:app_entry ;
+  skos:prefLabel "App entry"@en ;
+  skos:definition "The process entry (@main App / UIApplicationMain app delegate)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_entry_lifecycle a owl:Class ;
+  pg:id "app.entry.lifecycle" ;
+  rdfs:subClassOf pg:app_entry ;
+  skos:prefLabel "Lifecycle delegate"@en ;
+  skos:definition "An app or scene lifecycle delegate."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_entry_extension a owl:Class ;
+  pg:id "app.entry.extension" ;
+  rdfs:subClassOf pg:app_entry ;
+  skos:prefLabel "Extension entry"@en ;
+  skos:definition "The principal class or @main type of an app extension (widget bundle, share extension, notification service)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_entry_intent a owl:Class ;
+  pg:id "app.entry.intent" ;
+  rdfs:subClassOf pg:app_entry ;
+  skos:prefLabel "Intent entry"@en ;
+  skos:definition "An App Intent the system can invoke."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_root-view a owl:Class ;
+  pg:id "app.root-view" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Root view"@en ;
+  skos:definition "The first UI a scene shows."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_navigation-destination a owl:Class ;
+  pg:id "app.navigation-destination" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Navigation destination"@en ;
+  skos:definition "Something the user can be taken to: every screen (by IS-A), and any other target of a navigation edge."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_deeplink-handler a owl:Class ;
+  pg:id "app.deeplink-handler" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Deep-link handler"@en ;
+  skos:definition "Code that receives an opened URL or user activity."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+pg:app_test-only a owl:Class ;
+  pg:id "app.test-only" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Test-only"@en ;
+  skos:definition "Reachable only from test code."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "derived-query" .
+pg:app_unreachable a owl:Class ;
+  pg:id "app.unreachable" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Unreachable"@en ;
+  skos:definition "Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "derived-query" ;
+  skos:scopeNote "Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint."@en .
+pg:domain_feature a owl:Class ;
+  pg:id "domain.feature" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Domain feature"@en ;
+  skos:definition "The business domain or feature the artifact belongs to (Profile, Checkout, Onboarding), in attribute `name`. Not derivable from syntax: classified by a language model (an agent, through the MCP tool classify_domain) or an engineer, each classification with its own confidence."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" .
+
+pg:app_depends-on a owl:ObjectProperty, owl:TransitiveProperty ;
+  pg:id "app.depends-on" ;
+  skos:prefLabel "depends on"@en ;
+  skos:definition "A needs B to build or run. The most general dependency; every structural, language and framework dependency refines it, at its own level (target → target, type → type)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  skos:scopeNote "DEPENDS_ON exists at several abstraction levels; the endpoints' kinds say which. Query by parent to get all."@en .
+pg:app_extends a owl:ObjectProperty ;
+  pg:id "app.extends" ;
+  skos:prefLabel "specializes"@en ;
+  skos:definition "A is a specialization of B: subclassing or protocol conformance. A type-system dependency."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on ;
+  skos:scopeNote "Extending a type with a Swift extension is NOT specialization: `swift.extends-type` has no unified parent."@en .
+pg:app_calls a owl:ObjectProperty ;
+  pg:id "app.calls" ;
+  skos:prefLabel "calls"@en ;
+  skos:definition "Code in A invokes behaviour defined by B."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_renders a owl:ObjectProperty ;
+  pg:id "app.renders" ;
+  skos:prefLabel "renders"@en ;
+  skos:definition "A's user interface includes B's user interface (composition, embedding, hosting across UI toolkits)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_navigates-to a owl:ObjectProperty ;
+  pg:id "app.navigates-to" ;
+  skos:prefLabel "navigates to"@en ;
+  skos:definition "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on ;
+  skos:scopeNote "A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog."@en .
+pg:app_presents-dialog a owl:ObjectProperty ;
+  pg:id "app.presents-dialog" ;
+  skos:prefLabel "presents dialog"@en ;
+  skos:definition "A shows transient dialog B (alert, confirmation, action sheet) over itself."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_receives-callbacks a owl:ObjectProperty ;
+  pg:id "app.receives-callbacks" ;
+  skos:prefLabel "receives callbacks"@en ;
+  skos:definition "A is called back by B at run time through a protocol: A was made B's delegate, data source or similar (`b.delegate = a`). Like a subscription, B does not name A concretely."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on ;
+  skos:scopeNote "A hidden runtime dependency: closures that follow calls miss it because B reaches A through a protocol."@en .
+pg:app_performs-io a owl:ObjectProperty ;
+  pg:id "app.performs-io" ;
+  skos:prefLabel "performs I/O"@en ;
+  skos:definition "Code in A uses an I/O facility B: the network, a database, a key-value store, the keychain or the file system."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on ;
+  skos:scopeNote "Marks the I/O boundaries of a closure: a type with this edge talks to the outside world (or to disk) directly."@en .
+pg:app_navigates-back a owl:ObjectProperty ;
+  pg:id "app.navigates-back" ;
+  skos:prefLabel "navigates back to"@en ;
+  skos:definition "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on ;
+  skos:scopeNote "Where A goes back to is decided at run time by who showed it; B lists the screens the graph knows show A (conditional when there are several)."@en .
+pg:app_hosts a owl:ObjectProperty ;
+  pg:id "app.hosts" ;
+  skos:prefLabel "hosts"@en ;
+  skos:definition "Container or scene A holds screen B as a root, tab or column."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_owns-state a owl:ObjectProperty ;
+  pg:id "app.owns-state" ;
+  skos:prefLabel "owns state"@en ;
+  skos:definition "A creates and owns the lifetime of state holder B."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_observes-state a owl:ObjectProperty ;
+  pg:id "app.observes-state" ;
+  skos:prefLabel "observes state"@en ;
+  skos:definition "A reads state holder B and updates when it changes; B's lifetime is owned elsewhere."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_injects a owl:ObjectProperty ;
+  pg:id "app.injects" ;
+  skos:prefLabel "receives injected"@en ;
+  skos:definition "A receives an instance of B from outside (environment, initializer parameter, DI container) instead of creating it."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_provides a owl:ObjectProperty ;
+  pg:id "app.provides" ;
+  skos:prefLabel "provides"@en ;
+  skos:definition "A makes an instance of B available to its descendants or dependents (environment provider, DI registration)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_handles-deeplink a owl:ObjectProperty ;
+  pg:id "app.handles-deeplink" ;
+  skos:prefLabel "handles deep link"@en ;
+  skos:definition "A receives an opened URL / user activity and routes it."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" .
+pg:app_handles-event a owl:ObjectProperty ;
+  pg:id "app.handles-event" ;
+  skos:prefLabel "handles event"@en ;
+  skos:definition "UI element A (a view, a control held in a property) sends its user events to handler B (a target-action selector, a SwiftUI Button action, a storyboard action)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_registers-route a owl:ObjectProperty ;
+  pg:id "app.registers-route" ;
+  skos:prefLabel "registers route"@en ;
+  skos:definition "A declares that it can navigate to values of route B (a navigation destination registered for a route type)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_emits a owl:ObjectProperty ;
+  pg:id "app.emits" ;
+  skos:prefLabel "emits"@en ;
+  skos:definition "Code in A publishes event B (a named notification) for whoever listens."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_subscribes a owl:ObjectProperty ;
+  pg:id "app.subscribes" ;
+  skos:prefLabel "subscribes"@en ;
+  skos:definition "Code in A listens for event B (a named notification)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_binds a owl:ObjectProperty ;
+  pg:id "app.binds" ;
+  skos:prefLabel "binds"@en ;
+  skos:definition "Code A is bound to UI object B declared elsewhere (an Interface Builder outlet)."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:app_persists-to a owl:ObjectProperty ;
+  pg:id "app.persists-to" ;
+  skos:prefLabel "persists to"@en ;
+  skos:definition "A reads or writes persistent storage B."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:x_corresponds-to a owl:ObjectProperty ;
+  pg:id "x.corresponds-to" ;
+  skos:prefLabel "corresponds to"@en ;
+  skos:definition "Artifact A is the counterpart of artifact B in another workspace or on another platform: both play the same part in the app (the same screen, service, model or module), whatever each platform calls it."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  skos:scopeNote "Symmetric in meaning, stored once, from the node of the workspace that asserts it. Not a dependency: neither side needs the other to build or run. B in another workspace is a proxy node (kind external, attrs x.workspace and x.id); merging the two graphs by global id joins the proxy to the real node."@en .
+pg:x_migrated-from a owl:ObjectProperty ;
+  pg:id "x.migrated-from" ;
+  skos:prefLabel "migrated from"@en ;
+  skos:definition "A was ported from B: B is the original implementation (in another workspace or on another platform) and A its migrated counterpart."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  rdfs:subPropertyOf pg:x_corresponds-to ;
+  skos:scopeNote "Directed: A is the newer artifact, B the original. Every migration is a correspondence: a query for x.corresponds-to matches it."@en .
+pg:fs_contains a owl:ObjectProperty, owl:InverseFunctionalProperty, owl:IrreflexiveProperty ;
+  pg:id "fs.contains" ;
+  skos:prefLabel "contains"@en ;
+  skos:definition "Directory A directly contains file or directory B."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  pg:acyclic true .
+pg:fs_contains_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:fs_contains ; skos:prefLabel "contained in"@en .
+pg:build_declares-target a owl:ObjectProperty ;
+  pg:id "build.declares-target" ;
+  skos:prefLabel "declares target"@en ;
+  skos:definition "Project A declares target B."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_compiles a owl:ObjectProperty ;
+  pg:id "build.compiles" ;
+  skos:prefLabel "compiles"@en ;
+  skos:definition "Target A compiles source file B."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_bundles a owl:ObjectProperty ;
+  pg:id "build.bundles" ;
+  skos:prefLabel "bundles resource"@en ;
+  skos:definition "Target A copies resource file B into its product."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_produces a owl:ObjectProperty ;
+  pg:id "build.produces" ;
+  skos:prefLabel "produces module"@en ;
+  skos:definition "Target A produces module B."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_depends-on a owl:ObjectProperty ;
+  pg:id "build.depends-on" ;
+  skos:prefLabel "target depends on"@en ;
+  skos:definition "Target A depends on target / package product / module B at build time."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_embeds a owl:ObjectProperty ;
+  pg:id "build.embeds" ;
+  skos:prefLabel "embeds"@en ;
+  skos:definition "App target A embeds extension / framework / watch target B in its bundle."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:build_depends-on .
+pg:build_configured-by a owl:ObjectProperty ;
+  pg:id "build.configured-by" ;
+  skos:prefLabel "configured by"@en ;
+  skos:definition "Target A is configured by Info.plist / entitlements / xcconfig file B."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_principal-class a owl:ObjectProperty ;
+  pg:id "build.principal-class" ;
+  skos:prefLabel "principal class"@en ;
+  skos:definition "Extension target A names type B as its NSExtensionPrincipalClass (or main storyboard / scene delegate class in Info.plist)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" .
+pg:build_declares-url-scheme a owl:ObjectProperty ;
+  pg:id "build.declares-url-scheme" ;
+  skos:prefLabel "declares URL scheme"@en ;
+  skos:definition "Target A's Info.plist registers a URL scheme / associated domain (attribute `scheme`)."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" .
+pg:fs_declares-resource a owl:ObjectProperty ;
+  pg:id "fs.declares-resource" ;
+  skos:prefLabel "declares resource"@en ;
+  skos:definition "Resource file A declares element B: an asset catalog entry, a localized key (the development language's table), a Core Data entity, an entitlement, an intent definition entry."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "core" .
+pg:build_generates a owl:ObjectProperty ;
+  pg:id "build.generates" ;
+  skos:prefLabel "generates"@en ;
+  skos:definition "Resource A (an intent definition entry) makes Xcode generate declaration B at build time."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" .
+pg:fs_represented-by a owl:ObjectProperty ;
+  pg:id "fs.represented-by" ;
+  skos:prefLabel "represented by class"@en ;
+  skos:definition "Core Data entity A names class B as its representedClassName."@en ;
+  pg:layer "L0.filesystem" ;
+  pg:scope "ios" .
+pg:lang_depends-on a owl:ObjectProperty, owl:TransitiveProperty ;
+  pg:id "lang.depends-on" ;
+  skos:prefLabel "code depends on"@en ;
+  skos:definition "Code in A needs B: it names, calls, constructs, reads, writes, overrides or imports it. The root of source-level dependencies."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" .
+pg:lang_loads-resource a owl:ObjectProperty ;
+  pg:id "lang.loads-resource" ;
+  skos:prefLabel "loads resource"@en ;
+  skos:definition "Code in A loads resource B by a literal name: an asset (UIImage(named:), Image(\"…\"), Color(\"…\")), a localized key (NSLocalizedString, String(localized:)), a nib (UINib(nibName:))."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_references-by-name a owl:ObjectProperty ;
+  pg:id "lang.references-by-name" ;
+  skos:prefLabel "references by name"@en ;
+  skos:definition "Code in A names project type B in a string that the runtime resolves (NSClassFromString(\"B\"))."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_specializes a owl:ObjectProperty, owl:TransitiveProperty, owl:IrreflexiveProperty ;
+  pg:id "lang.specializes" ;
+  skos:prefLabel "specializes (type system)"@en ;
+  skos:definition "Type A subclasses or conforms to B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_specializes_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_specializes ; skos:prefLabel "generalizes"@en .
+pg:lang_declares a owl:ObjectProperty, owl:InverseFunctionalProperty ;
+  pg:id "lang.declares" ;
+  skos:prefLabel "declares"@en ;
+  skos:definition "File A contains the declaration of B (a type, top-level function or global)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" .
+pg:lang_declares_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_declares ; skos:prefLabel "declared in"@en .
+pg:lang_has-member a owl:ObjectProperty, owl:InverseFunctionalProperty, owl:IrreflexiveProperty ;
+  pg:id "lang.has-member" ;
+  skos:prefLabel "has member"@en ;
+  skos:definition "Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" .
+pg:lang_has-member_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_has-member ; skos:prefLabel "member of"@en .
+pg:swift_extends-type a owl:ObjectProperty ;
+  pg:id "swift.extends-type" ;
+  skos:prefLabel "extends (Swift extension)"@en ;
+  skos:definition "File A contains an `extension B` that adds members or conformances to type B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" .
+pg:swift_expands-to a owl:ObjectProperty ;
+  pg:id "swift.expands-to" ;
+  skos:prefLabel "expands to"@en ;
+  skos:definition "The macro on declaration (or file) A generates declaration B at compile time (attribute `macro`)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" .
+pg:lang_inherits a owl:ObjectProperty, owl:FunctionalProperty, owl:IrreflexiveProperty ;
+  pg:id "lang.inherits" ;
+  skos:prefLabel "inherits from"@en ;
+  skos:definition "Class A's superclass is B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_specializes ;
+  owl:propertyDisjointWith pg:lang_conforms ;
+  pg:acyclic true .
+pg:lang_inherits_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_inherits ; skos:prefLabel "superclass of"@en .
+pg:lang_conforms a owl:ObjectProperty ;
+  pg:id "lang.conforms" ;
+  skos:prefLabel "conforms to"@en ;
+  skos:definition "Type A conforms to protocol B (declared on the type or in any extension of it), or protocol A refines protocol B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_specializes ;
+  owl:propertyDisjointWith pg:lang_inherits .
+pg:lang_conforms_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_conforms ; skos:prefLabel "adopted by"@en .
+pg:lang_overrides a owl:ObjectProperty, owl:IrreflexiveProperty ;
+  pg:id "lang.overrides" ;
+  skos:prefLabel "overrides"@en ;
+  skos:definition "Method A overrides method B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on ;
+  pg:acyclic true .
+pg:lang_overrides_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_overrides ; skos:prefLabel "overridden by"@en .
+pg:lang_references a owl:ObjectProperty ;
+  pg:id "lang.references" ;
+  skos:prefLabel "references type"@en ;
+  skos:definition "Declaration A names type B (annotation, generic argument, static member access, cast)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_instantiates a owl:ObjectProperty ;
+  pg:id "lang.instantiates" ;
+  skos:prefLabel "instantiates"@en ;
+  skos:definition "Code in A constructs an instance of B (calls one of its initializers)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_calls a owl:ObjectProperty ;
+  pg:id "lang.calls" ;
+  skos:prefLabel "calls function"@en ;
+  skos:definition "Code in A calls function or method B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_reads a owl:ObjectProperty ;
+  pg:id "lang.reads" ;
+  skos:prefLabel "reads property"@en ;
+  skos:definition "Code in A reads property B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_writes a owl:ObjectProperty ;
+  pg:id "lang.writes" ;
+  skos:prefLabel "writes property"@en ;
+  skos:definition "Code in A assigns property B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_has-type a owl:ObjectProperty ;
+  pg:id "lang.has-type" ;
+  skos:prefLabel "has type"@en ;
+  skos:definition "Property A is declared with (or initialised to) type B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_references .
+pg:lang_exports a owl:ObjectProperty ;
+  pg:id "lang.exports" ;
+  skos:prefLabel "exports"@en ;
+  skos:definition "Module A makes declaration B part of its interface: other modules can use it. The member-level contract an SDK port goes by: types, methods, initializers, subscripts, properties and enum cases."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  skos:scopeNote "Swift: effective access public or open, with every enclosing type exported. A member without a modifier takes its extension's access (public extension); enum cases and protocol requirements take their type's. Not exported: internal, fileprivate, private, package (visible inside its package only), @usableFromInline internal. Objective-C: declared in a header a framework or library target installs as Public (Xcode header attribute, or under SwiftPM's publicHeadersPath, default include/); declarations only in .m files or in project / private headers are not. Objective-C members are nodes only with an index; without one, only types are listed."@en .
+pg:lang_imports a owl:ObjectProperty ;
+  pg:id "lang.imports" ;
+  skos:prefLabel "imports"@en ;
+  skos:definition "File A imports module B."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:ios_swiftui_body-child a owl:ObjectProperty ;
+  pg:id "ios.swiftui.body-child" ;
+  skos:prefLabel "body child"@en ;
+  skos:definition "SwiftUI view or view modifier A constructs view B in its body (or in a @ViewBuilder member it calls)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_renders .
+pg:ios_uikit_add-subview a owl:ObjectProperty ;
+  pg:id "ios.uikit.add-subview" ;
+  skos:prefLabel "adds subview"@en ;
+  skos:definition "UIKit type A adds an instance of view B to its hierarchy (addSubview, addArrangedSubview, insertSubview) or holds it as a view-typed stored subview."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_renders .
+pg:ios_uikit_add-child a owl:ObjectProperty ;
+  pg:id "ios.uikit.add-child" ;
+  skos:prefLabel "embeds child controller"@en ;
+  skos:definition "View controller A embeds view controller B (addChild, viewControllers of a container)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_renders .
+pg:ios_uikit_registers-cell a owl:ObjectProperty ;
+  pg:id "ios.uikit.registers-cell" ;
+  skos:prefLabel "registers cell"@en ;
+  skos:definition "A registers or dequeues cell / reusable view class B for a table or collection."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_renders .
+pg:ios_swiftui_hosts-root-view a owl:ObjectProperty ;
+  pg:id "ios.swiftui.hosts-root-view" ;
+  skos:prefLabel "hosts SwiftUI root view"@en ;
+  skos:definition "Code in A creates a UIHostingController (or subclass) whose rootView is SwiftUI view B; or hosting-controller subclass A is generic over B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_renders .
+pg:ios_swiftui_wraps-uikit a owl:ObjectProperty ;
+  pg:id "ios.swiftui.wraps-uikit" ;
+  skos:prefLabel "wraps UIKit"@en ;
+  skos:definition "Representable A returns UIKit view or controller B from makeUIView / makeUIViewController."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_renders .
+pg:ios_ib_custom-class a owl:ObjectProperty ;
+  pg:id "ios.ib.custom-class" ;
+  skos:prefLabel "IB custom class"@en ;
+  skos:definition "Storyboard scene / xib object A is an instance of class B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" .
+pg:ios_ib_outlet a owl:ObjectProperty ;
+  pg:id "ios.ib.outlet" ;
+  skos:prefLabel "outlet type"@en ;
+  skos:definition "Type A has an @IBOutlet of type B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_binds .
+pg:ios_uikit_target-action a owl:ObjectProperty ;
+  pg:id "ios.uikit.target-action" ;
+  skos:prefLabel "target-action"@en ;
+  skos:definition "Control or recognizer A (a stored property, or the type itself) sends events to handler B through target-action (addTarget(_:action:for:), a target / action initializer, #selector)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_handles-event .
+pg:ios_swiftui_button-action a owl:ObjectProperty ;
+  pg:id "ios.swiftui.button-action" ;
+  skos:prefLabel "button action"@en ;
+  skos:definition "SwiftUI view A has a Button whose action is method B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_handles-event .
+pg:ios_ib_action a owl:ObjectProperty ;
+  pg:id "ios.ib.action" ;
+  skos:prefLabel "storyboard action"@en ;
+  skos:definition "Control A, wired in a storyboard or xib (the outlet property that holds it, or the control element itself), sends an event to @IBAction method B. When no wiring is found, A is the type that declares the action."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_handles-event .
+pg:ios_swiftui_registers-route a owl:ObjectProperty ;
+  pg:id "ios.swiftui.registers-route" ;
+  skos:prefLabel "registers route"@en ;
+  skos:definition "View A registers a navigationDestination for route type B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_registers-route .
+pg:ios_notification_posts a owl:ObjectProperty ;
+  pg:id "ios.notification.posts" ;
+  skos:prefLabel "posts notification"@en ;
+  skos:definition "Code in A posts notification B through NotificationCenter."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_emits .
+pg:ios_notification_observes a owl:ObjectProperty ;
+  pg:id "ios.notification.observes" ;
+  skos:prefLabel "observes notification"@en ;
+  skos:definition "Code in A observes notification B (addObserver, publisher(for:), notifications(named:))."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_subscribes .
+pg:ios_swiftui_scene-root a owl:ObjectProperty ;
+  pg:id "ios.swiftui.scene-root" ;
+  skos:prefLabel "scene root"@en ;
+  skos:definition "App or Scene A shows view B as a WindowGroup / Window / DocumentGroup root."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_hosts .
+pg:ios_swiftui_tab a owl:ObjectProperty ;
+  pg:id "ios.swiftui.tab" ;
+  skos:prefLabel "tab"@en ;
+  skos:definition "View A's TabView shows view B as a tab."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_hosts .
+pg:ios_swiftui_stack-root a owl:ObjectProperty ;
+  pg:id "ios.swiftui.stack-root" ;
+  skos:prefLabel "navigation stack root"@en ;
+  skos:definition "View A's NavigationStack / NavigationView / NavigationSplitView shows view B as its root or a column."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_hosts .
+pg:ios_uikit_root a owl:ObjectProperty ;
+  pg:id "ios.uikit.root" ;
+  skos:prefLabel "UIKit root"@en ;
+  skos:definition "A sets view controller B as a window root, a navigation controller's root (init(rootViewController:), setViewControllers) or a tab bar controller's tab."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_hosts .
+pg:ios_swiftui_navigation-link a owl:ObjectProperty ;
+  pg:id "ios.swiftui.navigation-link" ;
+  skos:prefLabel "NavigationLink"@en ;
+  skos:definition "View A has a NavigationLink whose destination constructs view B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_swiftui_navigation-destination a owl:ObjectProperty ;
+  pg:id "ios.swiftui.navigation-destination" ;
+  skos:prefLabel "navigationDestination"@en ;
+  skos:definition "View A registers .navigationDestination whose content constructs view B (for a route type, isPresented or item)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_swiftui_route-push a owl:ObjectProperty ;
+  pg:id "ios.swiftui.route-push" ;
+  skos:prefLabel "pushes route value"@en ;
+  skos:definition "Code in A pushes a route value (`router.navigate(to: .detail(x))`, `path.append(.settings)`) whose case the registered navigationDestination(for:) builds as view B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_swiftui_sheet a owl:ObjectProperty ;
+  pg:id "ios.swiftui.sheet" ;
+  skos:prefLabel "sheet"@en ;
+  skos:definition "View A presents view B with .sheet."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_swiftui_full-screen-cover a owl:ObjectProperty ;
+  pg:id "ios.swiftui.full-screen-cover" ;
+  skos:prefLabel "fullScreenCover"@en ;
+  skos:definition "View A presents view B with .fullScreenCover."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_swiftui_popover a owl:ObjectProperty ;
+  pg:id "ios.swiftui.popover" ;
+  skos:prefLabel "popover"@en ;
+  skos:definition "View A presents view B with .popover (or .inspector)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_uikit_push a owl:ObjectProperty ;
+  pg:id "ios.uikit.push" ;
+  skos:prefLabel "push"@en ;
+  skos:definition "Code in A pushes view controller B (pushViewController, show(_:sender:)). B may be an Apple system screen (external)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_uikit_present a owl:ObjectProperty ;
+  pg:id "ios.uikit.present" ;
+  skos:prefLabel "present"@en ;
+  skos:definition "Code in A presents view controller B modally (present(_:animated:)). B may be an Apple system screen (external: mail composer, share sheet, Safari, Apple Pay)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_uikit_show-detail a owl:ObjectProperty ;
+  pg:id "ios.uikit.show-detail" ;
+  skos:prefLabel "show detail"@en ;
+  skos:definition "Code in A shows view controller B as split detail (showDetailViewController)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_uikit_present-dialog a owl:ObjectProperty ;
+  pg:id "ios.uikit.present-dialog" ;
+  skos:prefLabel "present alert"@en ;
+  skos:definition "Code in A presents a UIAlertController (or subclass B)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_presents-dialog .
+pg:ios_ib_segue a owl:ObjectProperty ;
+  pg:id "ios.ib.segue" ;
+  skos:prefLabel "storyboard segue"@en ;
+  skos:definition "Storyboard scene (or its class) A has a segue to scene / class B (kind show, presentation, popover, showDetail, custom, embed excluded)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_ib_unwind a owl:ObjectProperty ;
+  pg:id "ios.ib.unwind" ;
+  skos:prefLabel "unwind segue"@en ;
+  skos:definition "Controller A performs a storyboard unwind segue (from code with performSegue(withIdentifier:), or from a control in its scene) that returns to controller B, which declares the unwind action."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-back .
+pg:ios_uikit_dismiss a owl:ObjectProperty ;
+  pg:id "ios.uikit.dismiss" ;
+  skos:prefLabel "dismiss / pop"@en ;
+  skos:definition "Controller A dismisses or pops itself (dismiss(animated:), popViewController, popToRootViewController); B is a controller the graph knows shows A."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-back .
+pg:ios_swiftui_dismiss a owl:ObjectProperty ;
+  pg:id "ios.swiftui.dismiss" ;
+  skos:prefLabel "dismiss action"@en ;
+  skos:definition "View A calls its dismiss environment action (@Environment(\\.dismiss), presentationMode.wrappedValue.dismiss()); B is a view the graph knows shows A."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-back .
+pg:ios_uikit_delegate-wired a owl:ObjectProperty ;
+  pg:id "ios.uikit.delegate-wired" ;
+  skos:prefLabel "delegate wired"@en ;
+  skos:definition "A is assigned as the delegate, data source or similar of an object of type B (`tableView.delegate = self`, `[searchBar setDelegate:self]`), so B calls back A. B may be an Apple type (UITableView) or a project type."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_receives-callbacks .
+pg:ios_uikit_declares-delegate a owl:ObjectProperty ;
+  pg:id "ios.uikit.declares-delegate" ;
+  skos:prefLabel "declares delegate"@en ;
+  skos:definition "Project type A declares a delegate / data source property whose type is protocol B: A calls back whatever implements B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:ios_uses-entitlement a owl:ObjectProperty ;
+  pg:id "ios.uses-entitlement" ;
+  skos:prefLabel "uses entitled identifier"@en ;
+  skos:definition "Code in A names an identifier the app is entitled to (attribute `identifier`): an app group, keychain access group or iCloud container from entitlement B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:ios_io_network a owl:ObjectProperty ;
+  pg:id "ios.io.network" ;
+  skos:prefLabel "network I/O"@en ;
+  skos:definition "Code in A uses a networking API B (URLSession, Alamofire, Apollo, Moya, NWConnection, web sockets)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_performs-io .
+pg:ios_io_database a owl:ObjectProperty ;
+  pg:id "ios.io.database" ;
+  skos:prefLabel "database I/O"@en ;
+  skos:definition "Code in A uses a database API B (Core Data context / fetch requests, SwiftData ModelContext / @Query, GRDB, Realm, SQLite, FMDB)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_performs-io .
+pg:ios_io_key-value a owl:ObjectProperty ;
+  pg:id "ios.io.key-value" ;
+  skos:prefLabel "key-value store I/O"@en ;
+  skos:definition "Code in A reads or writes a key-value store B (UserDefaults, @AppStorage, NSUbiquitousKeyValueStore)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_performs-io .
+pg:ios_io_keychain a owl:ObjectProperty ;
+  pg:id "ios.io.keychain" ;
+  skos:prefLabel "keychain I/O"@en ;
+  skos:definition "Code in A reads or writes the keychain B (SecItem* functions, keychain wrapper libraries)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_performs-io .
+pg:ios_io_file a owl:ObjectProperty ;
+  pg:id "ios.io.file" ;
+  skos:prefLabel "file I/O"@en ;
+  skos:definition "Code in A uses the file system through B (FileManager, FileHandle)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_performs-io .
+pg:ios_ib_embed a owl:ObjectProperty ;
+  pg:id "ios.ib.embed" ;
+  skos:prefLabel "storyboard embed"@en ;
+  skos:definition "Storyboard scene A embeds scene B (embed segue, relationship segue rootViewController / viewControllers)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_hosts .
+pg:ios_swiftui_owns-state-object a owl:ObjectProperty ;
+  pg:id "ios.swiftui.owns-state-object" ;
+  skos:prefLabel "owns @StateObject"@en ;
+  skos:definition "View A owns ObservableObject B through @StateObject."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_owns-state .
+pg:ios_swiftui_state-observable a owl:ObjectProperty ;
+  pg:id "ios.swiftui.state-observable" ;
+  skos:prefLabel "owns @State object"@en ;
+  skos:definition "View A owns @Observable object B through @State."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_owns-state .
+pg:ios_swiftui_observes-object a owl:ObjectProperty ;
+  pg:id "ios.swiftui.observes-object" ;
+  skos:prefLabel "observes @ObservedObject"@en ;
+  skos:definition "View A observes ObservableObject B through @ObservedObject or @Bindable."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_observes-state .
+pg:ios_swiftui_reads-environment-object a owl:ObjectProperty ;
+  pg:id "ios.swiftui.reads-environment-object" ;
+  skos:prefLabel "reads @EnvironmentObject"@en ;
+  skos:definition "View A reads ObservableObject B from the environment."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_injects .
+pg:ios_swiftui_environment-type a owl:ObjectProperty ;
+  pg:id "ios.swiftui.environment-type" ;
+  skos:prefLabel "reads @Environment(T.self)"@en ;
+  skos:definition "View A reads @Observable object B from the environment by type."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_injects .
+pg:ios_swiftui_provides-environment a owl:ObjectProperty ;
+  pg:id "ios.swiftui.provides-environment" ;
+  skos:prefLabel "provides environment"@en ;
+  skos:definition "Code in A injects an instance of B into the environment (.environment(obj) / .environmentObject(obj))."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_provides .
+pg:ios_uikit_holds-view-model a owl:ObjectProperty ;
+  pg:id "ios.uikit.holds-view-model" ;
+  skos:prefLabel "holds view model"@en ;
+  skos:definition "View controller or UIView A stores B (a non-UI project type named *ViewModel / *Presenter / *Store, or held as `viewModel`) in a stored property it creates or receives at init."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_owns-state .
+pg:ios_init-injection a owl:ObjectProperty ;
+  pg:id "ios.init-injection" ;
+  skos:prefLabel "initializer injection"@en ;
+  skos:definition "Type A receives B as an initializer parameter and stores it."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_injects .
+pg:ios_tca_dependency a owl:ObjectProperty ;
+  pg:id "ios.tca.dependency" ;
+  skos:prefLabel "@Dependency"@en ;
+  skos:definition "Reducer A reads dependency client B through @Dependency."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_injects .
+pg:ios_tca_scope a owl:ObjectProperty ;
+  pg:id "ios.tca.scope" ;
+  skos:prefLabel "TCA scope"@en ;
+  skos:definition "Reducer A composes child reducer B (Scope, ifLet, forEach, .reducer)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:ios_tca_store-of a owl:ObjectProperty ;
+  pg:id "ios.tca.store-of" ;
+  skos:prefLabel "TCA store"@en ;
+  skos:definition "View A holds a Store / StoreOf of reducer B."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_observes-state .
+pg:ios_swiftui_on-open-url a owl:ObjectProperty ;
+  pg:id "ios.swiftui.on-open-url" ;
+  skos:prefLabel "onOpenURL"@en ;
+  skos:definition "View / scene A handles opened URLs with .onOpenURL (or .onContinueUserActivity)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_handles-deeplink .
+pg:ios_uikit_open-url-delegate a owl:ObjectProperty ;
+  pg:id "ios.uikit.open-url-delegate" ;
+  skos:prefLabel "openURL delegate"@en ;
+  skos:definition "App / scene delegate A implements application(_:open:options:) / scene(_:openURLContexts:) / continue userActivity."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_handles-deeplink .
+pg:ios_manifest_root a owl:ObjectProperty ;
+  pg:id "ios.manifest.root" ;
+  skos:prefLabel "Info.plist root"@en ;
+  skos:definition "Target A's Info.plist names type or storyboard scene B as what it starts with: NSExtensionPrincipalClass, the scene delegate class, or the main storyboard's initial scene."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_hosts .
+pg:ios_arch_navigates-via-call a owl:ObjectProperty ;
+  pg:id "ios.arch.navigates-via-call" ;
+  skos:prefLabel "navigates through a call"@en ;
+  skos:definition "UI type or coordinator A calls a function (of a coordinator, router or helper, up to two call hops away; calls inside the helper's own type do not count as hops) that pushes or presents screen B. The evidence is A's call site."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_navigates-to .
+pg:ios_arch_calls a owl:ObjectProperty ;
+  pg:id "ios.arch.calls" ;
+  skos:prefLabel "role calls role"@en ;
+  skos:definition "Code of project type A (methods, initializers, properties, members rolled up) calls or constructs project type B, and both carry a platform role (a framework construct or an iOS architectural role). The platform reading of source-level calls; only where no more specific platform edge links A to B."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_calls .
+pg:ios_arch_uses a owl:ObjectProperty ;
+  pg:id "ios.arch.uses" ;
+  skos:prefLabel "role uses role"@en ;
+  skos:definition "Code of project type A references project type B (a property type, an annotation, a read or write) without calling it, and both carry a platform role. Only where no call or more specific platform edge links A to B."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_depends-on .
+pg:ios_arch_specializes a owl:ObjectProperty ;
+  pg:id "ios.arch.specializes" ;
+  skos:prefLabel "role specializes role"@en ;
+  skos:definition "Project type A subclasses or conforms to project type B, and both carry a platform role (a screen built on a base screen, a service implementing a service protocol)."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_extends .
+pg:ios_arch_coordinator-starts a owl:ObjectProperty ;
+  pg:id "ios.arch.coordinator-starts" ;
+  skos:prefLabel "coordinator starts"@en ;
+  skos:definition "Coordinator A creates and starts child coordinator B."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_depends-on .

@@ -93,3 +93,16 @@ describe("PG-006 relation axioms and rigidity are ontology data", () => {
     for (const c of ALL_CONCEPTS) for (const p of c.parents) expect(rigidityOf(c.id) === "rigid" && rigidityOf(p) === "anti-rigid").toBe(false);
   });
 });
+
+import { ontologyTurtle } from "../src/ontology/export.js";
+describe("OWL 2 / SKOS / PROV-O export", () => {
+  it("declares every concept as a class and every relationship as a property, with the axioms", () => {
+    const ttl = ontologyTurtle();
+    for (const c of ALL_CONCEPTS) expect(ttl).toContain(`pg:id ${JSON.stringify(c.id)}`);
+    for (const r of ALL_RELS) expect(ttl).toContain(`pg:id ${JSON.stringify(r.id)}`);
+    expect(ttl).toMatch(/pg:lang_inherits a owl:ObjectProperty, owl:FunctionalProperty, owl:IrreflexiveProperty/);
+    expect(ttl).toMatch(/owl:propertyDisjointWith pg:lang_conforms/);
+    expect(ttl).toMatch(/pg:derivedFrom a owl:ObjectProperty ; rdfs:subPropertyOf prov:wasDerivedFrom/);
+    expect(ttl).not.toMatch(/rdfs:domain pg:(app|ios|swift)_/); // endpoint labels are expectations, never domains
+  });
+});

@@ -401,7 +401,7 @@ Closure answers follow the relationships whose axioms say they compose (`transit
 
 ## 11. Extending
 
-- **New concept or relationship.** Add it to `src/ontology/` with a definition, detection routes, valid endpoints and classifiers. `npm test` validates. `portage-graph docs` regenerates the catalogs.
+- **New concept or relationship.** Add it to `src/ontology/` with a definition, detection routes, valid endpoints and classifiers. `npm test` validates. `portage-graph docs` regenerates the catalogs and `docs/ontology.ttl`, the same ontology in OWL 2 (Turtle) with SKOS labels and definitions and the claim model in PROV-O terms (a claim is a `prov:Entity` attributed to a classifier, `derivedFrom` is `prov:wasDerivedFrom`). Concepts become classes (`excludes` → `owl:disjointWith`), relationships object properties with their characteristics; acyclicity and rigidity are annotations, and endpoint labels are not asserted as domains (a reasoner would read them as entailments). Checked 2026-12-01 with rdflib and an OWL 2 RL closure (owlrl): 3,144 triples, no dangling references, no unsatisfiable class.
 - **New framework.** Add rows to `src/ios/frameworks.ts` (external type → module, kind, concepts, supertypes). App-private UI frameworks belong in a user table, not built in.
 - **New classifier.** Add a catalog entry (group, method, inputs, completeness, limitations), list it on the concepts and relationships it may emit, and implement it in its pack (`Classifier<IosFacts>` for iOS). A plugin passed in `BuildOptions.classifiers` reads every active pack's facts by platform id. It is reconciled with the built-ins and never overrides them silently.
 - **New platform.** A `PlatformPack` (`src/platform/pack.ts`) carries everything platform-specific a build needs:

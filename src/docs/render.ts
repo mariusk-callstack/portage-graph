@@ -3,6 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLASSIFIERS } from "../classifiers/catalog.js";
+import { ontologyTurtle } from "../ontology/export.js";
 import { ARTIFACT_KINDS, axiomsOf, CONCEPTS, rigidityOf, type Concept, LAYERS, type Layer, ONTOLOGY_VERSION, RELATIONSHIPS, RELATIONSHIP_MAPPINGS, type RelationshipType, UNIFICATION_RULES, conceptDescendants, emissionsOf, familyOf, relationshipAncestors, relationshipDescendants, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
 
 interface Emission { apps: string[]; labels: Record<string, Record<string, number>>; relationships: Record<string, Record<string, number>> }
@@ -174,9 +175,11 @@ export function renderDocs(dir: string, emissionPath?: string): string[] {
   const path = emissionPath ?? join(process.cwd(), "eval", "emission.json");
   const em = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Emission) : undefined;
   mkdirSync(dir, { recursive: true });
-  const files = [join(dir, "ONTOLOGY.md"), join(dir, "CLASSIFIERS.md")];
+  const files = [join(dir, "ONTOLOGY.md"), join(dir, "CLASSIFIERS.md"), join(dir, "ontology.ttl")];
   writeFileSync(files[0]!, ontologyDoc(em));
   writeFileSync(files[1]!, classifierDoc(em));
+  // the same ontology in OWL 2 / SKOS / PROV-O (Turtle), for Protégé, reasoners and other RDF tools
+  writeFileSync(files[2]!, ontologyTurtle());
   return files;
 }
 
