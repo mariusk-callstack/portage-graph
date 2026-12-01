@@ -8,11 +8,80 @@ import { ensureExternal, stringTable, type IosFacts } from "../extract.js";
 import { ev } from "./structure.js";
 import { findMember, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
 import { parseSelector } from "./events.js";
-import { objcSites } from "./objc-index.js";
+import { objcSites, swiftNameOf } from "./objc-index.js";
+import { externalType, guessModule } from "../frameworks.js";
 import type { TypeSym } from "../symbols.js";
 import type { SArg, SSite } from "../syntax/types.js";
 
 type Ctx = ClassifierContext<IosFacts>;
+
+/** Swift `viewDidAppear(_:)` / `load(url:)` as an Objective-C selector (viewDidAppear:, loadWithUrl:). */
+function objcSelector(name: string, labels?: string): string {
+  const ls = (labels ?? "").split(":").filter((x, i, a) => i < a.length - 1);
+  if (!ls.length) return name;
+  return ls.map((l, i) => (i === 0 ? (l === "_" ? `${name}:` : `${name}With${l[0]!.toUpperCase()}${l.slice(1)}:`) : `${l === "_" ? "" : l}:`)).join("");
+}
+/**
+ * Method swizzling (method_exchangeImplementations, class_replaceMethod, method_setImplementation), in Objective-C and
+ * Swift: the code that swizzles → the method whose implementation it replaces (a project method, or an SDK method by
+ * class and selector), with the replacing selector. A class or selector known only at run time is an explicit unknown.
+ */
+function swizzling(ctx: Ctx, objc: ReturnType<typeof objcSites>) {
+  const facts = ctx.facts;
+  const { sym } = facts;
+  const external = (cls: string, sel: string, classSide: boolean) => {
+    const name = `${swiftNameOf(cls)}.${classSide ? "+" : ""}${sel}`;
+    const mod = externalType(cls)?.module ?? externalType(swiftNameOf(cls))?.module ?? guessModule(cls);
+    const id = ids.external(mod, name);
+    if (!ctx.nodes.has(id)) ctx.nodes.add({ id, kind: "external", name, module: mod, declKind: "func" });
+    return id;
+  };
+  const target = (cls: string | undefined, sel: string, classSide: boolean): string | undefined => {
+    if (!cls) return undefined;
+    const project = objc.unique(cls);
+    if (project) return objc.method(cls, sel, classSide);
+    return /^(UI|NS|AV|WK|MK|CA|PH|SK|CL|UN)[A-Z]/.test(cls) || externalType(cls) ? external(cls, sel, classSide) : undefined;
+  };
+  const emit = (src: string, e: ReturnType<typeof ev>, how: string, original: { cls?: string; sel: string; classSide: boolean } | undefined, replacement?: string) => {
+    if (!ctx.nodes.has(src)) return;
+    const t = original ? target(original.cls, original.sel, original.classSide) : undefined;
+    if (t && ctx.nodes.has(t)) ctx.edge(src, "objc.swizzles", t, 0.9, [e], { attrs: { how, ...(replacement ? { with: replacement } : {}) } });
+    else ctx.label(src, "swift.dynamic-reference", 1, [e], { attrs: { kind: "swizzled method", ...(original ? { name: `${original.cls ? `${original.cls}.` : ""}${original.sel}` } : {}), resolved: false } });
+  };
+  for (const s of facts.objcRuntime) if (s.kind === "swizzle") emit(objc.source(s), ev(s.file, s.line, s.construct, s.original?.sel), s.how!, s.original, s.replacement?.sel);
+  // Swift: `let o = class_getInstanceMethod(UIViewController.self, #selector(UIViewController.viewDidAppear(_:)))` … `method_exchangeImplementations(o, s)`
+  for (const [file, f] of facts.files) {
+    const getters = f.sites.filter((s) => s.callee === ".class_getInstanceMethod" || s.callee === ".class_getClassMethod");
+    if (!getters.length) continue;
+    const methodOf = (text: string | undefined, d: number, line: number): { cls?: string; sel: string; classSide: boolean } | undefined => {
+      const t = text?.trim().replace(/!$/, "");
+      if (!t) return undefined;
+      const b = /^[a-z_]\w*$/i.test(t) ? f.bindings.filter((x) => x.d === d && x.n === t && x.l <= line).at(-1) : undefined;
+      const g = getters.find((x) => x.d === d && (b ? x.l === b.l : t.startsWith("class_get") && x.l === line));
+      if (!g) return undefined;
+      const sel = parseSelector(g.args[1]?.text ?? "");
+      if (!sel) return undefined;
+      const clsText = /^([A-Z][\w.]*)\.self$/.exec(g.args[0]?.text.trim() ?? "")?.[1] ?? sel.type;
+      const r = clsText ? sym.resolveTypeText(clsText, file, d) : undefined;
+      const ty = r && !r.external ? sym.typeById.get(r.id) : undefined;
+      const cls = ty?.name ?? clsText?.split(".").pop();
+      return { ...(cls ? { cls } : {}), sel: objcSelector(sel.name, sel.labels), classSide: g.callee === ".class_getClassMethod" };
+    };
+    for (const s of f.sites) {
+      if (s.callee !== ".method_exchangeImplementations" && s.callee !== ".method_setImplementation" && s.callee !== ".class_replaceMethod") continue;
+      const src = sourceOf(facts, file, s.d);
+      const e = ev(file, s, s.callee.slice(1));
+      if (s.callee === ".class_replaceMethod") {
+        const sel = parseSelector(s.args[1]?.text ?? "");
+        const cls = /^([A-Z][\w.]*)\.self$/.exec(s.args[0]?.text.trim() ?? "")?.[1];
+        emit(src, e, "replace", sel ? { ...(cls ? { cls } : {}), sel: objcSelector(sel.name, sel.labels), classSide: false } : undefined);
+        continue;
+      }
+      const a = methodOf(s.args[0]?.text, s.d, s.l), b = s.callee === ".method_exchangeImplementations" ? methodOf(s.args[1]?.text, s.d, s.l) : undefined;
+      emit(src, e, s.callee === ".method_exchangeImplementations" ? "exchange" : "set", a, b?.sel);
+    }
+  }
+}
 
 /** A Swift call that performs a selector later: the selector argument and the object it is performed on. */
 function performSite(s: SSite): { selector: SArg; receiver?: string; label: string } | undefined {
@@ -87,6 +156,7 @@ export const dynamicReferences: Classifier<IosFacts> = {
     }
     // Objective-C: performSelector:… on a receiver, NSTimer / NSThread targets
     const objc = objcSites(facts);
+    swizzling(ctx, objc);
     for (const s of facts.objcRuntime) {
       if (s.kind !== "perform") continue;
       const src = objc.source(s);

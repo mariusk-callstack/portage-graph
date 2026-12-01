@@ -484,6 +484,12 @@ describe("end to end on a fixture app (syntax only)", () => {
     // Objective-C without an index has no property nodes: an explicit unknown, never NSObject's property
     expect(r.store.edges("ios.kvo.observes", { from: id("LegacySync") }).length).toBe(0);
   });
+  it("PG-064 swizzling: the method whose implementation is replaced, from Objective-C and Swift", () => {
+    const sw = r.store.edges("objc.swizzles");
+    const to = (t: string) => sw.filter((f) => (f.fact as { object: string }).object === t);
+    expect(to("x:UIKit/UIViewController.viewWillAppear:").map((f) => [(f.fact as { subject: string }).subject, f.attrs?.how, f.attrs?.with])).toEqual([["file:Sources/MiniApp/Legacy/LegacySync.m", "exchange", "legacy_viewWillAppear:"]]);
+    expect(to("x:UIKit/UIViewController.viewDidAppear:").map((f) => [f.attrs?.how, f.attrs?.with])).toEqual([["exchange", "tracked_viewDidAppear:"]]);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);
