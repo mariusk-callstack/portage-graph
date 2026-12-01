@@ -69,6 +69,15 @@ final class FormController: UIViewController, PickerDelegate, UITableViewDataSou
     func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell { UITableViewCell() }
 }
 
+// a view made its own delegate: the class declaring the property calls it back
+final class SearchField: UITextField, UITextFieldDelegate {
+    override init(frame: CGRect) {
+        super.init(frame: frame)
+        self.delegate = self
+    }
+    required init?(coder: NSCoder) { nil }
+}
+
 // I/O facilities
 final class SettingsStore {
     func save(_ v: Bool) { UserDefaults.standard.set(v, forKey: "k") }

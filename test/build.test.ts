@@ -317,6 +317,12 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("FormController", "ios.uikit.delegate-wired", "PickerController")).toBe(true);
     expect(r.graph.edges().some((e) => e.type === "ios.uikit.delegate-wired" && e.source === id("FormController") && e.target.endsWith("/UITableView"))).toBe(true);
     expect(edge("PickerController", "ios.uikit.declares-delegate", "PickerDelegate")).toBe(true);
+    // PG-020: made its own delegate (Swift and Objective-C) the class declaring the property calls it back; an
+    // Objective-C instance variable declared in the header names its class
+    const wired = (from: string, to: string) => r.graph.edges().some((e) => e.type === "ios.uikit.delegate-wired" && e.source === id(from) && e.target.endsWith(`/${to}`));
+    expect(wired("SearchField", "UITextField")).toBe(true);
+    expect(wired("LegacySplitController", "UISplitViewController")).toBe(true);
+    expect(wired("LegacyFormController", "UITextField")).toBe(true);
     const io = (type: string, ext: string) => r.graph.edges().find((e) => e.type === type && e.source === id("SettingsStore") && e.target.endsWith(`/${ext}`));
     expect(io("ios.io.key-value", "UserDefaults")?.attrs?.access).toBe("read-write");
     expect(io("ios.io.network", "URLSession")).toBeDefined();

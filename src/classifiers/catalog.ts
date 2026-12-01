@@ -233,9 +233,9 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.delegate.wiring", name: "Delegate wiring", purpose: "Delegate / data-source assignments (`tableView.delegate = self`, Objective-C `self.x.delegate = self` and `setDelegate:`): the assigned object's type calls back the delegate; delegate properties typed by a protocol.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["assignment sites", "local bindings", "stored properties", "Objective-C delegate assignments"], labels: ["ios.uikit.view-controller"], relationships: [] },
-    strategy: "AST", alternatives: [{ strategy: "index", note: "the index records the delegate property's setter reference at the assignment" }], reliability: "high",
-    limitations: ["The receiver's type must be named by a local, parameter, property or a known inherited UIKit property; Objective-C receivers by a property, instance variable or local declaration."], status: "implemented",
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["assignment sites", "local bindings", "stored properties", "Objective-C delegate assignments", "index occurrences"], labels: ["ios.uikit.view-controller"], relationships: ["lang.inherits"] },
+    strategy: "hybrid", alternatives: [], reliability: "high",
+    limitations: ["Without index data the receiver's type must be named by a local, parameter, property or a known inherited UIKit property (Objective-C: a property, instance variable or local declaration); the index names it from the property occurrence at the assignment (its receiver, else the class declaring the property). A type made its own delegate is wired to the class declaring the property."], status: "implemented",
   },
   {
     id: "ios.io.facilities", name: "I/O facilities", purpose: "The networking, database, key-value, keychain and file APIs a type references directly (from the index's references to SDK and package types), with read / write from the calls it makes; @AppStorage, @FetchRequest and @Query properties.",
