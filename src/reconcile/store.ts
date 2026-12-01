@@ -1,5 +1,6 @@
 // The claim store: append-only claims, findings reconciled lazily per fact (only facts touched since the last read are
 // recomputed), and ontology constraints applied per node after per-fact fusion.
+import { createHash } from "node:crypto";
 import { factKey, isTrusted, parseCondition, type Claim, type EdgeFact, type Fact, type Finding, type LabelFact } from "../model/claims.js";
 import { conceptAncestors, excludes, relationship, RELATIONSHIPS, relationshipAncestors } from "../ontology/index.js";
 import { MARGIN, reconcileFact } from "./reconcile.js";
@@ -26,6 +27,22 @@ export class ClaimStore {
   private edgeKeysByObject = new Map<string, Set<string>>();
   private edgeKeysByType = new Map<string, Set<string>>();
   private claimCount = 0;
+  private claimIds = new Set<string>();
+
+  /**
+   * A claim's id is a hash of what makes it one claim (its fact, classifier and polarity), not its insertion number: a
+   * rebuild after a one-file edit gives every unchanged claim the same id, so nodes and edges that cite unchanged
+   * claims are unchanged in the delta (insertion numbers shifted every later claim: one added function updated 6,690
+   * nodes and 28,418 edges in NetNewsWire). A (practically impossible) hash collision gets a suffix.
+   */
+  private claimId(key: string, classifier: string, polarity: string): string {
+    this.claimCount++;
+    const base = `c${createHash("sha1").update(`${key}\u0000${classifier}\u0000${polarity}`).digest("base64url").slice(0, 10)}`;
+    let id = base;
+    for (let i = 2; this.claimIds.has(id); i++) id = `${base}-${i}`;
+    this.claimIds.add(id);
+    return id;
+  }
 
   add(c: Omit<Claim, "id">): Claim {
     const key = factKey(c.fact);
@@ -59,7 +76,7 @@ export class ClaimStore {
       this.dirty.add(key);
       return same;
     }
-    const claim: Claim = { ...c, id: `c${++this.claimCount}` };
+    const claim: Claim = { ...c, id: this.claimId(key, c.classifier, c.polarity) };
     list.push(claim);
     this.dirty.add(key);
     return claim;

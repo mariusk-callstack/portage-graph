@@ -41,7 +41,11 @@ export function matchRenames(removed: MaterialNode[], added: MaterialNode[]): { 
 export function diffGraphs(a: WorkspaceGraph, b: WorkspaceGraph, from: number, to: number): GraphDelta {
   const d: GraphDelta = { format: "portage-graph-delta/1", fromRevision: from, toRevision: to, nodes: { added: [], updated: [], removed: [], renamed: [] }, edges: { added: [], updated: [], removed: [] } };
   const removedNodes: MaterialNode[] = [];
-  for (const n of b.nodes()) { const o = a.node(n.id); if (!o) d.nodes.added.push(n); else if (canonical(o) !== canonical(n)) d.nodes.updated.push(n); }
+  // nodes compare as written (labels in label order, as the snapshot writes them): a graph built in memory and the same
+  // graph read back from its snapshot are equal (comparing raw label order made every node with labels reordered
+  // during the build "updated": 3,117 of NetNewsWire's nodes after a one-function edit)
+  const asWritten = (n: MaterialNode): MaterialNode => ({ ...n, labels: [...n.labels].sort((x, y) => x.label.localeCompare(y.label)) });
+  for (const n0 of b.nodes()) { const n = asWritten(n0), o = a.node(n.id); if (!o) d.nodes.added.push(n); else if (canonical(asWritten(o)) !== canonical(n)) d.nodes.updated.push(n); }
   for (const n of a.nodes()) if (!b.node(n.id)) removedNodes.push(n);
   d.nodes.renamed = matchRenames(removedNodes, d.nodes.added);
   const renamedFrom = new Set(d.nodes.renamed.map((x) => x.from)), renamedTo = new Set(d.nodes.renamed.map((x) => x.n.id));
