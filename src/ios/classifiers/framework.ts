@@ -7,6 +7,7 @@ import { ids } from "../../model/nodes.js";
 import { concept } from "../../ontology/index.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { APPLE_MODULES, externalType } from "../frameworks.js";
+import { macOnlyFile } from "../project/project.js";
 import { attrNames, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
 
@@ -64,6 +65,7 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
     if (t.declKind === "protocol" && layer === "L2.framework") continue; // a protocol refining View is not itself a view
     const imports = new Set((files.get(t.file)?.imports ?? []).map((i) => i.m.split(".")[0]!));
     const reached = closure(ctx, t.id);
+    const macOnly = macOnlyFile(ctx.facts.project, t.file);
     const best = new Map<string, Reached>();
     for (const r of reached) {
       // the import check disambiguates a name where it is written; reached through a project supertype, that supertype's
@@ -72,6 +74,8 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
       const ext = externalType(r.name, direct && imports.size ? imports : undefined);
       for (const c of ext?.concepts ?? []) {
         if (concept(c)?.layer !== layer) continue;
+        // a type only macOS targets compile is AppKit code: a UIKit name it reaches is a shared macro's iOS branch
+        if (c.startsWith("ios.uikit.") && macOnly) continue;
         if (layer === "L1.language" && t.declKind === "protocol") continue;
         const prev = best.get(c);
         if (!prev || prev.confidence < r.confidence) best.set(c, r);

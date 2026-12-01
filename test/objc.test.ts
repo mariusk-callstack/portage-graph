@@ -196,3 +196,18 @@ describe("entitlements and intent definitions", () => {
     expect(names).toEqual(["OrderSoupIntent", "OrderSoupIntentHandling", "OrderSoupIntentResponse", "OrderSoupIntentResponseCode", "Soup", "Size"]);
   });
 });
+
+import { macOnlyFile, type ProjectFacts } from "../src/ios/project/project.js";
+describe("PG-033 files only macOS targets compile", () => {
+  it("a file (or a header through its implementation) compiled only by SDKROOT=macosx targets is macOS-only; shared or iOS files are not", () => {
+    const p = {
+      targets: [{ id: "t:mac", sdk: "macosx" }, { id: "t:ios", sdk: "iphoneos" }],
+      fileTargets: new Map([["OSX/Main.m", ["t:mac"]], ["Shared/Base.m", ["t:mac", "t:ios"]], ["Main.swift", ["t:mac"]], ["iOS/Login.m", ["t:ios"]]]),
+    } as unknown as ProjectFacts;
+    expect(macOnlyFile(p, "OSX/Main.h")).toBe(true);
+    expect(macOnlyFile(p, "Main.swift")).toBe(true);
+    expect(macOnlyFile(p, "Shared/Base.h")).toBe(false);
+    expect(macOnlyFile(p, "iOS/Login.h")).toBe(false);
+    expect(macOnlyFile(p, "Unclaimed.h")).toBe(false);
+  });
+});

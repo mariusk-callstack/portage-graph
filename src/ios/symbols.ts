@@ -14,7 +14,7 @@ import { externalType, guessModule } from "./frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, usrKey, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
 import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
-import type { ProjectFacts } from "./project/project.js";
+import { fileTargetIds, macOnlyFile, type ProjectFacts } from "./project/project.js";
 import { isTypeDecl, type SAttr, type SDecl, type SFile } from "./syntax/types.js";
 
 export type DeclKind = "class" | "struct" | "enum" | "protocol" | "actor" | "typealias";
@@ -306,7 +306,14 @@ export class SymbolTable {
     for (const [, g] of groups) {
       const swift = g.filter((t) => t.language === "swift");
       const objcs = g.filter((t) => t.language === "objc");
-      if (objcs.length > 1) { const keep = objcs.find((t) => t.file.endsWith(".h")) ?? objcs[0]!; for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); } objcs.splice(0, objcs.length, keep); }
+      if (objcs.length > 1) {
+        // the header, preferring one a target compiles for a platform other than macOS (a macOS-only declaration of the
+        // same name is AppKit code), then one outside test folders
+        const rank = (t: TypeSym) => (t.file.endsWith(".h") ? 0 : 8) + (macOnlyFile(this.project, t.file) ? 4 : 0) + (fileTargetIds(this.project, t.file).length ? 0 : 2) + (/(^|\/)Tests?\//.test(t.file) ? 1 : 0);
+        const keep = objcs.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+        for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); }
+        objcs.splice(0, objcs.length, keep);
+      }
       const all = [...swift, ...objcs];
       const files = new Set(all.map((t) => t.file));
       for (const t of all) {

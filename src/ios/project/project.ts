@@ -28,6 +28,8 @@ export interface Target {
   packageProducts: string[];
   dependsOnTargets: string[];
   dependsOnProducts: string[];
+  /** Xcode SDKROOT (iphoneos, macosx, watchos, appletvos, xros), the target's or else the project's. */
+  sdk?: string;
   /** For app extensions: the NSExtensionPointIdentifier from the Info.plist. */
   extensionPoint?: string;
   principalClass?: string;
@@ -99,6 +101,10 @@ function parseXcodeproj(root: string, projPath: string, issues: string[]): { tar
   };
   const rel = (p: string) => relative(root, join(projDir, p));
   const targets: Target[] = [];
+  // the project-level SDKROOT, which targets inherit unless they set their own
+  const pobj = Object.values(objects).find((o) => o.isa === "PBXProject");
+  const pcfgs = (((get(pobj?.buildConfigurationList)?.buildConfigurations as string[]) ?? []).map(get));
+  const projectSdk = ((pcfgs.find((c) => c?.name === "Debug") ?? pcfgs[0])?.buildSettings as Record<string, string> | undefined)?.SDKROOT;
   for (const [, o] of Object.entries(objects)) {
     if (o.isa !== "PBXNativeTarget") continue;
     const sources: string[] = [], resources: string[] = [];
@@ -174,6 +180,8 @@ function parseXcodeproj(root: string, projPath: string, issues: string[]): { tar
       dependsOnTargets: ((o.dependencies as string[]) ?? []).map((d) => get(get(d)?.target)?.name as string).filter(Boolean),
       dependsOnProducts: [], urlSchemes: [], ...(headers.length ? { headers } : {}),
     };
+    const sdk = bs.SDKROOT ?? projectSdk;
+    if (sdk && /^[a-z]+$/.test(sdk)) t.sdk = sdk;
     if (infoPlist) t.infoPlist = infoPlist;
     if (ent) t.entitlements = ent;
     (t as Target & { excluded?: Set<string> }).excluded = excluded;
@@ -207,6 +215,19 @@ const PRODUCT_RANK = (t: Target): number => {
   if (p.includes("test")) return 9;
   return 5;
 };
+
+/**
+ * A file only macOS targets compile (Xcode SDKROOT macosx): AppKit code that shares names with UIKit through macros
+ * (`#define CHUIViewController NSViewController` under `#if TARGET_OS_OSX`). A header takes its implementation file's targets.
+ */
+export function macOnlyFile(p: ProjectFacts, file: string): boolean {
+  const ids = fileTargetIds(p, file);
+  return ids.length > 0 && ids.every((id) => p.targets.find((t) => t.id === id)?.sdk === "macosx");
+}
+/** Targets compiling a file; a header takes its implementation file's. */
+export function fileTargetIds(p: ProjectFacts, file: string): string[] {
+  return p.fileTargets.get(file) ?? (/\.h$/.test(file) ? p.fileTargets.get(file.replace(/\.h$/, ".m")) ?? p.fileTargets.get(file.replace(/\.h$/, ".mm")) : undefined) ?? [];
+}
 
 /** Read the whole project structure. `platformFilter` drops targets for other Apple platforms (iOS only). */
 export function readProject(root: string, opts: { exclude?: RegExp } = {}): ProjectFacts {
