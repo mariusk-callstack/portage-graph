@@ -144,6 +144,44 @@
       },
       "notes": {
        "type": "string"
+      },
+      "rigidity": {
+       "type": "string",
+       "enum": [
+        "rigid",
+        "anti-rigid",
+        "derived-query"
+       ]
+      },
+      "axioms": {
+       "type": "object",
+       "properties": {
+        "disjointWith": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "functional": {
+         "type": "boolean"
+        },
+        "inverseFunctional": {
+         "type": "boolean"
+        },
+        "acyclic": {
+         "type": "boolean"
+        },
+        "transitive": {
+         "type": "boolean"
+        },
+        "irreflexive": {
+         "type": "boolean"
+        },
+        "inverse": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
       }
      },
      "required": [
@@ -214,10 +252,7 @@
       },
       "language": {
        "type": "string",
-       "enum": [
-        "swift",
-        "objc"
-       ]
+       "pattern": "^[a-z][a-z0-9+#-]*$"
       },
       "declKind": {
        "type": "string"

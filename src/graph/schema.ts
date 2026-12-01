@@ -90,5 +90,32 @@ export function jsonSchemas(): Record<string, unknown> {
     "graph-line.schema.json": z.toJSONSchema(SnapshotLineSchema),
     "claims-line.schema.json": z.toJSONSchema(ClaimLineSchema),
     "delta-line.schema.json": z.toJSONSchema(DeltaLineSchema),
+    "provenance.context.jsonld": PROVENANCE_CONTEXT,
   };
 }
+
+/**
+ * The snapshot's provenance in W3C PROV-O terms, as a JSON-LD context over the field names the snapshot already uses
+ * (renaming them would break every reader for no gain in meaning): a claim (`c` line) is a prov:Entity attributed to
+ * its classifier (a prov:SoftwareAgent) and derived from the findings it read; a node label or edge (a finding) is
+ * derived from its claims; evidence records are what a claim used; the header's createdAt is when the snapshot was
+ * generated. Applied to a `c`, `n` or `e` line's object, a JSON-LD processor yields PROV-O triples. docs/ontology.ttl
+ * declares pg:Claim, pg:Finding and pg:Classifier with the same mapping. Checked with rdflib: claim, node and edge lines
+ * expand to prov:wasAttributedTo (classifier IRIs), prov:wasDerivedFrom (claim IRIs) and prov:used (evidence).
+ */
+export const PROVENANCE_CONTEXT = {
+  "@context": {
+    "@version": 1.1,
+    pg: "https://portage.dev/ontology#",
+    prov: "http://www.w3.org/ns/prov#",
+    xsd: "http://www.w3.org/2001/XMLSchema#",
+    // claim ids (in claims / derivedFrom) resolve against this base; node and edge ids are plain values (an edge id is
+    // not an IRI), so a reader gives each line's object its own @id
+    "@base": "https://portage.dev/claim/",
+    id: "pg:id",
+    c: { "@id": "pg:claim", "@context": { "@vocab": "https://portage.dev/classifier#", classifier: { "@id": "prov:wasAttributedTo", "@type": "@vocab" }, derivedFrom: { "@id": "prov:wasDerivedFrom", "@type": "@id" }, evidence: { "@id": "prov:used", "@container": "@set" }, confidence: { "@id": "pg:confidence", "@type": "xsd:decimal" }, polarity: "pg:polarity", fact: "pg:fact" } },
+    n: { "@id": "pg:node", "@context": { labels: { "@id": "pg:finding", "@container": "@set", "@context": { "@vocab": "https://portage.dev/classifier#", claims: { "@id": "prov:wasDerivedFrom", "@type": "@id", "@container": "@set" }, classifiers: { "@id": "prov:wasAttributedTo", "@type": "@vocab", "@container": "@set" }, status: "pg:status", confidence: { "@id": "pg:confidence", "@type": "xsd:decimal" } } } } },
+    e: { "@id": "pg:edge", "@context": { "@vocab": "https://portage.dev/classifier#", claims: { "@id": "prov:wasDerivedFrom", "@type": "@id", "@container": "@set" }, classifiers: { "@id": "prov:wasAttributedTo", "@type": "@vocab", "@container": "@set" }, evidence: { "@id": "prov:used", "@container": "@set" }, status: "pg:status", confidence: { "@id": "pg:confidence", "@type": "xsd:decimal" }, source: { "@id": "pg:subject", "@type": "@id" }, target: { "@id": "pg:object", "@type": "@id" } } },
+    h: { "@id": "pg:snapshot", "@context": { createdAt: { "@id": "prov:generatedAtTime", "@type": "xsd:dateTime" } } },
+  },
+} as const;
