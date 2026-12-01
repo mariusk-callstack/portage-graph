@@ -941,7 +941,8 @@ export const uikitNavigation: Classifier<IosFacts> = {
         // function navigates on its caller's behalf, whatever type it belongs to
         const recv = s.base?.replace(/[?!]$/, "");
         if (recv && f.decls[s.d]?.params?.some((p) => p.n === recv)) attrs = { ...attrs, presenter: "parameter" };
-        if (type === "ios.uikit.present" && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
+        // an alert shown with present or showDetailViewController(_:sender:) is a dialog, not a screen
+        if ((type === "ios.uikit.present" || type === "ios.uikit.show-detail") && isAlertArg(file, s, a)) { ctx.edge(src, "ios.uikit.present-dialog", ensureExternal(ctx.nodes, facts.sym, facts.sym.externalId("UIAlertController")), 0.92, [ev(file, s, "present alert", a.text)], { attrs: { fn: sourceOf(facts, file, s.d) } }); return; }
         const flow = () => {
           const vs = [...flowTargets(facts, file, s.d, a, accept, s.l)].filter(([id]) => id !== src && !ctx.hasLabel(id, "ios.uikit.view-controller.alert"));
           for (const [id, c] of vs) ctx.edge(src, type, id, Math.min(conf, vs.length > 1 ? c * 0.85 : c), [ev(file, s, `${s.callee} (value flow)`, sym0.typeById.get(id)?.name)], { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d), via: "value-flow" }, ...(vs.length > 1 ? { conditional: "one of several possible targets" } : {}) });

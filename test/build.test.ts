@@ -114,6 +114,10 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("FlowHomeController", "ios.uikit.push", "OtherFlowController")).toBe(true);
     expect(edge("FlowHomeController", "ios.uikit.push", "CardFlowController")).toBe(false);
   });
+  it("PG-032 an alert shown as a detail is a dialog", () => {
+    expect(r.store.edges("ios.uikit.present-dialog", { from: id("DetailAlertController") }).length).toBe(1);
+    expect(r.store.edges("ios.uikit.show-detail", { from: id("DetailAlertController") }).length).toBe(0);
+  });
   it("PG-030 def-use: closure parameters of signal observers, protocol outputs, element operators, initializer factories", () => {
     // `outputs.showScreen.sink { vc in push(vc) }`: showScreen = tapped.compactMap(factory), factory = screen(for:)
     expect(edge("DefUseListController", "ios.uikit.push", "DefUseDetailController")).toBe(true);
