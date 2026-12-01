@@ -3,7 +3,7 @@
 // their files, modules, product types, configuration files, and the file → module map used for symbol identity.
 import { execFileSync } from "node:child_process";
 import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
-import { basename, dirname, extname, join, relative } from "node:path";
+import { basename, dirname, extname, isAbsolute, join, normalize, relative } from "node:path";
 import { parsePackageManifest } from "./package-manifest.js";
 import { SKIP, walk } from "./walk.js";
 
@@ -152,8 +152,15 @@ function parseXcodeproj(root: string, projPath: string, issues: string[]): { tar
     const bs = (debug?.buildSettings ?? {}) as Record<string, string>;
     const name = o.name as string;
     const vars = { SRCROOT: relative(root, projDir), PROJECT_DIR: relative(root, projDir), TARGET_NAME: name, PRODUCT_NAME: bs.PRODUCT_NAME ?? name, PROJECT_NAME: basename(projPath, ".xcodeproj") };
-    const infoPlist = expand(bs.INFOPLIST_FILE, vars);
-    const ent = expand(bs.CODE_SIGN_ENTITLEMENTS, vars);
+    // a path setting is relative to the project's folder (SRCROOT) unless it starts from a variable that names a folder:
+    // without that, a project nested below the workspace root pointed at the wrong Info.plist / entitlements
+    const settingPath = (v: string | undefined) => {
+      const x = expand(v, vars);
+      if (!x || !v) return x;
+      return /^\$[({][A-Z_]+/.test(v.trim()) || isAbsolute(v) ? normalize(x) : normalize(join(vars.SRCROOT, x));
+    };
+    const infoPlist = settingPath(bs.INFOPLIST_FILE);
+    const ent = settingPath(bs.CODE_SIGN_ENTITLEMENTS);
     const xcconfigs: string[] = [];
     for (const c of cfgs) { const ref = c?.baseConfigurationReference as string | undefined; if (ref) xcconfigs.push(rel(pathOf(ref))); }
     const moduleName = bs.PRODUCT_MODULE_NAME && !bs.PRODUCT_MODULE_NAME.includes("$") ? bs.PRODUCT_MODULE_NAME
