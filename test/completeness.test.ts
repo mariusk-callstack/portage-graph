@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContractViolation, runClassifiers, type Classifier } from "../src/classifiers/contract.js";
+import { runClassifiers, type Classifier } from "../src/classifiers/contract.js";
 import { NodeRegistry } from "../src/model/nodes.js";
 import { ClaimStore } from "../src/reconcile/store.js";
 
@@ -36,8 +36,17 @@ describe("declared completeness", () => {
     expect(run.completenessDropped["swift.index.references"]).toBe(1);
   });
 
-  it("claiming completeness for a fact the catalog does not declare is a contract violation", async () => {
+  it("completeness for a fact the catalog does not declare is dropped and reported as a catalog gap", async () => {
+    const store = new ClaimStore();
     const k: Classifier<unknown> = { id: "swift.syntax.decls", run(ctx) { ctx.edge("file:A.swift", "lang.declares", "f:M/A#a()", 1, [{ file: "A.swift", line: 1, construct: "declaration" }], { complete: true }); } };
-    await expect(runClassifiers([k], {}, nodes(), new ClaimStore())).rejects.toThrow(ContractViolation);
+    const run = await runClassifiers([k], {}, nodes(), store);
+    expect(run.completenessDropped).toEqual({ "swift.syntax.decls undeclared lang.declares": 1 });
+    expect(store.allClaims()[0]!.complete).toBeUndefined();
   });
+
+  it("every completeness mark on the fixture build is declared and holds", async () => {
+    const { build } = await import("../src/build.js");
+    const r = await build(new URL("./fixtures/MiniApp", import.meta.url).pathname, { out: false });
+    expect(r.header.stats.completenessDropped).toBeUndefined();
+  }, 300_000);
 });

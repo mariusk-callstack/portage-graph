@@ -159,13 +159,20 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
         const id = fact.kind === "label" ? fact.label : fact.type;
         const anc = fact.kind === "label" ? conceptAncestors(id) : relationshipAncestors(id);
         const cf = spec.completeFor;
-        if (!cf || !cf.facts.some((x) => anc.includes(x))) throw new ContractViolation(`${k.id}: claims completeness for ${id}, which its catalog completeFor does not declare`);
-        const conds = ((c.polarity === "deny" ? cf.deny : cf.affirm) ?? []);
-        const sites = evidence.filter((e) => e.file);
-        const holds = (e: Evidence) => conds.every((x) => completeness?.(x, e.file!, e.line) !== false);
-        const ok = !conds.length || !sites.length || (c.polarity === "deny" ? sites.every(holds) : sites.some(holds));
-        if (ok) c.complete = true;
-        else completenessDropped[k.id] = (completenessDropped[k.id] ?? 0) + 1;
+        // completeness for a fact the catalog does not declare is a catalog gap: the mark is dropped and reported
+        // (stats.completenessDropped, key "<classifier> undeclared <fact>"), never silently kept
+        if (!cf || !cf.facts.some((x) => anc.includes(x))) {
+          const key = `${k.id} undeclared ${id}`;
+          if (!completenessDropped[key]) log(`  warning: ${k.id} claims completeness for ${id}, which its catalog completeFor does not declare; the mark is dropped`);
+          completenessDropped[key] = (completenessDropped[key] ?? 0) + 1;
+        } else {
+          const conds = ((c.polarity === "deny" ? cf.deny : cf.affirm) ?? []);
+          const sites = evidence.filter((e) => e.file);
+          const holds = (e: Evidence) => conds.every((x) => completeness?.(x, e.file!, e.line) !== false);
+          const ok = !conds.length || !sites.length || (c.polarity === "deny" ? sites.every(holds) : sites.some(holds));
+          if (ok) c.complete = true;
+          else completenessDropped[k.id] = (completenessDropped[k.id] ?? 0) + 1;
+        }
       }
       if (opts.derivedFrom?.length) c.derivedFrom = opts.derivedFrom;
       if (k.id !== "human.assert") {
