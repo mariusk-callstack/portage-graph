@@ -143,8 +143,10 @@ export const screens: Classifier<IosFacts> = {
       mark(obj(f), "ios.arch.screen.swiftui-destination", conf, [fromEvidence(f, type)], f);
     }
     // 2. UIKit: shown controllers
+    // navigation written in test code (a render test hosting a view in a window) shows nothing to the app's user
+    const fromTests = (f: Finding) => { const file = ctx.nodes.get(subj(f))?.file; return !!file && facts.testFiles.has(file); };
     for (const type of UIKIT_NAV) for (const f of ctx.edges(type)) {
-      if (overlayRoot(f)) continue;
+      if (overlayRoot(f) || fromTests(f)) continue;
       if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", Math.min(0.95, f.confidence), [fromEvidence(f, type)], f);
       // the SwiftUI root view of a shown hosting controller (the navigation edge reaches through the host to the view)
       else if (isView(ctx, obj(f))) mark(obj(f), "ios.arch.screen.hosted-view", Math.min(0.9, f.confidence), [fromEvidence(f, `${type} of a hosting controller`)], f);
