@@ -374,7 +374,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           }
         }
         // 1. views constructed in the destination, minimal depth. For a presentation (sheet, cover, popover), only views
-        //    reached through transparent wrappers (a navigation container, Group, a project slot wrapper, ordinary
+        //    reached through transparent wrappers (a navigation container, Group, a ZStack layering a background, a project slot wrapper, ordinary
         //    modifiers): one inside inline layout or a part-hosting modifier (`NavigationView { List { … }.toolbar {
         //    CloseButton() } }`) is a part of content written in place, not the presented screen
         const presenting = s.callee === ".sheet" || s.callee === ".fullScreenCover" || s.callee === ".popover";
@@ -382,7 +382,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         const throughTransparent = (r: SRef) => {
           const path = r.path ?? [];
           const after = path.slice(path.lastIndexOf(s.callee) + 1);
-          return after.every((x) => /^(NavigationView|NavigationStack|Group)$/.test(x) || wrappersForPath!.has(x) || (x.startsWith(".") && !PART_HOSTING.has(x)));
+          return after.every((x) => /^(NavigationView|NavigationStack|Group|ZStack)$/.test(x) || wrappersForPath!.has(x) || (x.startsWith(".") && !PART_HOSTING.has(x)));
         };
         const cands: { t: TypeSym; depth: number; line: number; r: SRef }[] = [];
         for (const r of refs) {
@@ -971,10 +971,18 @@ export const uikitNavigation: Classifier<IosFacts> = {
       // a verb-named static call on a project type that declares the method (`SwiftUIScreenDriver.show(View())`, a test
       // harness hosting a view in a window): what it does is in its body, read by the wrapper pass, not guessed from the
       // verb; UIKit's own show(_:sender:) always takes a sender
+      let staticHelper = false;
       if (s.base && /^[A-Z]/.test(s.base) && /^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
         const bt = facts.sym.resolveTypeText(s.base, file, s.d);
         const bty = bt && !bt.external ? facts.sym.typeById.get(bt.id) : undefined;
-        if (bty && bty.members.some((m) => m.kind === "func" && m.name === s.callee.slice(1))) continue;
+        const ms = bty ? bty.members.filter((m) => m.kind === "func" && m.name === s.callee.slice(1)) : [];
+        if (ms.length) {
+          // its body navigates (BottomSheetSwiftUIWrapper.present presents what it is given) or it does not (a
+          // harness that sets a window's root): only the first is navigation, guessed from the verb
+          const navigates = ms.some((m) => (facts.files.get(m.file)?.sites ?? []).some((x) => x.d === m.decl.i && (PUSH.has(x.callee) || PRESENT.has(x.callee) || x.callee === ".showDetailViewController" || /^\.(present|push)/.test(x.callee))));
+          if (!navigates) continue;
+          staticHelper = true;
+        }
       }
       const unlabeled = s.args.find((a) => !a.label || a.label === "_");
       // `presenter.presentFormSheet(self, …)`: self handed to another object's presenting method is what is shown;
@@ -983,7 +991,8 @@ export const uikitNavigation: Classifier<IosFacts> = {
       const first = unlabeled ?? s.args[0];
       // UIKit's push / present / showDetail take the controller unlabeled; a call of that name whose arguments are all
       // labeled (`X.present(fromViewController: self)`) is a project function: handled as a wrapper below
-      const uikitShape = !!unlabeled || !(PUSH.has(s.callee) || PRESENT.has(s.callee) || s.callee === ".showDetailViewController");
+      // a static call on a project type is never UIKit's instance push / present: it is a helper, read by its verb
+      const uikitShape = !staticHelper && (!!unlabeled || !(PUSH.has(s.callee) || PRESENT.has(s.callee) || s.callee === ".showDetailViewController"));
       if (!uikitShape) {
         const a = s.args.find((x) => (x.ctors?.length || x.ident || x.call) && !PRESENTER_LABEL.test(x.label ?? "") && (selfShown || (x.ident !== "self" && x.text.trim() !== "self")));
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
