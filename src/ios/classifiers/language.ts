@@ -426,7 +426,10 @@ export const indexReferences: Classifier<IosFacts> = {
           else { target = node; type = "lang.calls"; }
         } else continue;
         if (!target || target === src) continue;
-        ctx.edge(src, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index occurrence", o.name)], { complete: true });
+        // a dynamically dispatched call (an overridable method, a protocol requirement): the index names the declaration
+        // the receiver's static type resolves to; the implementation that runs may be an override or a conformance
+        const dyn = type === "lang.calls" && has(o.roles, ROLE.dynamic);
+        ctx.edge(src, type, target, 1, [ev(file, { l: o.line, c: o.col }, dyn ? "index occurrence (dynamic dispatch)" : "index occurrence", o.name)], { complete: true, ...(dyn ? { basis: "inference" as const, attrs: { dispatch: "dynamic" } } : {}) });
         affirmed.add(factKey({ kind: "edge", subject: src, type, object: target }));
       }
     }

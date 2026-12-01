@@ -155,7 +155,9 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           if (!node || node === src || !ctx.nodes.has(node)) continue;
           const k = ctx.nodes.get(node)!.kind;
           if (k === "property") ctx.edge(src, /^set[A-Z]\w*:$/.test(o.name) ? "lang.writes" : "lang.reads", node, 1, at, { complete: true });
-          else if (k === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true });
+          // a message send is dispatched at run time: the index resolves it to the receiver's declared type, and
+          // performSelector:, swizzling and responder-chain targets are invisible to it (basis inference, not fact)
+          else if (k === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true, ...(has(o.roles, ROLE.dynamic) ? { basis: "inference" as const, attrs: { dispatch: "dynamic" } } : {}) });
         } else if (o.kind === "instanceProperty" || o.kind === "classProperty") {
           const node = sym.nodeOfUsr(o.usr);
           if (!node || node === src || ctx.nodes.get(node)?.kind !== "property") continue;
