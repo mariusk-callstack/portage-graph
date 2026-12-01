@@ -137,8 +137,9 @@ export const delegateWiring: Classifier<IosFacts> = {
       if (!del) continue;
       // whose delegate it is: the receiver expression, or the owner itself (`delegate = other`)
       let recv = s.base && s.base !== "self" ? exprType(ctx, file, s.d, s.base, s.l) : { id: owner.id, external: false, confidence: 1, via: "syntax" as const };
-      // `delegate = self` on a local of that name is no wiring of `self`
-      if ((!recv || recv.id === del) && !(!s.base && localBinding(f, s.d, prop, s.l))) recv = viaIndex(del, file, s.l, prop, s.c, recv?.id === del && s.base === "self");
+      // `delegate = self` on a local of that name is no wiring of `self`; a value typed only by a protocol (`vc.delegate = delegate`)
+      // names no type that is called back
+      if ((!recv || recv.id === del) && !(!s.base && localBinding(f, s.d, prop, s.l)) && sym.typeById.get(del)?.declKind !== "protocol") recv = viaIndex(del, file, s.l, prop, s.c, recv?.id === del && s.base === "self");
       if (!recv || recv.id === del) continue;
       ctx.edge(del, "ios.uikit.delegate-wired", node(recv), recv.external ? 0.88 : 0.9, [ev(file, s, `${s.base ? `${s.base}.` : ""}${prop} = ${text}`, ctx.nodes.get(del)?.name)],
         { basis: "fact", attrs: { property: prop, ...(del !== owner.id ? { setter: owner.id } : {}) } });
