@@ -118,7 +118,7 @@ describe("MCP answers within their budgets", () => {
     const calls: [string, Record<string, unknown>][] = [["find_nodes", { label: "Screen" }], ["get_node", { node: screen }], ["screens", {}], ["neighbors", { node: screen, depth: 3, direction: "both" }], ["unknowns", {}], ["ontology", {}], ["context", { node: screen }], ["overview", {}]];
     for (const [name, args] of calls) for (const budget of [60, 300, 1500, undefined]) {
       const res = (await T(name).run({ ...args, ...(budget ? { budget } : {}) })) as { markdown?: string };
-      const text = res.markdown ?? JSON.stringify(res);
+      const text = JSON.stringify(res); // what the client receives: the whole answer, not only its Markdown
       expect(estimateTokens(text), `${name} ${budget}`).toBeLessThanOrEqual(budget ?? (name === "context" ? 1000 : name === "overview" ? 1500 : 4000));
     }
     expect((T("ontology").inputSchema as { properties: Record<string, unknown> }).properties.budget).toBeDefined();

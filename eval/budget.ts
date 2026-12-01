@@ -27,7 +27,7 @@ for (const file of files) {
   for (const s of screens) calls.push(["neighbors", { node: s, depth: 2 }], ["get_node", { node: s }]);
   for (const [name, args] of calls) {
     const res = (await T(name).run(args)) as { markdown?: string };
-    const text = res.markdown ?? JSON.stringify(res);
+    const text = JSON.stringify(res); // the whole answer the client receives
     const budget = (args.budget as number | undefined) ?? (name === "context" ? 1000 : name === "overview" ? 1500 : DEFAULT_BUDGET);
     const est = estimateTokens(text);
     n++; if (est > budget) over++;

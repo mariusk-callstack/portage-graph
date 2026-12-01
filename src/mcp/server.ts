@@ -7,7 +7,7 @@ import { watch, type FSWatcher } from "node:fs";
 import { relative } from "node:path";
 import { createInterface } from "node:readline";
 import { build, loadCache, loadDomains, saveDomains, type BuildCache, type BuildOptions, type BuildResult } from "../build.js";
-import { fitJson } from "../graph/budget.js";
+import { estimateTokens, fitJson } from "../graph/budget.js";
 import { buildContext, type ContextTask } from "../graph/context.js";
 import { buildOverview } from "../graph/overview.js";
 import { matchPattern, type Pattern } from "../graph/query.js";
@@ -108,7 +108,7 @@ function vocabularyOfPacks(packs: readonly PlatformPack[]) {
 
 // ------------------------------------------------------------------------------------------------- answers
 const brief = (n: MaterialNode, labels = n.labels) => ({ id: n.id, kind: n.kind, name: n.name, ...(n.file ? { file: n.file } : {}), ...(n.line ? { line: n.line } : {}), labels: labels.filter((l) => TRUSTED.has(l.status)).map((l) => l.term ?? l.label) });
-const edgeOut = (e: MaterialEdge) => ({ type: e.type, ...(e.unified && e.unified !== e.type ? { unified: e.unified } : {}), source: e.source, target: e.target, ...(e.variant ? { variant: e.variant } : {}), status: e.status, confidence: e.confidence, basis: e.basis, ...(e.occurs ? { occurs: e.occurs } : {}), ...(e.from ? { from: e.from } : {}), ...(e.attrs ? { attrs: e.attrs } : {}), ...(e.evidence?.length ? { evidence: e.evidence } : {}) });
+const edgeOut = (e: MaterialEdge) => ({ type: e.type, ...(e.unified && e.unified !== e.type ? { unified: e.unified } : {}), source: e.source, target: e.target, ...(e.variant ? { variant: e.variant } : {}), status: e.status, confidence: e.confidence, basis: e.basis, ...(e.occurs ? { occurs: e.occurs } : {}), ...(e.from ? { from: e.from } : {}), ...(e.attrs ? { attrs: e.attrs } : {}), ...(e.evidence?.length ? { evidence: e.evidence.slice(0, 2), ...(e.evidence.length > 2 ? { sites: e.evidence.length } : {}) } : {}) });
 
 /** A node's classifications by dimension: each with its own confidence, basis, status and source (confidence belongs to the classification, not the node). */
 export function classifications(n: MaterialNode) {
@@ -133,6 +133,24 @@ function uncertainOf(nodes: MaterialNode[], edges: MaterialEdge[]): string[] {
 
 export function createTools(live: LiveGraph): Tool[] {
   return withBudgets(tools(live));
+}
+
+/**
+ * A Markdown answer (context, overview) delivered as JSON with a few fields beside the Markdown: the whole answer must
+ * fit the budget, so the Markdown gets the budget minus what the fields take (measured, then re-checked).
+ */
+function fitMarkdown<T extends { tokens: number; markdown: string }>(budget: number, make: (markdownBudget: number) => T): T | { markdown: string; tokens: number; note?: string } {
+  let b = budget, res = make(b);
+  for (let i = 0; i < 4 && estimateTokens(JSON.stringify(res)) > budget && b > 0; i++) {
+    b = Math.max(0, b - (estimateTokens(JSON.stringify(res)) - budget) - 8);
+    res = make(b);
+  }
+  if (estimateTokens(JSON.stringify(res)) <= budget) return res;
+  // even the fields beside an empty Markdown are over the budget: the Markdown alone, or a note
+  const bare = { markdown: res.markdown, tokens: res.tokens };
+  if (estimateTokens(JSON.stringify(bare)) <= budget) return bare;
+  const note = { markdown: "", tokens: 0, note: "budget too small for this answer" };
+  return estimateTokens(JSON.stringify(note)) <= budget ? note : { markdown: "", tokens: 0 };
 }
 
 /**
@@ -210,8 +228,8 @@ function tools(live: LiveGraph): Tool[] {
       run: async (a) => {
         const r = await live.current();
         const ids = (Array.isArray(a.node) ? a.node : [a.node]).map((x) => resolveNode(r.graph, x)[0]!.id);
-        const c = buildContext(r.graph, r.graph.view("application", { tests: false }), ids, { budget: Number(a.budget ?? 1000), ...(a.task ? { task: a.task as ContextTask } : {}), ...(a.hops !== undefined ? { hops: Number(a.hops) } : {}), ...(a.direction ? { direction: a.direction as "out" | "in" | "both" } : {}), ...(a.follow ? { follow: a.follow as string[] } : {}), ...(a.offset !== undefined ? { offset: Number(a.offset) } : {}) });
-        return { revision: live.revision, builtAt: r.header.createdAt, focus: ids.length === 1 ? ids[0] : ids, ...c };
+        const budget = Number(a.budget ?? 1000);
+        return fitMarkdown(budget, (mb) => ({ revision: live.revision, focus: ids.length === 1 ? ids[0] : ids, ...buildContext(r.graph, r.graph.view("application", { tests: false }), ids, { budget: mb, ...(a.task ? { task: a.task as ContextTask } : {}), ...(a.hops !== undefined ? { hops: Number(a.hops) } : {}), ...(a.direction ? { direction: a.direction as "out" | "in" | "both" } : {}), ...(a.follow ? { follow: a.follow as string[] } : {}), ...(a.offset !== undefined ? { offset: Number(a.offset) } : {}) }) }));
       },
     },
     {
@@ -219,8 +237,8 @@ function tools(live: LiveGraph): Tool[] {
       inputSchema: { type: "object", properties: { budget: { type: "number", description: "tokens, default 1500" }, tests: { type: "boolean", description: "include test code (default false)" } } },
       run: async (a) => {
         const r = await live.current();
-        const o = buildOverview(r.graph, r.graph.view("application", { tests: !!a.tests }), { budget: Number(a.budget ?? 1500), tests: !!a.tests });
-        return { revision: live.revision, builtAt: r.header.createdAt, ...o };
+        const app = r.graph.view("application", { tests: !!a.tests });
+        return fitMarkdown(Number(a.budget ?? 1500), (mb) => ({ revision: live.revision, ...buildOverview(r.graph, app, { budget: mb, tests: !!a.tests }) }));
       },
     },
     {
