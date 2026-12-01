@@ -60,8 +60,49 @@ export function diffGraphs(a: WorkspaceGraph, b: WorkspaceGraph, from: number, t
 
 export const isEmptyDelta = (d: GraphDelta) => !d.nodes.added.length && !d.nodes.updated.length && !d.nodes.removed.length && !d.nodes.renamed?.length && !d.edges.added.length && !d.edges.updated.length && !d.edges.removed.length;
 
-/** Apply in place: removed edges, removed nodes, renamed nodes (old id out, new id in), then nodes, then edges (an edge needs its endpoints). Idempotent. */
-export function applyDelta(g: WorkspaceGraph, d: GraphDelta): void {
+/** A delta was offered to a graph at another revision than the one it applies to. */
+export class RevisionMismatch extends Error {}
+
+/**
+ * Apply in place: removed edges, removed nodes, renamed nodes (old id out, new id in), then nodes, then edges (an edge
+ * needs its endpoints). Idempotent. With `at` (the graph's revision) the delta must start there (or end there: already
+ * applied, nothing to do); anything else throws RevisionMismatch, since a delta from another revision would mix facts of
+ * two analyses. Returns the graph's revision afterwards.
+ */
+export function applyDelta(g: WorkspaceGraph, d: GraphDelta, at?: number): number {
+  if (at !== undefined) {
+    if (at === d.toRevision && at !== d.fromRevision) return at;
+    if (at !== d.fromRevision) throw new RevisionMismatch(`delta ${d.fromRevision} → ${d.toRevision} does not apply to revision ${at}`);
+  }
+  applyChanges(g, d);
+  return d.toRevision;
+}
+
+/** Apply several deltas in revision order from revision `at`; a gap or an overlap throws RevisionMismatch before anything changes. */
+export function applyDeltas(g: WorkspaceGraph, at: number, ds: GraphDelta[]): number {
+  const chain = [...ds].sort((x, y) => x.fromRevision - y.fromRevision).filter((d) => d.toRevision > at);
+  let r = at;
+  for (const d of chain) { if (d.fromRevision !== r) throw new RevisionMismatch(`no delta from revision ${r} (next starts at ${d.fromRevision})`); r = d.toRevision; }
+  for (const d of chain) at = applyDelta(g, d, at);
+  return at;
+}
+
+/** Read a delta written by deltaToNdjson. */
+export function deltaFromNdjson(text: string): GraphDelta {
+  const lines = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as Record<string, unknown>);
+  const h = lines[0]?.delta as { format: GraphDelta["format"]; fromRevision: number; toRevision: number } | undefined;
+  if (!h || h.format !== "portage-graph-delta/1") throw new Error("not a portage-graph delta");
+  const d: GraphDelta = { format: h.format, fromRevision: h.fromRevision, toRevision: h.toRevision, nodes: { added: [], updated: [], removed: [], renamed: [] }, edges: { added: [], updated: [], removed: [] } };
+  for (const o of lines.slice(1)) {
+    if (o.op === "add") { if (o.n) d.nodes.added.push(o.n as MaterialNode); else d.edges.added.push(o.e as MaterialEdge); }
+    else if (o.op === "update") { if (o.n) d.nodes.updated.push(o.n as MaterialNode); else d.edges.updated.push(o.e as MaterialEdge); }
+    else if (o.op === "rename") d.nodes.renamed.push({ from: o.from as string, n: o.n as MaterialNode });
+    else if (o.op === "remove") { if (o.node) d.nodes.removed.push(o.node as string); else d.edges.removed.push(o.edge as string); }
+  }
+  return d;
+}
+
+function applyChanges(g: WorkspaceGraph, d: GraphDelta): void {
   for (const id of d.edges.removed) g.dropEdge(id);
   for (const id of d.nodes.removed) g.dropNode(id);
   for (const { from, n } of d.nodes.renamed ?? []) { g.dropNode(from); g.addNode(n); }

@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { build } from "../src/build.js";
-import { diffGraphs, isEmptyDelta } from "../src/graph/delta.js";
+import { applyDelta, applyDeltas, deltaFromNdjson, deltaToNdjson, diffGraphs, isEmptyDelta, RevisionMismatch } from "../src/graph/delta.js";
 import { readSnapshot, writeSnapshot } from "../src/graph/snapshot.js";
 
 const ROOT = resolve(__dirname, "fixtures/MiniApp");
@@ -23,5 +23,21 @@ describe("delta stability", () => {
       const back = (await readSnapshot(join(dir, "graph.ndjson"))).graph;
       expect(isEmptyDelta(diffGraphs(back, b.graph, 1, 2))).toBe(true);
     } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 300_000);
+  it("deltas apply only at their revision, in order, and round-trip through NDJSON", async () => {
+    const r = await build(ROOT, { out: false });
+    const g1 = r.graph.view("source"), g2 = r.graph.view("source"), g3 = r.graph.view("source");
+    const victim = g2.nodes().find((n) => n.kind === "type")!;
+    g2.dropNode(victim.id); g3.dropNode(victim.id);
+    g3.addNode({ id: "t:MiniApp/Later", kind: "type", name: "Later", labels: [] });
+    const d12 = diffGraphs(g1, g2, 1, 2), d23 = diffGraphs(g2, g3, 2, 3);
+    expect(deltaFromNdjson(deltaToNdjson(d23))).toEqual(d23);
+    const target = r.graph.view("source");
+    expect(() => applyDelta(target, d23, 1)).toThrow(RevisionMismatch); // revision 1 cannot take a 2 → 3 delta
+    expect(() => applyDeltas(target, 1, [d23])).toThrow(RevisionMismatch); // a gap: nothing applied
+    expect(target.node(victim.id)).toBeDefined();
+    expect(applyDeltas(target, 1, [d23, d12])).toBe(3); // out of order in, applied in order
+    expect(isEmptyDelta(diffGraphs(target, g3, 3, 3))).toBe(true);
+    expect(applyDelta(target, d23, 3)).toBe(3); // already applied
   }, 300_000);
 });
