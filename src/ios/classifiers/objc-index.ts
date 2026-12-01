@@ -9,6 +9,7 @@ import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType } from "../frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, type IOcc } from "../index/indexstore.js";
+import { accessModel, exportAttrs, exportConstruct } from "../access.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -81,11 +82,16 @@ export const objcIndexReferences: Classifier<IosFacts> = {
   run(ctx: Ctx) {
     const { index, sym } = ctx.facts;
     if (!index) return;
+    const access = accessModel(ctx.facts);
     for (const m of sym.objcMembers) {
       const e = [ev(m.file, m.line, m.kind === "var" ? "@property (index)" : m.kind === "case" ? "enum constant (index)" : m.c ? "C function (index)" : "method (index)", m.name)];
       ctx.label(m.id, m.kind === "var" ? "objc.property" : m.kind === "case" ? "objc.enum-case" : m.c ? "objc.function" : "objc.method", 1, e, { complete: true });
       if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e, { complete: true });
       if (m.c) ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e, { complete: true });
+      // the module's Objective-C interface: a public header of a framework or library target declares it
+      const x = access.objcMemberExport(m, sym.objcDeclSites.get(m.id) ?? []);
+      const mod = ids.module(x?.module ?? m.module);
+      if (x && ctx.nodes.has(mod)) ctx.edge(mod, "lang.exports", m.id, 1, [ev(x.file, x.line, exportConstruct(x), m.name)], { attrs: exportAttrs(x) });
     }
     // class / category extension usr → class usr, for protocols a category adopts
     const extOf = new Map<string, string>();

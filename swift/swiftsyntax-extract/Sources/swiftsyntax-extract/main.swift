@@ -326,7 +326,7 @@ final class Extractor: SyntaxVisitor {
   override func visitPost(_ n: DeinitializerDeclSyntax) { declStack.removeLast() }
   override func visit(_ n: SubscriptDeclSyntax) -> SyntaxVisitorContinueKind {
     let ps = params(n.parameterClause)
-    let i = addDecl("subscript", "subscript", n) { d in d.params = ps.isEmpty ? nil : ps; d.ret = n.returnClause.type.trimmedDescription; d.sig = self.sig("subscript", ps) }
+    let i = addDecl("subscript", "subscript", n) { d in d.params = ps.isEmpty ? nil : ps; d.ret = n.returnClause.type.trimmedDescription; d.sig = self.sig("subscript", ps); d.attrs = self.attrs(n.attributes); d.mods = self.mods(n.modifiers) }
     declStack.append(i); return .visitChildren
   }
   override func visitPost(_ n: SubscriptDeclSyntax) { declStack.removeLast() }
@@ -334,6 +334,7 @@ final class Extractor: SyntaxVisitor {
   override func visit(_ n: EnumCaseDeclSyntax) -> SyntaxVisitorContinueKind {
     for e in n.elements {
       addDecl("case", e.name.text, e) { d in
+        d.attrs = self.attrs(n.attributes); d.mods = self.mods(n.modifiers)
         if let pc = e.parameterClause { d.params = pc.parameters.map { Param(l: $0.firstName?.text, n: $0.firstName?.text ?? "_", t: $0.type.trimmedDescription) } }
         // a string raw value (`case didChange = "WMFDidChange"`): the value a name built from `.rawValue` has
         if let rv = e.rawValue?.value, rv.is(StringLiteralExprSyntax.self) { d.iv = String(rv.trimmedDescription.prefix(160)) }

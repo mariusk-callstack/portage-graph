@@ -128,6 +128,8 @@ function hash6(s: string): string { let h = 2166136261; for (let i = 0; i < s.le
 export class SymbolTable {
   /** Objective-C members the index defines in project files (attachObjcIndex). */
   objcMembers: ObjcMemberSym[] = [];
+  /** Objective-C member node → where the index saw it declared or defined (a header declaring it public makes it exported). */
+  objcDeclSites = new Map<string, { file: string; line: number }[]>();
   types: TypeSym[] = [];
   members: MemberSym[] = [];
   typeById = new Map<string, TypeSym>();
@@ -566,6 +568,7 @@ export class SymbolTable {
    * by that class's name (like a Swift extension member of an SDK type). Accessor methods map to their property.
    */
   attachObjcIndex(byFile: Map<string, IOcc[]>) {
+    const declSites = new Map<string, { file: string; line: number }[]>(); // usr → where it is declared or defined (headers decide what a framework exports)
     const found = new Map<string, { o: IOcc; file: string; impl: boolean }>();
     const extent = new Map<string, number>(); // member usr → last line of code it contains, per file of its definition
     for (const [file, occs] of byFile) {
@@ -578,6 +581,7 @@ export class SymbolTable {
           const cur = found.get(o.usr);
           if (!cur || (impl && !cur.impl)) found.set(o.usr, { o, file, impl });
         }
+        if ((o.roles & (ROLE.definition | ROLE.declaration)) && !has(o.roles, ROLE.implicit)) (declSites.get(o.usr) ?? declSites.set(o.usr, []).get(o.usr)!).push({ file, line: o.line });
         for (const r of o.rels) if (has(r.roles, ROLE.containedBy) || has(r.roles, ROLE.calledBy)) { const k2 = `${file}|${r.usr}`; extent.set(k2, Math.max(extent.get(k2) ?? 0, o.line)); }
       }
     }
@@ -655,6 +659,7 @@ export class SymbolTable {
       if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
       if (kind === "var") byOwnerName.set(`${m[1]}|${ownerName}|${name}`, id);
     }
+    for (const m of this.objcMembers) { const s = declSites.get(m.usr); if (s) this.objcDeclSites.set(m.id, s); }
     // accessors: -name and -setName: (and +name for class properties) are the property
     for (const [, occs] of byFile) for (const o of occs) {
       if (this.usrNode.has(o.usr)) continue;

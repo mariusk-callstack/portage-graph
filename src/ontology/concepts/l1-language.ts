@@ -58,13 +58,14 @@ export const L1_CONCEPTS: Concept[] = [
     classifiers: ["swift.syntax.decls"], examples: ["@MainActor @Observable final class RouterPath"],
   },
   {
-    id: "swift.objc-exposed", layer: "L1.language", scope: "ios", name: "Objective-C exposed", definition: "A Swift class visible to the Objective-C runtime: annotated @objc / @objcMembers, or inheriting from NSObject.",
-    appliesTo: ["type"], parents: [],
+    id: "swift.objc-exposed", layer: "L1.language", scope: "ios", name: "Objective-C exposed", definition: "A Swift declaration visible to the Objective-C runtime. A class annotated @objc / @objcMembers or inheriting from NSObject; a member annotated @objc (or @IBAction, @IBOutlet, @IBInspectable, @IBSegueAction, @NSManaged, which imply it), declared in an @objc extension, in an @objcMembers class, or a requirement of an @objc protocol.",
+    appliesTo: ["type", "function", "property"], parents: [],
     detection: [
-      { method: "syntax", reliability: "exact", how: "attribute objc / objcMembers on the type" },
+      { method: "syntax", reliability: "exact", how: "attribute objc / objcMembers on the type; on a member, @objc or an attribute implying it, an @objc extension, an @objcMembers owner, an @objc protocol (@nonobjc excludes)" },
       { method: "index", reliability: "exact", how: "superclass chain reaches NSObject" },
     ],
-    classifiers: ["swift.syntax.decls", "swift.rule.conformance"], examples: ["class AppDelegate: NSObject, UIApplicationDelegate"],
+    classifiers: ["swift.syntax.decls", "swift.rule.conformance"], examples: ["class AppDelegate: NSObject, UIApplicationDelegate", "@objc func didTap(_ sender: UIButton)", "@IBOutlet weak var titleLabel: UILabel!"],
+    notes: "Members of an NSObject subclass are not exposed by inheritance alone (Swift 4 and later): they need @objc or @objcMembers. On an exported member the export edge also carries objc=true.",
   },
   {
     id: "swift.property-wrapper-type", layer: "L1.language", scope: "ios", name: "Property wrapper type", definition: "A type annotated @propertyWrapper (it defines a wrapper).",

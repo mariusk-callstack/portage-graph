@@ -168,7 +168,19 @@ export const RELATIONSHIPS: RelationshipType[] = [
   l1({ id: "lang.reads", family: "behavior", scope: "core", runtime: true, name: "reads property", definition: "Code in A reads property B.", parent: "lang.depends-on", source: K(...CODE), target: K("property", "enum-case", "external"), classifiers: ["swift.index.references", "objc.index.references"], examples: [] }),
   l1({ id: "lang.writes", family: "behavior", scope: "core", runtime: true, name: "writes property", definition: "Code in A assigns property B.", parent: "lang.depends-on", source: K(...CODE), target: K("property", "external"), classifiers: ["swift.index.references", "objc.index.references"], examples: [] }),
   l1({ id: "lang.has-type", scope: "core", name: "has type", definition: "Property A is declared with (or initialised to) type B.", parent: "lang.references", source: K("property"), target: K("type", "external"), classifiers: ["swift.syntax.references", "swift.index.references", "objc.index.references"], examples: [] }),
-  l1({ id: "lang.exports", scope: "core", family: "structural", name: "exports", definition: "Module A makes declaration B available to other modules (Swift public or open; an Objective-C header).", source: K("module"), target: K("type", "function"), classifiers: ["swift.syntax.decls"], examples: ["public final class Client"] }),
+  l1({
+    id: "lang.exports", scope: "core", family: "structural", name: "exports",
+    definition: "Module A makes declaration B part of its interface: other modules can use it. The member-level contract an SDK port goes by: types, methods, initializers, subscripts, properties and enum cases.",
+    source: K("module"), target: K("type", "function", "property", "enum-case"),
+    attrs: {
+      access: "public | open (Swift; Objective-C declarations are public)",
+      spi: "the @_spi group name: exported only to clients that import the module with @_spi(Name), so not the public contract",
+      objc: "true: usable from Objective-C (an Objective-C declaration; Swift @objc and the attributes that imply it, an @objc extension, an @objcMembers class, an @objc protocol)",
+    },
+    classifiers: ["swift.syntax.decls", "objc.text.decls", "objc.index.references"],
+    examples: ["public final class Client", "open func request(_:) in a public class", "public extension String { func trimmed() }", "case success in a public enum", "@_spi(Internal) public func reset() (spi=Internal)", "- (void)setImageWithURL:(NSURL *)url; in a Public header"],
+    notes: "Swift: effective access public or open, with every enclosing type exported. A member without a modifier takes its extension's access (public extension); enum cases and protocol requirements take their type's. Not exported: internal, fileprivate, private, package (visible inside its package only), @usableFromInline internal. Objective-C: declared in a header a framework or library target installs as Public (Xcode header attribute, or under SwiftPM's publicHeadersPath, default include/); declarations only in .m files or in project / private headers are not. Objective-C members are nodes only with an index; without one, only types are listed.",
+  }),
   l1({ id: "lang.imports", family: "structural", scope: "core", name: "imports", definition: "File A imports module B.", parent: "lang.depends-on", source: K("file"), target: K("module", "external"), classifiers: ["swift.syntax.decls", "objc.text.decls"], examples: [] }),
 
   // =========================== L2 framework (iOS) ===========================

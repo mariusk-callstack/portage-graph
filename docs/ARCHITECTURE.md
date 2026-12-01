@@ -213,6 +213,14 @@ Inheritance, conformance, references, constructions and calls are claimed by bot
 
 On Kickstarter this produced 42k agreed edges and 4.9k denials.
 
+### 6.3a The public interface
+
+`lang.exports` lists a module's contract member by member (`src/ios/access.ts`), which is what an SDK port goes by:
+- **Swift.** Types and members whose effective access is `public` or `open`, with every enclosing type exported. A member without a modifier takes its extension's access; enum cases and protocol requirements take their type's. `package`, `internal` and narrower are not exported. The edge carries `access`, `spi` (the `@_spi` group of the declaration, its extension or its type: exported to SPI clients only) and `objc` (visible to Objective-C). Members visible to Objective-C also get `swift.objc-exposed`.
+- **Objective-C.** Declarations in a header a framework or library target installs as Public (the Xcode header attribute, or SwiftPM's `publicHeadersPath`, default `include/`). Declarations only in `.m` files or in project / private headers are not exported. Members come from the index, so without one only types are listed.
+
+Measured on Alamofire every one of 1,084 declarations written `public` / `open` is exported, and nothing else apart from enum cases and protocol requirements, which inherit their type's access. On Mantle 73 of 73 method and property declarations in Public headers are exported. On SDWebImage 580 of 624 are; 32 of the missing ones are macOS-only and absent from the iOS index, and 12 belong to a class that shares its name with a protocol, so they merged with the protocol's members. No declaration outside a Public header is exported.
+
 ### 6.4 Framework relationships
 
 Navigation is resolved from destinations, including indirect routes:

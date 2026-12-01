@@ -103,10 +103,10 @@ export const CLASSIFIERS: ClassifierSpec[] = [
 
   // ======================= L1 =======================
   {
-    id: "swift.syntax.decls", name: "Swift declarations", purpose: "Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax.",
+    id: "swift.syntax.decls", name: "Swift declarations", purpose: "Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax; the module's public interface (lang.exports of public / open types and members, with @_spi groups and Objective-C visibility).",
     layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["swift-syntax tree"] },
     strategy: "AST", alternatives: [{ strategy: "AST", note: "tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)" }, { strategy: "index", note: "index definitions (kinds only, no attributes)" }],
-    reliability: "exact", complete: "declarations in parsed Swift files", limitations: ["#if branches are all read (inactive configurations included)."], status: "implemented",
+    reliability: "exact", complete: "declarations in parsed Swift files", limitations: ["#if branches are all read (inactive configurations included).", "Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written."], status: "implemented",
   },
   {
     id: "swift.index.symbols", name: "Index definitions", purpose: "Definition occurrences from the compiler index: USR, kind, module of every declaration, matched to syntax declarations.",
@@ -161,10 +161,10 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     reliability: "exact", complete: "macro expansions in indexed files", limitations: ["Needs an index; files the indexed scheme did not compile are left to the table.", "Readable member names from an unknown member macro are attributed by attribute line; with several unknown macros on one declaration the attribute order is used."], status: "implemented",
   },
   {
-    id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically.",
+    id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically; types a framework or library target declares in a Public header are exported (lang.exports).",
     layers: ["L1.language"], scope: "ios", target: "both", method: "text", group: "objc-text", inputs: { ...NONE, facts: ["Objective-C sources"] },
     strategy: "text", alternatives: [{ strategy: "index", note: "clang's index over the same index store (proposed: exact, needs a build)" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
-    reliability: "high", limitations: ["No preprocessor: macros that declare classes are missed.", "No method bodies: references come from objc.index.references when an index exists."], status: "implemented",
+    reliability: "high", limitations: ["No preprocessor: macros that declare classes are missed.", "No method bodies: references come from objc.index.references when an index exists.", "Public headers come from Xcode header attributes and SwiftPM publicHeadersPath; a podspec's public_header_files is not read."], status: "implemented",
   },
 
   {
@@ -174,7 +174,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     reliability: "medium", limitations: ["No preprocessor: names in inactive #if branches count.", "Types only: messages are not resolved to methods without the index."], status: "implemented",
   },
   {
-    id: "objc.index.references", name: "Objective-C index", purpose: "Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method.",
+    id: "objc.index.references", name: "Objective-C index", purpose: "Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method; members a Public header of a framework or library target declares are exported (lang.exports).",
     layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { facts: ["index store (Objective-C files)"], labels: [], relationships: ["lang.instantiates", "lang.references"] },
     strategy: "index", alternatives: [{ strategy: "text", note: "objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
     reliability: "exact", complete: "references in indexed Objective-C files", limitations: ["Messages to id or through performSelector: are not resolved to a class.", "C functions and enums declared in the project have no nodes yet."], status: "implemented",
