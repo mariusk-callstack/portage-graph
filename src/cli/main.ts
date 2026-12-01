@@ -10,6 +10,7 @@ import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
 import { buildContext, type ContextTask } from "../graph/context.js";
 import { buildOverview } from "../graph/overview.js";
+import { matchPattern, type Pattern } from "../graph/query.js";
 import { jsonSchemas } from "../graph/schema.js";
 import { detectPlatforms, resolvePacks } from "../platform/registry.js";
 import type { PlatformId } from "../ontology/types.js";
@@ -45,6 +46,7 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
                                                        listed; --offset (the nextOffset printed) gives the next part
   neighbors <id|name> [--types t1,t2] [--direction out|in|both] [--depth n]
   path <from> <to> [--types t1,t2]
+  match '<pattern json>'                               path-pattern query: {"from":{"label":"Screen"},"steps":[{"types":["app.depends-on"],"max":4,"to":{"label":"app.data.source.database"}}]}
   disputes                                             disputed and conditional findings (escalations)
   stats
   ontology [--check]                                   vocabulary sizes; --check validates
@@ -200,6 +202,12 @@ async function main() {
       const { graph } = await loadGraph();
       const o = buildOverview(graph, graph.view("application", { tests: bool("with-tests") }), { budget: Number(flag("budget") ?? 1500), tests: bool("with-tests") });
       out(o, () => `${o.markdown}\n\n(${o.tokens} tokens)`);
+      return;
+    }
+    case "match": {
+      const { graph } = await loadGraph();
+      const res = matchPattern(graph, JSON.parse(argv[1] ?? fail(2, "match needs a pattern (JSON)")) as Pattern);
+      out(res, () => [...res.matches.map((m) => `${m.start} → ${m.end}  (${m.path.map((e) => e.type).join(" · ")})`), `${res.matches.length} matches from ${res.examined} of ${res.starts} start nodes${res.capped ? " (capped)" : ""}`].join("\n"));
       return;
     }
     case "neighbors": {

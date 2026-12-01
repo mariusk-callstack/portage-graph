@@ -10,6 +10,7 @@ import { build, loadCache, loadDomains, saveDomains, type BuildCache, type Build
 import { fitJson } from "../graph/budget.js";
 import { buildContext, type ContextTask } from "../graph/context.js";
 import { buildOverview } from "../graph/overview.js";
+import { matchPattern, type Pattern } from "../graph/query.js";
 import { diffGraphs, type GraphDelta } from "../graph/delta.js";
 import type { GraphView, MaterialEdge, MaterialNode, WorkspaceGraph } from "../graph/workspace-graph.js";
 import type { PlatformPack } from "../platform/pack.js";
@@ -249,6 +250,20 @@ function tools(live: LiveGraph): Tool[] {
         const n = resolveNode(g, a.node)[0]!;
         const res = g.neighbors(n.id, { ...(a.types ? { types: a.types as string[] } : {}), direction: (a.direction as "out" | "in" | "both") ?? "out", depth: Number(a.depth ?? 1), limit: Number(a.limit ?? 2000), includeUntrusted: !!a.includeUntrusted });
         return { revision: live.revision, builtAt: r.header.createdAt, from: n.id, items: res.map((x) => ({ hop: x.hop, direction: x.direction, edge: edgeOut(x.edge), node: brief(x.node) })), uncertain: uncertainOf([], res.map((x) => x.edge)) };
+      },
+    },
+    {
+      lists: ["matches"],
+      name: "match", description: "A path-pattern query for multi-hop questions one neighborhood does not answer: nodes matching `from` (label / kind / name, optionally not a label), then steps that each follow relationship types (and their refinements) between min and max hops in a direction to nodes matching `to`. Answers every (start, end) pair with one shortest witness path, over trusted edges. Example: screens that reach a database: {from:{label:'Screen'}, steps:[{types:['app.depends-on','app.renders','app.calls'], max:4, to:{label:'app.data.source.database'}}]}.",
+      inputSchema: { type: "object", properties: {
+        from: { type: "object", properties: { label: { type: "string" }, kind: { type: "string" }, name: { type: "string" }, not: { type: "object", properties: { label: { type: "string" } } } } },
+        steps: { type: "array", items: { type: "object", properties: { types: { type: "array", items: { type: "string" } }, direction: { type: "string", enum: ["out", "in", "both"] }, min: { type: "number" }, max: { type: "number" }, to: { type: "object" } }, required: ["types"] } },
+        includeUntrusted: { type: "boolean" }, ...viewProp,
+      }, required: ["from", "steps"] },
+      run: async (a) => {
+        const { g } = await graphOf(a);
+        const res = matchPattern(g, { from: a.from as Pattern["from"], steps: a.steps as Pattern["steps"], ...(a.includeUntrusted ? { includeUntrusted: true } : {}) });
+        return { revision: live.revision, starts: res.starts, examined: res.examined, ...(res.capped ? { capped: true } : {}), total: res.matches.length, matches: res.matches };
       },
     },
     {
