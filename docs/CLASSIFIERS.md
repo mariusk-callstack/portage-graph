@@ -16,13 +16,14 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.manifest.swiftpm`](#iosmanifestswiftpm) | L0 | both | manifest | manifest | implemented | 10 labels, 5 relationships |
 | [`ios.manifest.plist`](#iosmanifestplist) | L0, L2 | both | manifest | manifest | implemented | 1 labels, 3 relationships |
 | [`ios.project.kind`](#iosprojectkind) | L0 | node | manifest | manifest | implemented | 4 labels, 0 relationships |
-| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 22 labels, 6 relationships |
+| [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 27 labels, 6 relationships |
 | [`swift.index.symbols`](#swiftindexsymbols) | L1 | node | index | compiler | implemented | 15 labels, 0 relationships |
 | [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 5 relationships |
 | [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 7 relationships |
 | [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
 | [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 5 relationships |
-| [`swift.dynamic-references`](#swiftdynamic-references) | L1 | both | syntax | syntax | implemented | 2 labels, 2 relationships |
+| [`swift.dynamic-references`](#swiftdynamic-references) | L1 | both | syntax | syntax | implemented | 2 labels, 4 relationships |
+| [`swift.concurrency`](#swiftconcurrency) | L1 | both | syntax | syntax | implemented | 2 labels, 1 relationships |
 | [`swift.rule.conformance`](#swiftruleconformance) | L1 | node | rule | rules | implemented | 7 labels, 0 relationships |
 | [`swift.macro.expansion`](#swiftmacroexpansion) | L1 | both | rule | syntax | implemented | 16 labels, 4 relationships |
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
@@ -42,7 +43,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.navigation.back`](#iosnavigationback) | L2 | edge | rule | rules | implemented | 0 labels, 3 relationships |
 | [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
-| [`ios.notifications`](#iosnotifications) | L1, L2 | both | syntax | syntax | implemented | 1 labels, 2 relationships |
+| [`ios.notifications`](#iosnotifications) | L1, L2 | both | syntax | syntax | implemented | 1 labels, 3 relationships |
 | [`ios.di.injection`](#iosdiinjection) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.tca.rules`](#iostcarules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.deeplink.rules`](#iosdeeplinkrules) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
@@ -85,13 +86,13 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## ios.fs.generated
 
-**Generated code** — Mark generated sources (header markers, generator paths).
+**Generated code** — Mark generated sources (Swift and the C family) and the types they declare, naming the generator: header signatures, generator build phases, generator file names and folders.
 
 - Layers: L0.filesystem; scope ios; target node; status **implemented**
 - Method: text; correlation group: `filesystem`; expected reliability: high
-- Inputs — facts: file head (first 2 KB); labels: —; relationships: —
-- Strategy: heuristic. Alternatives: manifest (build-phase scripts that write the file (pbxproj shellScript outputPaths))
-- Limitations: Generated files without a marker or a conventional path are missed.
+- Inputs — facts: file head (first 2 KB), pbxproj shell-script build phases; labels: —; relationships: —
+- Strategy: heuristic. Alternatives: index (files the build wrote (DerivedSources) are outside the workspace and surface as swift:Unresolved instead)
+- Limitations: Generated files without a marker, a conventional name or a build phase that lists them as outputs are missed. Package build-tool plugins (SwiftGenPlugin, SwiftProtobufPlugin) write into the build folder, not the workspace: nothing to mark.
 - Emits labels: `fs.generated`
 
 ## ios.fs.test-paths
@@ -195,7 +196,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: swift-syntax tree; labels: —; relationships: —
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
 - Limitations: #if branches are all read (inactive configurations included). Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written.
-- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.main-actor`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`
+- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.global-actor`°, `swift.main-actor`, `swift.global-actor-type`°, `swift.nonisolated`°, `swift.async`°, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`, `swift.sendable.unchecked`°
 - Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.exports`, `lang.imports`
 
 ## swift.index.symbols
@@ -255,15 +256,27 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## swift.dynamic-references
 
-**Dynamic references and unresolved names** — Mark code that reaches things by runtime names, link literal names to the declarations and resources they name, and mark type names the index cannot explain as unresolved instead of guessing them.
+**Dynamic references and unresolved names** — Mark code that reaches things by runtime names, link literal names to the declarations and resources they name (selectors the runtime performs become calls with dispatch=selector, in Swift and Objective-C), record method swizzling (objc.swizzles), and mark type names the index cannot explain as unresolved instead of guessing them.
 
 - Layers: L1.language; scope ios; target both; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: exact
-- Inputs — facts: call sites of runtime-name APIs, index occurrences, resource contents; labels: —; relationships: —
+- Inputs — facts: call sites of runtime-name APIs, index occurrences, resource contents, Objective-C runtime sites (lexical); labels: —; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: Names assembled from pieces are reported, never resolved. Unresolved names need an index (without one every SDK name would look unresolved).
 - Emits labels: `swift.dynamic-reference`, `swift.unresolved`°
-- Emits relationships: `lang.loads-resource`, `lang.references-by-name`°
+- Emits relationships: `lang.loads-resource`, `lang.references-by-name`°, `lang.calls`, `objc.swizzles`°
+
+## swift.concurrency
+
+**Concurrency** — Awaited calls that can suspend (an async callee, or a hop into another declared isolation) with both sides' declared isolation, and code that starts unstructured or detached tasks.
+
+- Layers: L1.language; scope ios; target both; status **implemented**
+- Method: syntax; correlation group: `syntax`; expected reliability: high
+- Inputs — facts: calls inside await (swift-syntax), async declarations, isolation attributes and modifiers, Task call sites; labels: —; relationships: `lang.calls`
+- Strategy: AST. Alternatives: index (the index does not record await or isolation)
+- Limitations: Isolation inherited through protocols or superclasses, and the build's default actor isolation, are not followed: `crosses` is stated only where both sides declare theirs. async let and implicitly awaited calls are not recorded.
+- Emits labels: `swift.creates-task`°, `swift.creates-detached-task`°
+- Emits relationships: `swift.awaits`°
 
 ## swift.rule.conformance
 
@@ -430,9 +443,9 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: high
-- Inputs — facts: assignment sites, local bindings, stored properties, Objective-C delegate assignments; labels: `ios.uikit.view-controller`; relationships: —
-- Strategy: AST. Alternatives: index (the index records the delegate property's setter reference at the assignment)
-- Limitations: The receiver's type must be named by a local, parameter, property or a known inherited UIKit property; Objective-C receivers by a property, instance variable or local declaration.
+- Inputs — facts: assignment sites, local bindings, stored properties, Objective-C delegate assignments, index occurrences; labels: `ios.uikit.view-controller`; relationships: `lang.inherits`
+- Strategy: hybrid. Alternatives: —
+- Limitations: Without index data the receiver's type must be named by a local, parameter, property or a known inherited UIKit property (Objective-C: a property, instance variable or local declaration); the index names it from the property occurrence at the assignment (its receiver, else the class declaring the property). A type made its own delegate is wired to the class declaring the property.
 - Emits relationships: `ios.uikit.delegate-wired`, `ios.uikit.declares-delegate`
 
 ## ios.io.facilities
@@ -452,9 +465,9 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L2.framework; scope ios; target edge; status **implemented**
 - Method: rule; correlation group: `rules`; expected reliability: medium
-- Inputs — facts: call sites, storyboard unwind segues, Objective-C navigation sites; labels: `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: `app.navigates-to`, `ios.ib.custom-class`, `ios.swiftui.body-child`
+- Inputs — facts: call sites, storyboard unwind segues, Objective-C navigation sites, source text (switch cases); labels: `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: `app.navigates-to`, `ios.ib.custom-class`, `ios.swiftui.body-child`, `ios.swiftui.stack-root`, `lang.conforms`
 - Strategy: hybrid. Alternatives: —
-- Limitations: The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge.
+- Limitations: The return target of dismiss / pop is whoever showed the screen at run time: only presenters the graph knows are listed, so a screen shown only from an unresolved site gets no edge. A screen dismissing another controller (`picker.dismiss(animated:)`) returns to itself only when the graph knows it showed that controller.
 - Emits relationships: `ios.ib.unwind`°, `ios.uikit.dismiss`, `ios.swiftui.dismiss`
 
 ## ios.uikit.navigation
@@ -481,15 +494,15 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## ios.notifications
 
-**Notifications** — NotificationCenter events: who posts and who observes each notification name (its raw name, through constants, locals and properties); a name known only at run time is marked as a dynamic reference.
+**Notifications and key-value observing** — Key-value observing of a property by key path (Swift and Objective-C), and NotificationCenter events in Swift and Objective-C: who posts and who observes each notification name (its raw name, through constants, locals and properties; an Objective-C NSString constant means its value in both languages); a name known only at run time is marked as a dynamic reference.
 
 - Layers: L1.language, L2.framework; scope ios; target both; status **implemented**
 - Method: syntax; correlation group: `syntax`; expected reliability: medium
-- Inputs — facts: call sites; labels: —; relationships: —
+- Inputs — facts: call sites, Objective-C runtime sites (lexical), Objective-C NSString constants; labels: —; relationships: —
 - Strategy: AST. Alternatives: —
 - Limitations: A name computed at run time or passed in as a parameter is unknown and recorded as such (swift:DynamicReference). Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace.
 - Emits labels: `swift.dynamic-reference`
-- Emits relationships: `ios.notification.posts`, `ios.notification.observes`
+- Emits relationships: `ios.notification.posts`, `ios.notification.observes`, `ios.kvo.observes`°
 
 ## ios.di.injection
 
@@ -575,7 +588,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 - Layers: L3.architecture; scope ios; target edge; status **implemented**
 - Method: derived; correlation group: `structure`; expected reliability: high
-- Inputs — facts: —; labels: —; relationships: `ios.arch.coordinator-starts`, `ios.arch.navigates-via-call`, `ios.ib.action`, `ios.ib.custom-class`, `ios.ib.embed`, `ios.ib.outlet`, `ios.ib.segue`, `ios.ib.unwind`, `ios.init-injection`, `ios.io.database`, `ios.io.file`, `ios.io.key-value`, `ios.io.keychain`, `ios.io.network`, `ios.manifest.root`, `ios.notification.observes`, `ios.notification.posts`, `ios.swiftui.body-child`, `ios.swiftui.button-action`, `ios.swiftui.dismiss`, `ios.swiftui.environment-type`, `ios.swiftui.full-screen-cover`, `ios.swiftui.hosts-root-view`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.observes-object`, `ios.swiftui.on-open-url`, `ios.swiftui.owns-state-object`, `ios.swiftui.popover`, `ios.swiftui.provides-environment`, `ios.swiftui.reads-environment-object`, `ios.swiftui.registers-route`, `ios.swiftui.route-push`, `ios.swiftui.scene-root`, `ios.swiftui.sheet`, `ios.swiftui.stack-root`, `ios.swiftui.state-observable`, `ios.swiftui.tab`, `ios.swiftui.wraps-uikit`, `ios.tca.dependency`, `ios.tca.scope`, `ios.tca.store-of`, `ios.uikit.add-child`, `ios.uikit.add-subview`, `ios.uikit.declares-delegate`, `ios.uikit.delegate-wired`, `ios.uikit.dismiss`, `ios.uikit.holds-view-model`, `ios.uikit.open-url-delegate`, `ios.uikit.present`, `ios.uikit.present-dialog`, `ios.uikit.push`, `ios.uikit.registers-cell`, `ios.uikit.root`, `ios.uikit.show-detail`, `ios.uikit.target-action`, `ios.uses-entitlement`, `lang.calls`, `lang.instantiates`, `lang.reads`, `lang.references`, `lang.specializes`, `lang.writes`
+- Inputs — facts: —; labels: —; relationships: `ios.arch.coordinator-starts`, `ios.arch.navigates-via-call`, `ios.ib.action`, `ios.ib.custom-class`, `ios.ib.embed`, `ios.ib.outlet`, `ios.ib.segue`, `ios.ib.unwind`, `ios.init-injection`, `ios.io.database`, `ios.io.file`, `ios.io.key-value`, `ios.io.keychain`, `ios.io.network`, `ios.manifest.root`, `ios.kvo.observes`, `ios.notification.observes`, `ios.notification.posts`, `ios.swiftui.body-child`, `ios.swiftui.button-action`, `ios.swiftui.dismiss`, `ios.swiftui.environment-type`, `ios.swiftui.full-screen-cover`, `ios.swiftui.hosts-root-view`, `ios.swiftui.navigation-destination`, `ios.swiftui.navigation-link`, `ios.swiftui.observes-object`, `ios.swiftui.on-open-url`, `ios.swiftui.owns-state-object`, `ios.swiftui.popover`, `ios.swiftui.provides-environment`, `ios.swiftui.reads-environment-object`, `ios.swiftui.registers-route`, `ios.swiftui.route-push`, `ios.swiftui.scene-root`, `ios.swiftui.sheet`, `ios.swiftui.stack-root`, `ios.swiftui.state-observable`, `ios.swiftui.tab`, `ios.swiftui.wraps-uikit`, `ios.tca.dependency`, `ios.tca.scope`, `ios.tca.store-of`, `ios.uikit.add-child`, `ios.uikit.add-subview`, `ios.uikit.declares-delegate`, `ios.uikit.delegate-wired`, `ios.uikit.dismiss`, `ios.uikit.holds-view-model`, `ios.uikit.open-url-delegate`, `ios.uikit.present`, `ios.uikit.present-dialog`, `ios.uikit.push`, `ios.uikit.registers-cell`, `ios.uikit.root`, `ios.uikit.show-detail`, `ios.uikit.target-action`, `ios.uses-entitlement`, `lang.calls`, `lang.instantiates`, `lang.reads`, `lang.references`, `lang.specializes`, `lang.writes`
 - Strategy: graph-structure. Alternatives: —
 - Limitations: Only as complete as the source graph's resolved references (index or syntax resolution).
 - Emits relationships: `ios.arch.calls`, `ios.arch.uses`, `ios.arch.specializes`

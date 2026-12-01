@@ -351,11 +351,11 @@ pg:fs_generated a owl:Class ;
   pg:id "fs.generated" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "Generated source"@en ;
-  skos:definition "Source produced by a generator (Apollo, SwiftGen, R.swift, Sourcery, protobuf, mocks generator) rather than written by hand."@en ;
+  skos:definition "Source produced by a generator (SwiftGen, Sourcery, SwiftProtobuf / protoc, gRPC, Apollo, R.swift, Needle, Mockolo, Core Data codegen, gyb / ERB templates run by a script) rather than written by hand; on a type, a type whose declaration is in such a file. Attributes: `generator` (swiftgen | sourcery | swift-protobuf | protobuf | grpc | apollo | rswift | needle | mockolo | coredata | gyb | erb | remodel | swift-header | unknown) and `how` (header | path | build-phase)."@en ;
   pg:layer "L0.filesystem" ;
   pg:scope "core" ;
   pg:rigidity "rigid" ;
-  skos:scopeNote "Generated code is not migrated by hand; its edges are real but its roles are not the engineer's design."@en .
+  skos:scopeNote "Generated code is not migrated by hand; its edges are real but its roles are not the engineer's design: role classifiers skip generated types, except that the value types of wire-format generators (protobuf, gRPC, Apollo) are transport data models. Scaffolding from templates or one-off converters (Clean Swift Xcode templates, JSONExport) is edited by hand afterwards and is not generated code."@en .
 pg:fs_test-source a owl:Class ;
   pg:id "fs.test-source" ;
   rdfs:subClassOf pg:Artifact ;
@@ -784,11 +784,60 @@ pg:swift_main-entry a owl:Class ;
   pg:layer "L1.language" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
+pg:swift_global-actor a owl:Class ;
+  pg:id "swift.global-actor" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Global-actor isolated"@en ;
+  skos:definition "A declaration isolated to a global actor by an attribute written on it: a type (all its members are isolated), a member, or a member of an extension annotated with the actor. Attribute `actor`: the global actor (a project @globalActor type; MainActor is its own label)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" ;
+  skos:scopeNote "Members of an isolated type carry no label of their own: the type's label implies them. Isolation inherited from a protocol, a superclass (UIViewController is @MainActor in the SDK) or from the build's default isolation is not labelled."@en .
 pg:swift_main-actor a owl:Class ;
   pg:id "swift.main-actor" ;
+  rdfs:subClassOf pg:swift_global-actor ;
+  skos:prefLabel "Main-actor isolated"@en ;
+  skos:definition "A declaration annotated @MainActor: a type (all its members are main-actor isolated), a member, or a member of an @MainActor extension."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_global-actor-type a owl:Class ;
+  pg:id "swift.global-actor-type" ;
   rdfs:subClassOf pg:Artifact ;
-  skos:prefLabel "Main-actor isolated type"@en ;
-  skos:definition "A type annotated @MainActor (all its members are main-actor isolated)."@en ;
+  skos:prefLabel "Global actor type"@en ;
+  skos:definition "A type annotated @globalActor: it defines a global actor other declarations can be isolated to."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_nonisolated a owl:Class ;
+  pg:id "swift.nonisolated" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Nonisolated member"@en ;
+  skos:definition "A member declared `nonisolated` (or `nonisolated(unsafe)`, attribute unsafe=true): it opts out of its type's actor isolation."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_async a owl:Class ;
+  pg:id "swift.async" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Async function"@en ;
+  skos:definition "A function or initializer declared `async`: calling it is a suspension point (it must be awaited)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_creates-task a owl:Class ;
+  pg:id "swift.creates-task" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Creates a task"@en ;
+  skos:definition "Code that starts an unstructured task (`Task { }`, `Task(priority:) { }`): the task's body runs concurrently with the code after it, isolated like the code that creates it."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_creates-detached-task a owl:Class ;
+  pg:id "swift.creates-detached-task" ;
+  rdfs:subClassOf pg:swift_creates-task ;
+  skos:prefLabel "Creates a detached task"@en ;
+  skos:definition "Code that starts a detached task (`Task.detached { }`): its body runs concurrently and on no actor, whatever the creating code's isolation."@en ;
   pg:layer "L1.language" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
@@ -880,6 +929,14 @@ pg:swift_sendable a owl:Class ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "Sendable"@en ;
   skos:definition "A type that explicitly conforms to Sendable."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
+pg:swift_sendable_unchecked a owl:Class ;
+  pg:id "swift.sendable.unchecked" ;
+  rdfs:subClassOf pg:swift_sendable ;
+  skos:prefLabel "Unchecked Sendable"@en ;
+  skos:definition "A type that declares `@unchecked Sendable`: its thread safety is asserted by the author, not checked by the compiler."@en ;
   pg:layer "L1.language" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
@@ -2404,7 +2461,7 @@ pg:app_emits a owl:ObjectProperty ;
 pg:app_subscribes a owl:ObjectProperty ;
   pg:id "app.subscribes" ;
   skos:prefLabel "subscribes"@en ;
-  skos:definition "Code in A listens for event B (a named notification)."@en ;
+  skos:definition "Code in A listens for event B (a named notification, or changes of a key-value observed property)."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   rdfs:subPropertyOf pg:app_depends-on .
@@ -2635,6 +2692,22 @@ pg:lang_writes a owl:ObjectProperty ;
   pg:layer "L1.language" ;
   pg:scope "core" ;
   rdfs:subPropertyOf pg:lang_depends-on .
+pg:objc_swizzles a owl:ObjectProperty ;
+  pg:id "objc.swizzles" ;
+  skos:prefLabel "swizzles"@en ;
+  skos:definition "Code in A replaces the implementation of Objective-C method B at run time (method_exchangeImplementations, class_replaceMethod, method_setImplementation, from Objective-C or Swift): calls to B run other code. B is a project method, or an SDK method named by class and selector (external `Class.selector`). Attributes: `how` (exchange | replace | set), `with` (the replacing selector, when known)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:lang_depends-on ;
+  skos:scopeNote "A closure over calls reaches B but not the code that runs in its place: follow objc.swizzles back from B (and its `with`) to see it. A class or selector known only at run time ([self class] in an instance method) is recorded as swift:DynamicReference."@en .
+pg:swift_awaits a owl:ObjectProperty ;
+  pg:id "swift.awaits" ;
+  skos:prefLabel "awaits"@en ;
+  skos:definition "Code in A calls B inside an `await`, and the call can suspend: B is async, or B is isolated to another actor than A's declared isolation (a hop). Every swift.awaits pairs with the lang.calls edge of the same call. Attributes: `async` (B is async), `isolation` (B's declared isolation: MainActor, a global actor, `actor T`, nonisolated), `from` (A's), `crosses` (true when both are declared and differ)."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:lang_depends-on ;
+  skos:scopeNote "Isolation is what the source declares; the build's default isolation and isolation inherited through protocols or superclasses are not followed, so `crosses` is only stated where both sides are written."@en .
 pg:lang_has-type a owl:ObjectProperty ;
   pg:id "lang.has-type" ;
   skos:prefLabel "has type"@en ;
@@ -2753,6 +2826,14 @@ pg:ios_notification_observes a owl:ObjectProperty ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_subscribes .
+pg:ios_kvo_observes a owl:ObjectProperty ;
+  pg:id "ios.kvo.observes" ;
+  skos:prefLabel "observes key path"@en ;
+  skos:definition "Code in A observes changes of property B by key-value observing (observe(\\.b) / addObserver(_:forKeyPath:) in Swift, addObserver:forKeyPath:options:context: in Objective-C). B is the property the key path's first component names on the observed object's declared class: a project property, or an SDK property (external, `Class.property`). A receiver or key known only at run time is recorded as swift:DynamicReference instead."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  rdfs:subPropertyOf pg:app_subscribes ;
+  skos:scopeNote "Who changes B is what writes it (lang.writes) or, for an SDK property, the SDK: the observer and the writers meet at B."@en .
 pg:ios_swiftui_scene-root a owl:ObjectProperty ;
   pg:id "ios.swiftui.scene-root" ;
   skos:prefLabel "scene root"@en ;
@@ -2868,7 +2949,7 @@ pg:ios_ib_unwind a owl:ObjectProperty ;
 pg:ios_uikit_dismiss a owl:ObjectProperty ;
   pg:id "ios.uikit.dismiss" ;
   skos:prefLabel "dismiss / pop"@en ;
-  skos:definition "Controller A dismisses or pops itself (dismiss(animated:), popViewController, popToRootViewController); B is a controller the graph knows shows A."@en ;
+  skos:definition "Code in A dismisses or pops a controller C (dismiss(animated:), popViewController, popToRootViewController): A itself, a controller it holds or was handed (`router.source.navigationController?.popViewController(animated:)`), or one it showed (`picker.dismiss(animated:)` in its delegate callback); B is a controller the graph knows shows C, or A itself when A showed C."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_navigates-back .
