@@ -7,13 +7,14 @@
 // on 11 real repositories (automatic preparation went from 3 to 8 of 11 buildable after these rules).
 import { execFile, execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { closeSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, constants, copyFileSync, createWriteStream, existsSync, fstatSync, mkdirSync, openSync, readdirSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { coveredFiles, findDataStore } from "./index/indexstore.js";
 import { classifyProject } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
+import { describeStep, detectToolSteps, templateSteps, type SetupKind, type SetupPlan, type SetupStep } from "./setup.js";
 import { walk } from "./project/walk.js";
 
 const exec = promisify(execFile);
@@ -36,9 +37,13 @@ export interface IndexRecord {
   notes: string[];
   /** Files the build changed in the project (git status before vs after). */
   projectChanged: string[];
+  /** Setup steps prepare ran before building (pod install, project generation, template copies). */
+  setup?: SetupResult[];
   /** Schemes built after the chosen one into the same store, for the sources it does not compile. */
   extraBuilds?: ExtraBuild[];
 }
+
+export interface SetupResult { step: string; kind: SetupKind; status: "ok" | "failed"; why: string; seconds: number }
 
 export interface ExtraBuild { container: string; scheme: string; action: string; status: "ok" | "failed" | "stalled"; files: number; seconds: number }
 
@@ -67,6 +72,16 @@ export interface PrepareOptions {
   extraSchemes?: number;
   /** Time for those builds together, in minutes (default 60); schemes not reached are listed in the record's notes. */
   extraMinutes?: number;
+  /**
+   * Run the setup a fresh clone needs before it builds (default true): `pod install` where pods are not installed,
+   * `xcodegen generate` / `tuist generate` where the project is generated, a configuration file copied from its
+   * template. Steps prepare cannot take (a missing tool, a secret, a file outside the repository) are reported.
+   */
+  setup?: boolean;
+  /** Asked before the setup steps run (the CLI can show them); false skips them. Without it they run, as with --yes. */
+  confirmSetup?: (steps: SetupStep[], cannot: string[]) => Promise<boolean>;
+  /** Whether a command is installed (default: looked up on PATH); for tests. */
+  hasTool?: (name: string) => boolean;
   /** Where to write the record (default `.portage/index.json`, the one `build` reads): a trial index next to the one in use. */
   recordPath?: string;
   /** Build the root Package.swift even when a workspace or project is present (set by the SDK fallback). */
@@ -430,6 +445,56 @@ export function indexSettings(derived: string): string[] {
   return ["COMPILER_INDEX_STORE_ENABLE=YES", "SWIFT_INDEX_STORE_ENABLE=YES", "CLANG_INDEX_STORE_ENABLE=YES", `SWIFT_INDEX_STORE_PATH=${store}`, `CLANG_INDEX_STORE_PATH=${store}`];
 }
 
+/** Whether a command is on PATH. */
+export function onPath(name: string): boolean {
+  try { execFileSync("/bin/sh", ["-c", `command -v ${name.replace(/[^\w.-]/g, "")}`], { stdio: "ignore" }); return true; } catch { return false; }
+}
+
+async function runStep(root: string, st: SetupStep, log: string, stallMs: number, signal?: AbortSignal): Promise<SetupResult> {
+  const t0 = Date.now();
+  const done = (ok: boolean): SetupResult => ({ step: describeStep(st), kind: st.kind, status: ok ? "ok" : "failed", why: st.why, seconds: Math.round((Date.now() - t0) / 1000) });
+  if (st.kind === "copy-template") {
+    try { mkdirSync(dirname(join(root, st.to!)), { recursive: true }); copyFileSync(join(root, st.from!), join(root, st.to!), constants.COPYFILE_EXCL); return done(true); } catch { return done(false); }
+  }
+  const cwd = join(root, st.cwd);
+  let r = await runLogged(st.command![0]!, st.command!.slice(1), cwd, log, stallMs, signal);
+  // CocoaPods' local spec repo may predate a pod the Podfile.lock pins
+  if (r.code !== 0 && r.code !== STALLED && st.kind === "pod-install" && /repo update|could not find compatible versions|None of your spec sources contain a spec|out-of-date source repos/i.test(lastRunOf(log))) {
+    r = await runLogged("pod", ["install", "--repo-update"], cwd, log, stallMs, signal);
+  }
+  return done(r.code === 0);
+}
+
+/** The setup a fresh clone needs, without running anything: tool steps, and template copies where the project exists. */
+export function planSetup(root: string, hasTool: (name: string) => boolean): { plan: SetupPlan; templates: SetupPlan } {
+  const plan = detectToolSteps(root, hasTool);
+  // template copies can be planned now only where the project already exists; the rest is checked after generation
+  const facts0 = plan.steps.some((s) => s.kind === "xcodegen" || s.kind === "tuist") ? undefined : readProject(root);
+  return { plan, templates: facts0 ? templateSteps(root, facts0) : { steps: [], cannot: [] } };
+}
+
+/** Detect and (with consent) run the tool steps a fresh clone needs; template copies follow once the project is read. */
+async function runSetup(root: string, buildLog: string, stallMs: number, opts: PrepareOptions): Promise<{ steps: SetupResult[]; notes: string[] }> {
+  const { plan, templates } = planSetup(root, opts.hasTool ?? onPath);
+  const steps = [...plan.steps, ...templates.steps];
+  const notes = [...plan.cannot, ...templates.cannot].map((c) => `setup: ${c}`);
+  if (!steps.length) return { steps: [], notes };
+  if (opts.confirmSetup && !(await opts.confirmSetup(steps, [...plan.cannot, ...templates.cannot]))) {
+    notes.push(`setup: not run (declined): ${steps.map(describeStep).join("; ")}`);
+    return { steps: [], notes };
+  }
+  const log = join(dirname(buildLog), basename(buildLog).replace(/\.log$/, "-setup.log"));
+  writeFileSync(log, `portage-graph prepare, setup, ${new Date().toISOString()}\n`);
+  const out: SetupResult[] = [];
+  for (const st of steps) {
+    opts.log?.(`prepare: setup: ${describeStep(st)} (${st.why})`);
+    const r = await runStep(root, st, log, stallMs, opts.signal);
+    out.push(r);
+    if (r.status === "failed") notes.push(`setup: ${r.step} failed (log ${relative(root, log)})`);
+  }
+  return { steps: out, notes };
+}
+
 /** The output of the last xcodebuild run a log holds (its last 4 MB at most). */
 function lastRunOf(log: string): string {
   const fd = openSync(log, "r");
@@ -469,10 +534,19 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
   const recordFile = opts.recordPath ?? indexRecordPath(root);
   const stallMs = (opts.stallMinutes ?? 10) * 60_000;
   const before = await gitChanges(root);
-  const facts = readProject(root);
+  // what a fresh clone needs before it builds (pods, a generated project, a configuration file from its template)
+  const setup = opts.setup === false || opts.packageOnly ? { steps: [] as SetupResult[], notes: [] as string[] } : await runSetup(root, log, stallMs, opts);
+  let facts = readProject(root);
+  if (setup.steps.some((s) => s.kind === "xcodegen" || s.kind === "tuist")) {
+    // a generated project is read only now: the configuration files it references and the repository lacks
+    const t = templateSteps(root, facts);
+    for (const st of t.steps) { opts.log?.(`prepare: setup: ${describeStep(st)} (${st.why})`); setup.steps.push(await runStep(root, st, log, stallMs, opts.signal)); }
+    setup.notes.push(...t.cannot.map((c) => `setup: ${c}`));
+    if (t.steps.length) facts = readProject(root);
+  }
   const kind = classifyProject(facts);
   const record = (r: Omit<IndexRecord, "builtAt" | "durationSeconds" | "fileHashes"> & { fileHashes?: Record<string, string> }): PrepareResult => {
-    const full: IndexRecord = { ...r, builtAt: new Date().toISOString(), durationSeconds: Math.round((Date.now() - started) / 1000), fileHashes: r.fileHashes ?? {} };
+    const full: IndexRecord = { ...r, notes: [...setup.notes, ...r.notes], ...(setup.steps.length ? { setup: setup.steps } : {}), builtAt: new Date().toISOString(), durationSeconds: Math.round((Date.now() - started) / 1000), fileHashes: r.fileHashes ?? {} };
     writeFileSync(recordFile, JSON.stringify(full, null, 1));
     return { record: full, recordPath: recordFile, log };
   };

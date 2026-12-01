@@ -63,6 +63,8 @@ export interface ProjectFacts {
   /** Header → its visibility in a framework or library target (the most visible one when several install it): `public` headers are the module's Objective-C interface. */
   headerVisibility: Map<string, HeaderVisibility>;
   issues: string[];
+  /** Build-phase sources of Xcode targets that are not in the repository (a secrets file to copy, a generated file). */
+  missingSources?: { file: string; targets: string[] }[];
   timingsMs: Record<string, number>;
 }
 
@@ -246,6 +248,7 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
   t.packages = performance.now() - t0;
 
   // resolve synchronized folders into sources / resources
+  const missing = new Map<string, string[]>();
   for (const tg of targets) {
     const excluded = (tg as Target & { excluded?: Set<string> }).excluded ?? new Set<string>();
     for (const folder of tg.syncedFolders) for (const f of files) {
@@ -253,6 +256,7 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
       if (/\.(swift|m|mm|c|cpp)$/.test(f)) tg.sources.push(f);
       else if (!/\.(h|plist|entitlements|xcconfig)$/.test(f)) tg.resources.push(f);
     }
+    if (tg.origin === "xcode") for (const f of new Set(tg.sources)) if (!fileSet.has(f)) (missing.get(f) ?? missing.set(f, []).get(f)!).push(tg.name);
     tg.sources = [...new Set(tg.sources)].filter((f) => fileSet.has(f)).sort();
     delete (tg as Target & { excluded?: Set<string> }).excluded;
   }
@@ -318,6 +322,7 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
     podspecs: files.filter((f) => f.endsWith(".podspec") || f.endsWith(".podspec.json")),
     xcframeworkScripts: files.filter((f) => /\.(sh|rb|yml|yaml|mk)$|(^|\/)(Makefile|Fastfile)$/.test(f)).filter((f) => { try { return statSync(join(root, f)).size < 512_000 && readFileSync(join(root, f), "utf8").includes("-create-xcframework"); } catch { return false; } }),
     targets, remotePackages: parsed.flatMap((p) => p.remotePackages), resolvedPins, fileTargets, fileModule, unclaimedModule, moduleDeps, headerVisibility, issues,
+    ...(missing.size ? { missingSources: [...missing].map(([file, ts]) => ({ file, targets: ts.sort() })).sort((a, b) => a.file.localeCompare(b.file)) } : {}),
     timingsMs: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])),
   };
 }
