@@ -7,6 +7,8 @@
 #         extra-<construct>                    construct labels the text-scan truth does not have ("extras")
 #         objc-l1                              Objective-C call / reference / construction edges from the index
 #         screen                               trusted app.screen labels
+#   python3 -I eval/audit.py sample-gained <corpus-dir> <baseline-results> <results-dir> <seed> <out.json> [per-stratum]
+#       What a round added: trusted edges and labels the baseline run lacks, per type (strata gained-<type>).
 #   python3 -I eval/audit.py brief                      the judge brief (ontology definitions quoted, one verdict format)
 #   python3 -I eval/audit.py score <sample.json> <judge-a.json> <judge-b.json> [adjudicated.json]
 #       Per stratum precision with 95% Wilson intervals, Cohen's kappa between the two judges, and the items they
@@ -200,9 +202,58 @@ def score(sample_path, a_path, b_path, adj_path=None):
     return {"kappa": k, "rows": rows, "disagree": disagree, "human": human}
 
 
+def sample_gained(corpus, baseline, results, seed, out_path, per=15):
+    """What a round added: trusted edges and labels in `results` that `baseline` does not have, sampled per edge type /
+    label (`per` each, seeded), with the source lines at their evidence. Strata are `gained-<type>`. Structural L0/L1
+    facts that only follow from more index coverage (contains, declares, has-member, compiles) are left out: they are
+    the compiler's, not a rule's."""
+    rng = random.Random(seed)
+    DEFS = {}
+    corpus_json = json.load(open(os.path.join(corpus, "corpus.json")))
+    skip = re.compile(r"^(fs\.|build\.compiles|build\.bundles|lang\.declares|lang\.has-member|lang\.has-type|lang\.exports)")
+    pools = collections.defaultdict(list); nodes_of = {}
+    for p in corpus_json["projects"]:
+        pid = p["id"]; root = os.path.join(corpus, "sdks" if p["kind"] == "sdk" else "apps", pid)
+        gb, gn = os.path.join(baseline, pid, "graph.ndjson"), os.path.join(results, pid, "graph.ndjson")
+        if not (os.path.exists(gb) and os.path.exists(gn)): continue
+        nb, eb = load(gb); nn, en = load(gn); nodes_of[pid] = nn
+        for line in open(gn):  # the vocabulary lines: what each label / relationship means (quoted to the judges)
+            if line.startswith('{"v"'): v = json.loads(line)["v"]; DEFS.setdefault(v["id"], v.get("definition", ""))
+            elif line.startswith('{"n"'): break
+        old_e = {(e["type"], e["source"], e["target"]) for e in eb if e["status"] in TRUSTED}
+        old_l = {(n["id"], l["label"]) for n in nb.values() for l in n.get("labels", []) if l["status"] in TRUSTED}
+        for e in en:
+            if e["status"] in TRUSTED and (e["type"], e["source"], e["target"]) not in old_e and not skip.match(e["type"]):
+                pools[f"gained-{e['type']}"].append((pid, root, "edge", e))
+        for n in nn.values():
+            for l in n.get("labels", []):
+                if l["status"] in TRUSTED and (n["id"], l["label"]) not in old_l and l.get("layer") not in ("L0.filesystem",) and not l["label"].startswith(("fs.", "lang.", "swift.struct", "swift.class", "swift.enum", "swift.protocol", "swift.function", "swift.method", "swift.property", "objc.")):
+                    pools[f"gained-{l['label']}"].append((pid, root, "label", (n, l)))
+    items, sizes = [], {}
+    for st in sorted(pools):
+        pool = sorted(pools[st], key=lambda x: (x[0], x[3]["id"] if x[2] == "edge" else x[3][0]["id"] + "|" + x[3][1]["label"]))
+        sizes[st] = len(pool)
+        for j, (pid, root, kind, it) in enumerate(rng.sample(pool, min(per, len(pool)))):
+            nodes = nodes_of[pid]
+            if kind == "edge":
+                e = it; ev = (e.get("evidence") or [{}])[0]
+                items.append({"id": f"{st}#{j + 1}", "stratum": st, "project": pid, "kind": "edge", "type": e["type"], "definition": DEFS.get(e["type"], ""), "source": e["source"], "target": e["target"],
+                              "attrs": e.get("attrs", {}), "confidence": e["confidence"], "classifiers": e.get("classifiers", []), "basis": e.get("basis"),
+                              "evidence": f"{ev.get('construct')} @ {ev.get('file')}:{ev.get('line')}", "site": snippet(root, ev.get("file"), ev.get("line")),
+                              "sourceDecl": decl_of(root, nodes.get(e["source"])), "targetDecl": decl_of(root, nodes.get(e["target"])), "root": root})
+            else:
+                n, l = it
+                items.append({"id": f"{st}#{j + 1}", "stratum": st, "project": pid, "kind": "label", "label": l["label"], "definition": DEFS.get(l["label"], ""), "node": n["id"], "confidence": l.get("confidence"),
+                              "classifiers": l.get("classifiers", []), "basis": l.get("basis"), "decl": decl_of(root, n), "file": n.get("file"), "line": n.get("line"), "root": root})
+    json.dump({"seed": seed, "baseline": baseline, "results": results, "poolSizes": sizes, "items": items}, open(out_path, "w"), indent=1)
+    print(f"{len(items)} items from {len(sizes)} strata -> {out_path}")
+    for st in sorted(sizes, key=lambda k: -sizes[k]): print(f"  {st:48} pool {sizes[st]:6}  sampled {sum(1 for i in items if i['stratum'] == st)}")
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1]
     if cmd == "sample": sample(sys.argv[2], sys.argv[3], int(sys.argv[4]), sys.argv[5])
+    elif cmd == "sample-gained": sample_gained(sys.argv[2], sys.argv[3], sys.argv[4], int(sys.argv[5]), sys.argv[6], *(int(x) for x in sys.argv[7:8]))
     elif cmd == "brief": print(BRIEF)
     elif cmd == "score":
         r = score(*sys.argv[2:6])
