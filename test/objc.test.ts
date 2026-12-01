@@ -79,6 +79,42 @@ describe("Objective-C navigation sites", () => {
   });
 });
 
+describe("PG-031 Objective-C def-use (parity with Swift value flow)", () => {
+  it("follows branch assignments, typed parameters, ivars, the class's own makers, [[self class] alloc] and class convenience constructors", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objcflow-"));
+    writeFileSync(join(dir, "B.m"), [
+      "@interface BrowserViewController () { ReaderViewController *_reader; }",
+      "@property (nonatomic, strong) UIViewController *pending;",
+      "@end",
+      "@implementation BrowserViewController",
+      "- (void)setUp { _reader = [[ReaderViewController alloc] init]; }",
+      "- (UIViewController *)controllerForRow:(NSInteger)row {",
+      "  switch (row) { case 0: return [[HistoryViewController alloc] init]; default: return [BookmarksViewController new]; }",
+      "}",
+      "- (void)a:(NSInteger)row { UIViewController *vc = [self controllerForRow:row]; [self.navigationController pushViewController:vc animated:YES]; }",
+      "- (void)b:(BOOL)x { UIViewController *vc = nil; if (x) vc = [[HistoryViewController alloc] init]; else vc = [[ReaderViewController alloc] init]; [self presentViewController:vc animated:YES completion:nil]; }",
+      "- (void)c:(UIAlertController *)alert { [self presentViewController:alert animated:YES completion:nil]; }",
+      "- (void)d { [self presentViewController:_reader animated:YES completion:nil]; }",
+      "- (void)e { BrowserViewController *next = [[[self class] alloc] init]; [self.navigationController pushViewController:next animated:YES]; }",
+      "- (void)f { UIAlertController *ac = [UIAlertController alertControllerWithTitle:@\"t\" message:nil preferredStyle:UIAlertControllerStyleAlert]; [self presentViewController:ac animated:YES completion:nil]; }",
+      "- (void)g { [self presentViewController:(UIViewController *)[self controllerForRow:0] animated:YES completion:nil]; }",
+      "- (void)h:(UIViewController *)shown { [self presentViewController:shown animated:YES completion:nil]; }",
+      "@end",
+    ].join("\n"));
+    const t = readObjcNavigation(dir, "B.m").map((s) => s.target);
+    expect(t).toEqual([
+      { how: "returned", types: ["HistoryViewController", "BookmarksViewController"] },
+      { how: "local", types: ["HistoryViewController", "ReaderViewController"] },
+      { type: "UIAlertController", how: "parameter" },
+      { type: "ReaderViewController", how: "ivar" },
+      { type: "BrowserViewController", how: "local", built: true },
+      { type: "UIAlertController", how: "local" },
+      { how: "returned", types: ["HistoryViewController", "BookmarksViewController"] },
+      undefined, // a parameter typed UIViewController: a presenting helper, followed at its callers
+    ]);
+  });
+});
+
 describe("Objective-C window roots", () => {
   it("reads root assignments (property and setter); a window raised above the normal level is an overlay", () => {
     const dir = mkdtempSync(join(tmpdir(), "objcroot-"));

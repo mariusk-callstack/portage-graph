@@ -970,7 +970,10 @@ export const uikitNavigation: Classifier<IosFacts> = {
         // reaches its callers; from the type it would be a self-loop and say nothing
         const fnNode = sourceOf(facts, file, s.d);
         // a controller constructing and showing a new instance of its own class is a recursive drill-down
-        const recursive = t.t.id === src && /^construction$|wrapping construction$/.test(t.how);
+        // (also through a local: `let next = Self(dir: d); push(next)`)
+        const lb = a.ident ? localBinding(f, s.d, a.ident, s.l) : undefined;
+        const builtLocal = !!lb?.ctor && facts.sym.resolveName(lb.ctor, lb.ctorQ, file, s.d)?.id === src;
+        const recursive = t.t.id === src && (/^construction$|wrapping construction$/.test(t.how) || builtLocal);
         const from = t.t.id === src && !recursive ? (fnNode !== src && ctx.nodes.get(fnNode)?.kind === "function" ? fnNode : undefined) : src;
         if (!from) return;
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
@@ -1219,17 +1222,21 @@ function objcNavigation(ctx: Ctx) {
         { basis: "inference", attrs: { ...kindAttrs(s), language: "objc", via: "metatype" }, ...(ids.length > 1 ? { conditional: "one of several possible targets" } : {}) });
       continue;
     }
-    const name = s.target.type ?? (s.target.storyboardId ? byStoryboardId.get(s.target.storyboardId) : undefined);
-    if (!name || name === "UIViewController") continue; // the generic base names no destination
-    const r = sym.resolveName(name, undefined, s.file, -1);
-    const target = r ? (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id) : undefined;
-    const recursive = target === src && s.target.how === "construction";
-    if (!target || (target === src && !recursive)) continue;
-    const alert = s.kind !== "root" && (name === "UIAlertController" || ctx.hasLabel(target, "ios.uikit.view-controller.alert"));
-    if (!alert && !isVC(ctx, target) && !(r?.external && externalType(name)?.kind !== "protocol" && /ViewController$|Controller$/.test(name))) continue;
-    const conf = s.target.how === "construction" ? 0.9 : s.target.how === "storyboard-id" ? 0.85 : 0.8;
-    ctx.edge(src, alert ? "ios.uikit.present-dialog" : TYPE[s.kind], target, conf, [ev(s.file, s.line, `${s.selector}: (${s.target.how})`, name)],
-      { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { ...(alert ? { presentation: "alert" } : kindAttrs(s)), language: "objc", ...(recursive ? { recursive: "true" } : {}) } });
+    const names = s.target.types ?? [s.target.type ?? (s.target.storyboardId ? byStoryboardId.get(s.target.storyboardId) : undefined)];
+    for (const name of names) {
+      if (!name || name === "UIViewController") continue; // the generic base names no destination
+      const r = sym.resolveName(name, undefined, s.file, -1);
+      const target = r ? (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id) : undefined;
+      // a new instance of its own class, shown directly or through a local: a recursive drill-down
+      const recursive = target === src && (s.target.how === "construction" || !!s.target.built);
+      if (!target || (target === src && !recursive)) continue;
+      const alert = s.kind !== "root" && (name === "UIAlertController" || ctx.hasLabel(target, "ios.uikit.view-controller.alert"));
+      if (!alert && !isVC(ctx, target) && !(r?.external && externalType(name)?.kind !== "protocol" && /ViewController$|Controller$/.test(name))) continue;
+      const conf = s.target.how === "construction" ? 0.9 : s.target.how === "storyboard-id" ? 0.85 : s.target.how === "returned" || s.target.how === "ivar" ? 0.75 : 0.8;
+      ctx.edge(src, alert ? "ios.uikit.present-dialog" : TYPE[s.kind], target, names.length > 1 ? conf * 0.85 : conf, [ev(s.file, s.line, `${s.selector}: (${s.target.how})`, name)],
+        { basis: s.target.how === "construction" ? "fact" : "inference", attrs: { ...(alert ? { presentation: "alert" } : kindAttrs(s)), language: "objc", ...(recursive ? { recursive: "true" } : {}), ...(s.target.how === "returned" || s.target.how === "ivar" || names.length > 1 ? { via: "value-flow" } : {}) },
+          ...(names.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+    }
   }
 }
 
