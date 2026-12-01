@@ -8,7 +8,7 @@ import { join } from "node:path";
 
 export type ObjcNavKind = "push" | "present" | "show-detail" | "segue" | "dismiss" | "pop" | "pop-to-root" | "root";
 export interface ObjcNavTarget { type?: string; storyboardId?: string; how: "construction" | "cast" | "local" | "storyboard-id" | "metatype"; /** classes a `Class` variable can hold (how = metatype) */ pool?: string[] }
-export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string; /** in a category (`@implementation X (Extras)`) */ category?: boolean; /** root of a window the method raises above the normal level (toast, HUD) */ overlay?: boolean }
+export interface ObjcNavSite { owner: string; file: string; line: number; kind: ObjcNavKind; selector: string; arg: string; target?: ObjcNavTarget; /** performSegueWithIdentifier:@"id" */ segueId?: string; /** in a category (`@implementation X (Extras)`) */ category?: boolean; /** root of a window the method raises above the normal level (toast, HUD) */ overlay?: boolean; /** dismiss / pop on a controller other than self: its name, declared class and the container named after it */ receiver?: { name: string; type: string; container?: string } }
 
 const stripComments = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, " ")).replace(/\/\/[^\n]*/g, "");
 const SEND = /\b(pushViewController|presentViewController|presentModalViewController|showViewController|showDetailViewController|performSegueWithIdentifier|dismissViewControllerAnimated|dismissModalViewControllerAnimated|popViewControllerAnimated|popToRootViewControllerAnimated)\s*:\s*/g;
@@ -72,10 +72,31 @@ function resolve(expr: string, body: string, depth = 0, file = ""): ObjcNavTarge
   return undefined;
 }
 
+/** The class a name is declared with: a parameter of the method (`(UIImagePickerController *)picker`), a local before
+ *  the site, or a property / instance variable of the file or its header. */
+function declaredType(name: string, method: string, src: string, header: string): string | undefined {
+  const n = name.replace(/^_/, "");
+  const esc = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const T = "([A-Z]\\w*)\\s*(?:<[^>]*>)?\\s*\\*";
+  const param = new RegExp(`\\(\\s*(?:__\\w+\\s+)?${T}\\s*\\)\\s*${esc(name)}\\b`).exec(method.split("{")[0] ?? "")?.[1];
+  if (param) return param;
+  const local = [...method.matchAll(new RegExp(`\\b${T}\\s*${esc(name)}\\s*[=;]`, "g"))].at(-1)?.[1];
+  if (local) return local;
+  for (const text of [src, header]) {
+    const prop = new RegExp(`@property\\s*(?:\\([^)]*\\))?\\s*(?:IBOutlet\\s+)?(?:__\\w+\\s+)?${T}\\s*(?:const\\s+)?_?${esc(n)}\\s*;`).exec(text)?.[1];
+    if (prop) return prop;
+    const ivar = new RegExp(`\\b${T}\\s*_?${esc(n)}\\s*;`).exec(text)?.[1];
+    if (ivar) return ivar;
+  }
+  return undefined;
+}
+
 export function readObjcNavigation(root: string, file: string): ObjcNavSite[] {
   if (!/\.(m|mm)$/.test(file)) return [];
   let src: string;
   try { src = stripComments(readFileSync(join(root, file), "utf8")); } catch { return []; }
+  let header = "";
+  try { header = stripComments(readFileSync(join(root, file.replace(/\.mm?$/, ".h")), "utf8")); } catch { /* none */ }
   const out: ObjcNavSite[] = [];
   const impls = [...src.matchAll(/@implementation\s+([A-Za-z_]\w*)(\s*\()?/g)].map((m) => ({ name: m[1]!, category: !!m[2], start: m.index! }));
   const ends = [...src.matchAll(/@end\b/g)].map((m) => m.index!);
@@ -96,6 +117,13 @@ export function readObjcNavigation(root: string, file: string): ObjcNavSite[] {
       // of the implementing class (a receiver other than self / its containers dismisses something else)
       const recv = src.slice(src.lastIndexOf("[", at) + 1, at).trim();
       if (/^(self|super)(\.(navigationController|presentingViewController|parentViewController))?$|^\[self\s+navigationController\]$/.test(recv)) out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, ...(impl.category ? { category: true } : {}) });
+      else {
+        // a controller the method holds or was handed: `[picker dismissViewControllerAnimated:…]`,
+        // `[controller.navigationController popViewControllerAnimated:…]`, typed by its declaration
+        const r = /^(?:self\.|self->)?(_?[A-Za-z]\w*)(?:\.(navigationController|presentingViewController|parentViewController))?$/.exec(recv);
+        const type = r && r[1] !== "self" && r[1] !== "super" ? declaredType(r[1]!, src.slice(impl.start + (head?.index ?? 0), at), src, header) : undefined;
+        if (r && type) out.push({ owner: impl.name, file, line: lineAt(at), kind: KIND[m[1]!]!, selector: m[1]!, arg, receiver: { name: r[1]!, type, ...(r[2] ? { container: r[2] === "parentViewController" ? "parent" : r[2] } : {}) }, ...(impl.category ? { category: true } : {}) });
+      }
       continue;
     }
     if (m[1] === "performSegueWithIdentifier") {

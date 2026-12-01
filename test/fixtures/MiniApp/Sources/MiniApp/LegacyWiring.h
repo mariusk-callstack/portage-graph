@@ -8,3 +8,14 @@
     UITextField *_nameField;
 }
 @end
+
+// back navigation on a controller a router holds
+@interface LegacyCheckoutController : UIViewController
+@end
+
+@interface LegacyCartController : UIViewController
+@end
+
+@interface LegacyCheckoutRouter : NSObject
+@property (nonatomic, weak) LegacyCheckoutController *viewController;
+@end

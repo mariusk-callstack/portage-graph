@@ -17,7 +17,7 @@ const WIRING = /^(delegate|dataSource|searchResultsUpdater|\w+Delegate|\w+DataSo
 const INHERITED: Record<string, string> = { tableView: "UITableView", collectionView: "UICollectionView", navigationController: "UINavigationController", tabBarController: "UITabBarController", splitViewController: "UISplitViewController", searchBar: "UISearchBar", webView: "WKWebView", popoverPresentationController: "UIPopoverPresentationController", presentationController: "UIPresentationController", sheetPresentationController: "UISheetPresentationController", view: "UIView", window: "UIWindow", scrollView: "UIScrollView", textView: "UITextView", textField: "UITextField", pageViewController: "UIPageViewController" };
 
 /** The type an expression (`tableView`, `self.searchController.searchBar`, `cell.field`) has; Apple types included. */
-function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number): Resolution | undefined {
+export function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number): Resolution | undefined {
   const facts = ctx.facts;
   const { sym } = facts;
   // a shared instance: `UNUserNotificationCenter.current()`, `WCSession.default`, `CLLocationManager.shared`

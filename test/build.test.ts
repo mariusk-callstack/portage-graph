@@ -312,6 +312,12 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("DemoListController", "ios.uikit.push", "ChartAController") && edge("DemoListController", "ios.uikit.push", "ChartBController")).toBe(true);
     expect(edge("FolderController", "ios.uikit.push", "FolderController")).toBe(true);
     expect(edge("EditorSheet", "ios.swiftui.dismiss", "EditorHost")).toBe(true);
+    // PG-022: dismissing a controller the screen presented returns to the screen; a router popping the controller it
+    // holds returns to the screens that show that controller (Swift and Objective-C)
+    const back = (from: string, to: string) => r.graph.edges().some((e) => e.type === "ios.uikit.dismiss" && e.source === from && e.target === id(to));
+    expect(back("f:MiniApp/PhotoController#imagePickerControllerDidCancel(_:)", "PhotoController")).toBe(true);
+    expect(back(id("PaymentRouter"), "CartController") || back("f:MiniApp/PaymentRouter#finish()", "CartController")).toBe(true);
+    expect(back(id("LegacyCheckoutRouter"), "LegacyCartController")).toBe(true);
     // PG-021: under a dispatcher sheet's enum case, a view returns to the presenters choosing that case
     expect(edge("AboutPanel", "ios.swiftui.dismiss", "PanelHostA")).toBe(true);
     expect(edge("AboutPanel", "ios.swiftui.dismiss", "PanelHostB")).toBe(false);

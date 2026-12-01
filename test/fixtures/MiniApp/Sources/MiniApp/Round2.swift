@@ -46,6 +46,24 @@ struct EditorHost: View {
     var body: some View { Text("Edit").sheet(isPresented: $editing) { EditorSheet() } }
 }
 
+// back navigation on another controller: a picker this screen presented, a controller a router holds
+final class PhotoController: UIViewController, UIImagePickerControllerDelegate, UINavigationControllerDelegate {
+    func pick() {
+        let p = UIImagePickerController()
+        p.delegate = self
+        present(p, animated: true)
+    }
+    func imagePickerControllerDidCancel(_ picker: UIImagePickerController) { picker.dismiss(animated: true) }
+}
+final class PaymentController: UIViewController {}
+final class CartController: UIViewController {
+    func checkout() { navigationController?.pushViewController(PaymentController(), animated: true) }
+}
+final class PaymentRouter {
+    weak var viewController: PaymentController?
+    func finish() { viewController?.navigationController?.popViewController(animated: true) }
+}
+
 // a dispatcher sheet: each view under a case returns to the presenters that choose that case
 enum PanelKind: Identifiable {
     case about, compose(draft: String)

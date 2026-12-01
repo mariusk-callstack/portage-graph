@@ -5,9 +5,10 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { Finding } from "../../model/claims.js";
-import type { IosFacts } from "../extract.js";
 import { relationshipDescendants } from "../../ontology/index.js";
 import { localBinding, ownerTypeOf, sourceOf } from "./language.js";
+import { exprType } from "./wiring.js";
+import type { IosFacts } from "../extract.js";
 import { ev } from "./structure.js";
 import { caseBranches, siteSource } from "./ui.js";
 
@@ -32,10 +33,14 @@ export const backNavigation: Classifier<IosFacts> = {
     };
     // screen → the types that show it, with how (push-like or modal-like)
     const shownBy = new Map<string, { src: string; style: "stack" | "modal" | "other"; f: Finding }[]>();
+    // type → what its code shows (project types and SDK controllers such as UIImagePickerController)
+    const shows = new Map<string, Finding>();
     for (const f of relationshipDescendants("app.navigates-to").flatMap((t) => ctx.edges(t))) {
       const { subject, object, type } = f.fact as { subject: string; object: string; type: string };
       if (type === "ios.uikit.root" || f.attrs?.recursive === "true") continue;
       const to = typeOf(object), from = typeOf(subject);
+      const shown = to ?? (ctx.nodes.get(object)?.kind === "external" ? object : undefined);
+      if (from && shown && !shows.has(`${from}|${shown}`)) shows.set(`${from}|${shown}`, f);
       // going back lands on a screen: a coordinator that showed A is not where the user returns to
       if (!to || !from || to === from || !(ctx.hasLabel(from, "ios.uikit.view-controller") || ctx.hasLabel(from, "ios.swiftui.view"))) continue;
       const p = String(f.attrs?.presentation ?? "");
@@ -98,11 +103,37 @@ export const backNavigation: Classifier<IosFacts> = {
       for (const x of pick) if (!out.has(x.src)) out.set(x.src, x.f);
       return out.size > (inherited ? MAX_INHERITED : MAX_DIRECT) ? new Map<string, Finding>() : out;
     };
-    const emit = (type: string, src: string, screen: string, how: Back, evidence: ReturnType<typeof ev>[], fn?: string) => {
+    const emit = (type: string, src: string, screen: string, how: Back, evidence: ReturnType<typeof ev>[], fn?: string, extra: Record<string, string> = {}) => {
       const targets = returnTo(screen, how);
       for (const [t, f] of targets) {
-        ctx.edge(src, type, t, targets.size > 1 ? 0.6 : 0.75, evidence, { basis: "inference", derivedFrom: [f.key], attrs: { how, via: "presenters", ...(fn ? { fn } : {}) }, ...(targets.size > 1 ? { conditional: "one of several possible targets" } : {}) });
+        ctx.edge(src, type, t, targets.size > 1 ? 0.6 : 0.75, evidence, { basis: "inference", derivedFrom: [f.key], attrs: { how, via: "presenters", ...extra, ...(fn ? { fn } : {}) }, ...(targets.size > 1 ? { conditional: "one of several possible targets" } : {}) });
       }
+    };
+    const isScreen = (id: string) => ctx.hasLabel(id, "ios.uikit.view-controller") || ctx.hasLabel(id, "ios.swiftui.view");
+    /** Back navigation on a receiver other than self: `x.dismiss(animated:)`, `x.navigationController?.popViewController`. */
+    const typedBack = (callee: string, base: string, animated: boolean): { how: Back; head: string; container: string } | undefined => {
+      const m = /(?:^|\.)(navigationController\.presentingViewController|navigationController|presentingViewController|parent)$/.exec(base);
+      const container = m?.[1] ?? "", head = m ? base.slice(0, m.index) : base;
+      if (!head || /^(self|super)$/.test(head)) return undefined;
+      if ((callee === ".dismiss" || callee === "dismiss") && animated) return { how: "dismiss", head, container };
+      if (callee === ".popViewController" && container === "navigationController") return { how: "pop", head, container };
+      if (callee === ".popToRootViewController" && container === "navigationController") return { how: "pop-to-root", head, container };
+      return undefined;
+    };
+    // the controller `recv` is dismissed or popped by code in `owner`: one the owner (a screen) showed itself returns the
+    // user to the owner; another project controller returns to the screens that show it
+    const backOn = (src: string, owner: string, recv: string, how: Back, container: string, evidence: ReturnType<typeof ev>[], fn?: string) => {
+      if (recv === owner) return;
+      const showed = how === "dismiss" && !container && isScreen(owner) ? shows.get(`${owner}|${recv}`) : undefined;
+      if (showed) {
+        // from the function that dismisses (the type itself would be a self-loop)
+        const from = src !== owner ? src : fn && fn !== owner && ctx.nodes.get(fn)?.kind === "function" ? fn : undefined;
+        if (from) ctx.edge(from, "ios.uikit.dismiss", owner, 0.75, evidence, { basis: "inference", derivedFrom: [showed.key], attrs: { how, via: "presented", dismissed: recv, ...(fn ? { fn } : {}) } });
+        return;
+      }
+      // a screen dismissing a controller handed to it (a delegate callback) most likely presented it itself; unless the graph
+      // knows it did, that is no edge. A coordinator or router acts for the screens that show the controller.
+      if (!isScreen(owner) && sym.isProjectType(recv) && ctx.hasLabel(recv, "ios.uikit.view-controller")) emit("ios.uikit.dismiss", src, recv, how, evidence, fn, { dismissed: recv });
     };
 
     // 1. UIKit dismiss / pop (Swift)
@@ -113,10 +144,19 @@ export const backNavigation: Classifier<IosFacts> = {
       if ((s.callee === ".dismiss" || s.callee === "dismiss") && s.args.some((a) => a.label === "animated") && ownBase) how = "dismiss";
       else if (s.callee === ".popViewController" && /navigationController$/.test(base)) how = "pop";
       else if (s.callee === ".popToRootViewController" && /navigationController$/.test(base)) how = "pop-to-root";
-      if (!how) continue;
       const owner = ownerTypeOf(facts, file, s.d);
-      if (!owner || !ctx.hasLabel(owner.id, "ios.uikit.view-controller")) continue;
-      emit("ios.uikit.dismiss", siteSource(facts, file, s.d), owner.id, how, [ev(file, s, `${s.callee.replace(/^\./, "")}(animated:)`, owner.name)], sourceOf(facts, file, s.d));
+      if (!owner) continue;
+      const evidence = [ev(file, s, `${s.callee.replace(/^\./, "")}(animated:)`, owner.name)];
+      if (how && ctx.hasLabel(owner.id, "ios.uikit.view-controller")) {
+        emit("ios.uikit.dismiss", siteSource(facts, file, s.d), owner.id, how, evidence, sourceOf(facts, file, s.d));
+        continue;
+      }
+      // a controller the code holds or was handed (`picker.dismiss(animated:)`, `router.source.navigationController?
+      // .popViewController(animated:)`): typed by the syntax
+      const typed = typedBack(s.callee, base, s.args.some((a) => a.label === "animated"));
+      if (!typed) continue;
+      const r = exprType(ctx, file, s.d, typed.head, s.l);
+      if (r) backOn(siteSource(facts, file, s.d), owner.id, r.id, typed.how, typed.container, evidence, sourceOf(facts, file, s.d));
     }
     // 2. UIKit dismiss / pop (Objective-C, read lexically)
     const objcClass = new Map<string, string>();
@@ -124,7 +164,18 @@ export const backNavigation: Classifier<IosFacts> = {
     for (const s of facts.objcNav ?? []) {
       if (s.kind !== "dismiss" && s.kind !== "pop" && s.kind !== "pop-to-root") continue;
       const src = objcClass.get(s.owner);
-      if (!src || !ctx.hasLabel(src, "ios.uikit.view-controller")) continue;
+      if (!src) continue;
+      if (s.receiver) {
+        // `[picker dismissViewControllerAnimated:…]`, `[controller.navigationController popViewControllerAnimated:…]`
+        const c = s.receiver.container ?? "";
+        if (s.kind !== "dismiss" && c !== "navigationController") continue;
+        const recv = objcClass.get(s.receiver.type) ?? (/^(UIViewController|id|NSObject)$/.test(s.receiver.type) ? undefined : sym.externalId(s.receiver.type));
+        // the method it is in (from the index), the source when the target is the class itself
+        const method = sym.objcMembers.find((m) => m.kind === "func" && m.owner === src && m.file === s.file && m.line <= s.line && s.line <= m.endLine)?.id;
+        if (recv) backOn(src, src, recv, s.kind, c, [ev(s.file, s.line, `[${s.receiver.name}${c ? `.${c}` : ""} ${s.selector}:]`, s.owner)], method);
+        continue;
+      }
+      if (!ctx.hasLabel(src, "ios.uikit.view-controller")) continue;
       emit("ios.uikit.dismiss", src, src, s.kind, [ev(s.file, s.line, `${s.selector}:`, s.owner)]);
     }
     // 3. SwiftUI: `@Environment(\.dismiss) var dismiss` called, or `presentationMode.wrappedValue.dismiss()`

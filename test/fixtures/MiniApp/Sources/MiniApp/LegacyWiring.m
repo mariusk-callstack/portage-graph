@@ -14,3 +14,18 @@
     self->_nameField.delegate = self;
 }
 @end
+
+@implementation LegacyCheckoutController
+@end
+
+@implementation LegacyCartController
+- (void)checkout {
+    [self.navigationController pushViewController:[[LegacyCheckoutController alloc] init] animated:YES];
+}
+@end
+
+@implementation LegacyCheckoutRouter
+- (void)finish {
+    [self.viewController.navigationController popViewControllerAnimated:YES];
+}
+@end

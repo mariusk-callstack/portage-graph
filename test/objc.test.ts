@@ -60,6 +60,23 @@ describe("Objective-C navigation sites", () => {
       { owner: "UIViewController", kind: "present", target: undefined, category: true },
     ]);
   });
+  it("PG-022: dismiss / pop on another controller records it with its declared class (parameter, local, property, instance variable)", () => {
+    const dir = mkdtempSync(join(tmpdir(), "objcback-"));
+    writeFileSync(join(dir, "B.h"), "@interface Router : NSObject {\n  DetailViewController *_detail;\n}\n@property (nonatomic, weak) ListViewController *list;\n@end\n");
+    writeFileSync(join(dir, "B.m"), [
+      "@implementation Router",
+      "- (void)imagePickerControllerDidCancel:(UIImagePickerController *)picker { [picker dismissViewControllerAnimated:YES completion:nil]; }",
+      "- (void)close { [self.list.navigationController popViewControllerAnimated:YES]; [_detail dismissViewControllerAnimated:YES completion:nil]; }",
+      "- (void)other { ComposeViewController *c = [ComposeViewController new]; [c dismissViewControllerAnimated:YES completion:nil]; [unknown dismissViewControllerAnimated:YES completion:nil]; }",
+      "@end",
+    ].join("\n"));
+    expect(readObjcNavigation(dir, "B.m").map((s) => ({ kind: s.kind, receiver: s.receiver }))).toEqual([
+      { kind: "dismiss", receiver: { name: "picker", type: "UIImagePickerController" } },
+      { kind: "pop", receiver: { name: "list", type: "ListViewController", container: "navigationController" } },
+      { kind: "dismiss", receiver: { name: "_detail", type: "DetailViewController" } },
+      { kind: "dismiss", receiver: { name: "c", type: "ComposeViewController" } },
+    ]);
+  });
 });
 
 describe("Objective-C window roots", () => {
