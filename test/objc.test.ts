@@ -221,6 +221,9 @@ describe("PG-033 files only macOS targets compile", () => {
     expect(macOnlyFile(p, "Shared/Base.h")).toBe(false);
     expect(macOnlyFile(p, "iOS/Login.h")).toBe(false);
     expect(macOnlyFile(p, "Unclaimed.h")).toBe(false);
+  });
+});
+
 import { readObjcRuntime, readObjcStringConstants } from "../src/ios/objc/runtime.js";
 
 describe("Objective-C runtime sites", () => {
