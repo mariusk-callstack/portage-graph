@@ -8,7 +8,7 @@
 import { execFile, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, relative, resolve as resolvePath } from "node:path";
+import { basename, dirname, join, relative, resolve as resolvePath } from "node:path";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { findDataStore } from "./index/indexstore.js";
@@ -102,6 +102,44 @@ export interface SchemeCandidate { name: string; files: number; targets: string[
 
 /** Per scheme: the Swift files it compiles and the targets of its build action. */
 export function schemeDetails(root: string, facts: ProjectFacts, onlyProject?: string): Map<string, { files: number; targets: string[] }> {
+  const out = new Map<string, { files: number; targets: string[] }>();
+  for (const s of schemeFiles(root, facts, onlyProject ? [onlyProject, ...readdirSync(root).filter((e) => e.endsWith(".xcworkspace"))] : undefined)) {
+    const prev = out.get(s.scheme);
+    if (!prev || s.swift.size > prev.files) out.set(s.scheme, { files: s.swift.size, targets: s.targets });
+  }
+  return out;
+}
+
+/** A scheme file on disk: where it is, its targets (build action and test action, test plans included) and the sources they compile. */
+export interface SchemeFiles {
+  scheme: string;
+  /** The .xcodeproj or .xcworkspace holding the scheme file, relative to the root. */
+  container: string;
+  targets: string[];
+  /** Swift sources the scheme compiles (what scheme choice counts). */
+  swift: Set<string>;
+  /** Swift, Objective-C, C and C++ sources the scheme compiles (what the index can cover). */
+  sources: Set<string>;
+}
+
+const INDEXED_SOURCE = /\.(swift|m|mm|c|cc|cpp|cxx)$/;
+
+/** The test targets a scheme's test plan(s) run (`<TestPlanReference reference = "container:X.xctestplan">`). */
+export function testPlanTargets(root: string, container: string, testAction: string): string[] {
+  const out: string[] = [];
+  for (const m of testAction.matchAll(/<TestPlanReference[^>]*?reference = "container:([^"]+)"/g)) {
+    // `container:` paths are relative to the folder holding the project or workspace
+    const plan = join(root, dirname(container), m[1]!);
+    try {
+      const j = JSON.parse(readFileSync(plan, "utf8")) as { testTargets?: { enabled?: boolean; target?: { name?: string } }[] };
+      for (const t of j.testTargets ?? []) if (t.enabled !== false && t.target?.name) out.push(t.target.name);
+    } catch { /* missing or unreadable test plan */ }
+  }
+  return out;
+}
+
+/** Every scheme file in the given containers (default: every project and the root workspaces), with what it compiles. */
+export function schemeFiles(root: string, facts: ProjectFacts, only?: string[]): SchemeFiles[] {
   // what a target really compiles: its own sources plus everything it depends on (targets, linked local packages)
   const byName = new Map<string, typeof facts.targets>();
   for (const t of facts.targets) (byName.get(t.name) ?? byName.set(t.name, []).get(t.name)!).push(t);
@@ -115,7 +153,7 @@ export function schemeDetails(root: string, facts: ProjectFacts, onlyProject?: s
     if (seen.has(name)) return files;
     seen.add(name);
     for (const t of byName.get(name) ?? []) {
-      for (const f of t.sources) if (f.endsWith(".swift")) files.add(f);
+      for (const f of t.sources) if (INDEXED_SOURCE.test(f)) files.add(f);
       const deps = [...t.dependsOnTargets, ...t.packageProducts.flatMap((p) => productTargets.get(p) ?? [p])];
       for (const d of deps) for (const f of closure(d, seen)) files.add(f);
     }
@@ -123,8 +161,8 @@ export function schemeDetails(root: string, facts: ProjectFacts, onlyProject?: s
     filesOf.set(name, files);
     return files;
   };
-  const out = new Map<string, { files: number; targets: string[] }>();
-  const containers = [...facts.xcodeprojs.filter((p) => !onlyProject || p === onlyProject), ...readdirSync(root).filter((e) => e.endsWith(".xcworkspace"))];
+  const out: SchemeFiles[] = [];
+  const containers = only ?? [...facts.xcodeprojs, ...readdirSync(root).filter((e) => e.endsWith(".xcworkspace"))];
   for (const c of containers) {
     const dirs = [join(root, c, "xcshareddata", "xcschemes")];
     try { for (const u of readdirSync(join(root, c, "xcuserdata"))) dirs.push(join(root, c, "xcuserdata", u, "xcschemes")); } catch { /* no user schemes */ }
@@ -133,16 +171,14 @@ export function schemeDetails(root: string, facts: ProjectFacts, onlyProject?: s
       try { names = readdirSync(dir).filter((n) => n.endsWith(".xcscheme")); } catch { continue; }
       for (const n of names) {
         const xml = readFileSync(join(dir, n), "utf8");
-        // prepare runs build-for-testing: the build action's targets plus the test action's testables
+        // prepare runs build-for-testing: the build action's targets plus the test action's testables and test plans
         const buildAction = /<BuildAction[\s\S]*?<\/BuildAction>/.exec(xml)?.[0] ?? "";
         const testAction = /<TestAction[\s\S]*?<\/TestAction>/.exec(xml)?.[0] ?? "";
         const testables = [...(/<Testables>[\s\S]*?<\/Testables>/.exec(testAction)?.[0] ?? "").matchAll(/<TestableReference(?![^>]*skipped = "YES")[\s\S]*?BlueprintName = "([^"]+)"/g)].map((m) => m[1]!);
-        const files = new Set<string>();
-        const targets = [...new Set([...[...buildAction.matchAll(/BlueprintName = "([^"]+)"/g)].map((m) => m[1]!), ...testables])];
-        for (const t of targets) for (const f of closure(t)) files.add(f);
-        const scheme = n.replace(/\.xcscheme$/, "");
-        const prev = out.get(scheme);
-        if (!prev || files.size > prev.files) out.set(scheme, { files: files.size, targets });
+        const sources = new Set<string>();
+        const targets = [...new Set([...[...buildAction.matchAll(/BlueprintName = "([^"]+)"/g)].map((m) => m[1]!), ...testables, ...testPlanTargets(root, c, testAction)])];
+        for (const t of targets) for (const f of closure(t)) sources.add(f);
+        out.push({ scheme: n.replace(/\.xcscheme$/, ""), container: c, targets, sources, swift: new Set([...sources].filter((f) => f.endsWith(".swift"))) });
       }
     }
   }
@@ -254,6 +290,17 @@ function xcodebuild(root: string, args: string[], log: string, stallMs: number, 
   });
 }
 
+/**
+ * Build settings that make every compile write the index store. COMPILER_INDEX_STORE_ENABLE alone is not enough with
+ * Xcode 27: a scheme that tests through a test plan builds its targets for testing as a separate variant
+ * (Intermediates.noindex/Variant-NoSanitizers), and that variant compiles with the index store off (ResearchKit,
+ * Critical Maps: build-for-testing wrote no store). The per-compiler settings and the store path turn it on there too.
+ */
+export function indexSettings(derived: string): string[] {
+  const store = join(derived, "Index.noindex", "DataStore");
+  return ["COMPILER_INDEX_STORE_ENABLE=YES", "SWIFT_INDEX_STORE_ENABLE=YES", "CLANG_INDEX_STORE_ENABLE=YES", `SWIFT_INDEX_STORE_PATH=${store}`, `CLANG_INDEX_STORE_PATH=${store}`];
+}
+
 /** sha256 prefix of every Swift source: the index is trusted only for files unchanged since the build. */
 export function hashSources(root: string, files?: string[]): Record<string, string> {
   const list = files ?? walk(root, (p) => p.endsWith(".swift")).map((p) => relative(root, p));
@@ -334,7 +381,10 @@ export async function prepareIndex(root: string, opts: PrepareOptions = {}): Pro
     ...container.args, "-scheme", scheme, "-configuration", opts.configuration ?? "Debug", "-destination", "generic/platform=iOS Simulator",
     "-derivedDataPath", derived, "-clonedSourcePackagesDirPath", join(derived, "SourcePackages"),
     "-scmProvider", "system", // Xcode's built-in git client hung for 40 minutes on wikipedia-ios's packages (research round 2)
-    "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO", "COMPILER_INDEX_STORE_ENABLE=YES",
+    "-onlyUsePackageVersionsFromResolvedFile", "CODE_SIGNING_ALLOWED=NO", ...indexSettings(derived),
+    // a warning this Xcode adds (a new deprecation) must not stop a target the project builds with warnings as errors:
+    // its sources would have no index (IGListKit's tests)
+    "GCC_TREAT_WARNINGS_AS_ERRORS=NO", "SWIFT_TREAT_WARNINGS_AS_ERRORS=NO",
     ...(opts.trustMacros ? ["-skipMacroValidation", "-skipPackagePluginValidation"] : []),
   ];
   const RETRIES: { test: RegExp; fix: (a: string[], text: string) => string[] | undefined; note: string }[] = [
