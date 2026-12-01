@@ -30,6 +30,13 @@ export interface ClassifierSpec {
   basis?: Basis;
   /** Completeness: for which questions a silence from this classifier is a "no". */
   complete?: string;
+  /**
+   * The same, as a checked predicate (critique: classifiers 8). A claim marked `complete` must be about one of these
+   * facts (label or relationship ids, refinements included), and every condition its polarity lists must hold at its
+   * evidence; the pack implements the conditions (PlatformPack.completeness). A claim outside them loses `complete`
+   * (counted in the build header), so a new blind spot is a failing count, not another hand-coded exception.
+   */
+  completeFor?: { facts: string[]; affirm?: string[]; deny?: string[] };
   limitations: string[];
   status: "implemented" | "proposed";
 }
@@ -106,25 +113,25 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "swift.syntax.decls", name: "Swift declarations", purpose: "Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax; the module's public interface (lang.exports of public / open types and members, with @_spi groups and Objective-C visibility).",
     layers: ["L1.language"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { ...NONE, facts: ["swift-syntax tree"] },
     strategy: "AST", alternatives: [{ strategy: "AST", note: "tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)" }, { strategy: "index", note: "index definitions (kinds only, no attributes)" }],
-    reliability: "exact", complete: "declarations in parsed Swift files", limitations: ["#if branches are all read (inactive configurations included).", "Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written."], status: "implemented",
+    reliability: "exact", complete: "declarations in parsed Swift files", limitations: ["#if branches are all read (inactive configurations included).", "Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written."], completeFor: { facts: ["swift.struct", "swift.class", "swift.enum", "swift.typealias", "swift.protocol", "swift.actor", "swift.property", "swift.method", "swift.initializer", "swift.enum-case", "swift.function"], affirm: ["parsed-file"] }, status: "implemented",
   },
   {
     id: "swift.index.symbols", name: "Index definitions", purpose: "Definition occurrences from the compiler index: USR, kind, module of every declaration, matched to syntax declarations.",
     layers: ["L1.language"], scope: "ios", target: "node", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store"] },
     strategy: "index", alternatives: [{ strategy: "LSP", note: "SourceKit-LSP: same data, one request per symbol, 19–57 s, nothing cold (round 1)" }], reliability: "exact",
-    complete: "declarations in indexed files", limitations: ["Only files the indexed scheme compiled.", "Needs a successful build (prepare) or an existing DerivedData index."], status: "implemented",
+    complete: "declarations in indexed files", limitations: ["Only files the indexed scheme compiled.", "Needs a successful build (prepare) or an existing DerivedData index."], completeFor: { facts: ["swift.struct", "swift.class", "swift.enum", "swift.typealias", "swift.protocol", "swift.actor", "swift.property", "swift.method", "swift.initializer", "swift.enum-case", "swift.function"], affirm: ["indexed-file"] }, status: "implemented",
   },
   {
     id: "swift.index.relations", name: "Index supertypes and overrides", purpose: "Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).",
     layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index store"], labels: [], relationships: ["lang.specializes"] },
     strategy: "index", alternatives: [{ strategy: "AST", note: "syntax supertypes + name resolution (swift.syntax.supertypes)" }], reliability: "exact",
-    complete: "supertypes of types defined in indexed files", limitations: ["Conformances added by macros are missing if the macro never ran."], status: "implemented",
+    complete: "supertypes of types defined in indexed files", limitations: ["Conformances added by macros are missing if the macro never ran."], completeFor: { facts: ["lang.inherits", "lang.conforms", "lang.overrides"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
   },
   {
     id: "swift.index.references", name: "Index references", purpose: "Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.",
     layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index store"], labels: [], relationships: ["lang.calls", "lang.instantiates", "lang.references"] },
     strategy: "index", alternatives: [{ strategy: "AST", note: "syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)" }, { strategy: "index", note: "build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here)" }],
-    reliability: "exact", complete: "references between indexed files", limitations: ["Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation."], status: "implemented",
+    reliability: "exact", complete: "references between indexed files", limitations: ["Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation."], completeFor: { facts: ["lang.references", "lang.calls", "lang.instantiates"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
   },
   {
     id: "swift.syntax.supertypes", name: "Syntax supertypes", purpose: "Inheritance / conformance from inheritance clauses of types and extensions, resolved by name (scoped: nested, same module, imported modules, framework table).",
@@ -158,7 +165,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "swift.index.macros", name: "Index macro expansions", purpose: "Discover every macro expansion the compiler recorded, for any macro: definitions whose demangled name says which macro expansion produced them, and implicit members reported on a type's macro attribute line. Confirms the table's predictions in indexed files and denies the ones the compiler never produced.",
     layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { ...NONE, facts: ["index store (implicit definitions)", "demangled names", "declaration attributes and ranges"] },
     strategy: "index", alternatives: [{ strategy: "framework-rules", note: "the macro expansion table (swift.macro.expansion): works without an index, only for macros it knows" }],
-    reliability: "exact", complete: "macro expansions in indexed files", limitations: ["Needs an index; files the indexed scheme did not compile are left to the table.", "Readable member names from an unknown member macro are attributed by attribute line; with several unknown macros on one declaration the attribute order is used."], status: "implemented",
+    reliability: "exact", complete: "macro expansions in indexed files", limitations: ["Needs an index; files the indexed scheme did not compile are left to the table.", "Readable member names from an unknown member macro are attributed by attribute line; with several unknown macros on one declaration the attribute order is used."], completeFor: { facts: ["swift.macro-generated", "swift.expands-to", "lang.has-member"], affirm: ["indexed-file"], deny: ["indexed-file"] }, status: "implemented",
   },
   {
     id: "objc.text.decls", name: "Objective-C reader", purpose: "@interface / @protocol / categories with supertypes and protocol lists from .h/.m/.mm, read lexically; types a framework or library target declares in a Public header are exported (lang.exports).",
@@ -177,7 +184,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "objc.index.references", name: "Objective-C index", purpose: "Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method; members a Public header of a framework or library target declares are exported (lang.exports).",
     layers: ["L1.language"], scope: "ios", target: "both", method: "index", group: "compiler", inputs: { facts: ["index store (Objective-C files)"], labels: [], relationships: ["lang.instantiates", "lang.references"] },
     strategy: "index", alternatives: [{ strategy: "text", note: "objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build" }, { strategy: "AST", note: "libclang (needs header search paths)" }],
-    reliability: "exact", complete: "references in indexed Objective-C files", limitations: ["Messages to id or through performSelector: are not resolved to a class.", "C functions and enums declared in the project have no nodes yet."], status: "implemented",
+    reliability: "exact", complete: "references in indexed Objective-C files", limitations: ["Messages to id or through performSelector: are not resolved to a class.", "C functions and enums declared in the project have no nodes yet."], completeFor: { facts: ["lang.specializes", "lang.depends-on", "lang.declares", "lang.has-member", "objc.function", "objc.enum-case", "objc.method", "objc.property"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
   },
 
   // ======================= L2 =======================

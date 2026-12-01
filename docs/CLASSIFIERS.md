@@ -191,7 +191,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Swift declarations** — Declarations, members, attributes, modifiers, property wrappers, imports, extensions from swift-syntax; the module's public interface (lang.exports of public / open types and members, with @_spi groups and Objective-C visibility).
 
 - Layers: L1.language; scope ios; target both; status **implemented**
-- Method: syntax; correlation group: `syntax`; expected reliability: exact; complete for: declarations in parsed Swift files
+- Method: syntax; correlation group: `syntax`; expected reliability: exact; complete for: declarations in parsed Swift files (checked: `swift.struct`, `swift.class`, `swift.enum`, `swift.typealias`, `swift.protocol`, `swift.actor`, `swift.property`, `swift.method`, `swift.initializer`, `swift.enum-case`, `swift.function`; affirm when parsed-file)
 - Inputs — facts: swift-syntax tree; labels: —; relationships: —
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
 - Limitations: #if branches are all read (inactive configurations included). Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written.
@@ -203,7 +203,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Index definitions** — Definition occurrences from the compiler index: USR, kind, module of every declaration, matched to syntax declarations.
 
 - Layers: L1.language; scope ios; target node; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: declarations in indexed files
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: declarations in indexed files (checked: `swift.struct`, `swift.class`, `swift.enum`, `swift.typealias`, `swift.protocol`, `swift.actor`, `swift.property`, `swift.method`, `swift.initializer`, `swift.enum-case`, `swift.function`; affirm when indexed-file)
 - Inputs — facts: index store; labels: —; relationships: —
 - Strategy: index. Alternatives: LSP (SourceKit-LSP: same data, one request per symbol, 19–57 s, nothing cold (round 1))
 - Limitations: Only files the indexed scheme compiled. Needs a successful build (prepare) or an existing DerivedData index.
@@ -214,7 +214,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Index supertypes and overrides** — Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).
 
 - Layers: L1.language; scope ios; target edge; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: supertypes of types defined in indexed files
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: supertypes of types defined in indexed files (checked: `lang.inherits`, `lang.conforms`, `lang.overrides`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
 - Inputs — facts: index store; labels: —; relationships: `lang.specializes`
 - Strategy: index. Alternatives: AST (syntax supertypes + name resolution (swift.syntax.supertypes))
 - Limitations: Conformances added by macros are missing if the macro never ran.
@@ -225,7 +225,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Index references** — Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.
 
 - Layers: L1.language; scope ios; target edge; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references between indexed files
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references between indexed files (checked: `lang.references`, `lang.calls`, `lang.instantiates`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
 - Inputs — facts: index store; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`
 - Strategy: index. Alternatives: AST (syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)); index (build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here))
 - Limitations: Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation.
@@ -293,7 +293,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Index macro expansions** — Discover every macro expansion the compiler recorded, for any macro: definitions whose demangled name says which macro expansion produced them, and implicit members reported on a type's macro attribute line. Confirms the table's predictions in indexed files and denies the ones the compiler never produced.
 
 - Layers: L1.language; scope ios; target both; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: macro expansions in indexed files
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: macro expansions in indexed files (checked: `swift.macro-generated`, `swift.expands-to`, `lang.has-member`; affirm when indexed-file; deny when indexed-file)
 - Inputs — facts: index store (implicit definitions), demangled names, declaration attributes and ranges; labels: —; relationships: —
 - Strategy: index. Alternatives: framework-rules (the macro expansion table (swift.macro.expansion): works without an index, only for macros it knows)
 - Limitations: Needs an index; files the indexed scheme did not compile are left to the table. Readable member names from an unknown member macro are attributed by attribute line; with several unknown macros on one declaration the attribute order is used.
@@ -328,7 +328,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Objective-C index** — Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method; members a Public header of a framework or library target declares are exported (lang.exports).
 
 - Layers: L1.language; scope ios; target both; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references in indexed Objective-C files
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references in indexed Objective-C files (checked: `lang.specializes`, `lang.depends-on`, `lang.declares`, `lang.has-member`, `objc.function`, `objc.enum-case`, `objc.method`, `objc.property`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
 - Inputs — facts: index store (Objective-C files); labels: —; relationships: `lang.instantiates`, `lang.references`
 - Strategy: index. Alternatives: text (objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build); AST (libclang (needs header search paths))
 - Limitations: Messages to id or through performSelector: are not resolved to a class. C functions and enums declared in the project have no nodes yet.

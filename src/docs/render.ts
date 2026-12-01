@@ -159,7 +159,7 @@ function classifierDoc(em?: Emission): string {
     const e = emissionsOf(k.id);
     L.push(`## ${k.id}`, "", `**${k.name}** — ${k.purpose}`, "");
     L.push(`- Layers: ${k.layers.join(", ")}; scope ${k.scope}; target ${k.target}; status **${k.status}**`);
-    L.push(`- Method: ${k.method}; correlation group: ${code(k.group)}; expected reliability: ${k.reliability}${k.complete ? `; complete for: ${k.complete}` : ""}`);
+    L.push(`- Method: ${k.method}; correlation group: ${code(k.group)}; expected reliability: ${k.reliability}${k.complete ? `; complete for: ${k.complete}` : ""}${k.completeFor ? ` (checked: ${k.completeFor.facts.map(code).join(", ")}; affirm when ${(k.completeFor.affirm ?? []).join(" and ") || "always"}${k.completeFor.deny ? `; deny when ${k.completeFor.deny.join(" and ")}` : ""})` : ""}`);
     L.push(`- Inputs — facts: ${k.inputs.facts.join(", ") || "—"}; labels: ${k.inputs.labels.map(code).join(", ") || "—"}; relationships: ${k.inputs.relationships.map(code).join(", ") || "—"}`);
     L.push(`- Strategy: ${k.strategy}. Alternatives: ${k.alternatives.map((a) => `${a.strategy} (${a.note})`).join("; ") || "—"}`);
     L.push(`- Limitations: ${k.limitations.join(" ") || "—"}`);

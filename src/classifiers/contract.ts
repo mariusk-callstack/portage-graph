@@ -93,7 +93,10 @@ function conditionsOf(fact: Fact, recent: Map<string, Map<string, boolean>>): { 
 
 export const edgeQuery = (type: string, from?: string, to?: string) => `E|${type}|${from ?? "*"}|${to ?? "*"}`;
 
-export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]> }> {
+/** Does one evidence site satisfy a named completeness condition? undefined: no pack judges that site. */
+export type CompletenessCheck = (condition: string, file: string, line?: number) => boolean | undefined;
+
+export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck, completeness?: CompletenessCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]>; completenessDropped: Record<string, number> }> {
   const order = topoSort(classifiers);
   const unordered = orderIssues(classifiers);
   if (unordered.length) throw new ContractViolation(`classifier order: ${unordered.join("; ")}`);
@@ -104,6 +107,8 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
   const timings: Record<string, number> = {};
   const emitted: Record<string, number> = {};
   const rejected: Record<string, number> = {};
+  /** Claims marked complete whose evidence fails a declared completeness condition (they lose the mark). */
+  const completenessDropped: Record<string, number> = {};
   for (const k of order) {
     const spec = classifierSpec(k.id);
     if (!spec) throw new ContractViolation(`classifier ${k.id} is not in the catalog`);
@@ -148,7 +153,20 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       if (occ && Object.keys(occ).length) c.occ = occ;
       const v = ClaimInputSchema.safeParse(c);
       if (!v.success) throw new ContractViolation(`${k.id}: invalid claim about ${fact.subject}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
-      if (opts.complete) c.complete = true;
+      if (opts.complete) {
+        // completeness is a declared predicate (ClassifierSpec.completeFor), checked at the claim's evidence: an
+        // affirmation needs one site where every condition holds, a denial (an absence) needs all of them
+        const id = fact.kind === "label" ? fact.label : fact.type;
+        const anc = fact.kind === "label" ? conceptAncestors(id) : relationshipAncestors(id);
+        const cf = spec.completeFor;
+        if (!cf || !cf.facts.some((x) => anc.includes(x))) throw new ContractViolation(`${k.id}: claims completeness for ${id}, which its catalog completeFor does not declare`);
+        const conds = ((c.polarity === "deny" ? cf.deny : cf.affirm) ?? []);
+        const sites = evidence.filter((e) => e.file);
+        const holds = (e: Evidence) => conds.every((x) => completeness?.(x, e.file!, e.line) !== false);
+        const ok = !conds.length || !sites.length || (c.polarity === "deny" ? sites.every(holds) : sites.some(holds));
+        if (ok) c.complete = true;
+        else completenessDropped[k.id] = (completenessDropped[k.id] ?? 0) + 1;
+      }
       if (opts.derivedFrom?.length) c.derivedFrom = opts.derivedFrom;
       if (k.id !== "human.assert") {
         const auto = opts.requires || opts.unless ? undefined : conditionsOf(fact, recent);
@@ -212,7 +230,8 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     if (undeclared.length) { undeclaredReads[k.id] = undeclared; log(`  warning: ${k.id} read ${undeclared.join(", ")}, which its catalog inputs do not declare`); }
     log(`  ${k.id}: ${count} claims, ${timings[k.id]} ms`);
   }
-  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads };
+  for (const [id, n] of Object.entries(completenessDropped)) log(`  completeness: ${id} marked ${n} claim(s) complete outside its declared conditions; the mark was dropped`);
+  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads, completenessDropped };
 }
 
 /** Run-order edges: `after`, plus the reverse of `before`. Ids not in the catalog are errors; known but absent ones (disabled, another pack) are skipped. */

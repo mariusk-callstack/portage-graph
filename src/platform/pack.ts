@@ -75,6 +75,9 @@ export interface PlatformPack<F = any, C = any> {
   classifiers: Classifier<F>[];
   /** Control-flow facts for evidence sites in this pack's files. */
   occurrence?(facts: F): OccurrenceLookup;
+  /** The completeness conditions its catalog entries name (ClassifierSpec.completeFor): each says whether one evidence
+   *  site satisfies it, or undefined when the site is not this pack's to judge. */
+  completeness?(facts: F): Record<string, (file: string, line?: number) => boolean | undefined>;
   unify?: UnifyHooks<F>;
   /** Labels and relationships of this platform whose disputes are worth escalating. */
   important?: string[];

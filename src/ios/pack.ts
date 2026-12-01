@@ -57,6 +57,21 @@ export const iosPack: PlatformPack<IosFacts, ExtractCache> = {
   },
   classifiers: IOS_CLASSIFIERS,
   occurrence(facts) { const idx = new OccurrenceIndex(facts.files.values()); return (file, line, col) => idx.at(file, line, col); },
+  completeness(facts) {
+    // the compiler index saw the file (Swift units, or Objective-C units read from the same store)
+    const indexed = (file: string) => (/\.swift$/.test(file) ? facts.sym.indexedFiles.has(file) : /\.(m|mm|h)$/.test(file) ? !!facts.index?.objcByFile.has(file) || (/\.h$/.test(file) && !!facts.index) : undefined);
+    let ifLines: Set<string> | undefined;
+    const inIf = (file: string, line: number) => {
+      if (!ifLines) { ifLines = new Set(); for (const [f, sf] of facts.files) for (const r of sf.refs) if (r.pp) ifLines.add(`${f}:${r.l}`); }
+      return ifLines.has(`${file}:${line}`);
+    };
+    return {
+      "indexed-file": (file) => indexed(file),
+      "parsed-file": (file) => (/\.swift$/.test(file) ? !!facts.files.get(file) && !facts.files.get(file)!.failed : undefined),
+      // a site inside an #if clause proves nothing about absence: the indexed configuration may have compiled it out
+      "outside-inactive-if": (file, line) => (line === undefined || !/\.swift$/.test(file) ? undefined : !inIf(file, line)),
+    };
+  },
   unify: iosUnifyHooks,
   important: ["ios.arch.screen"],
   stats: (facts) => ({ projectKind: facts.kind.primary, index: facts.index ? { source: facts.index.source, files: facts.index.files, occurrences: facts.index.occurrences, staleFiles: facts.index.staleFiles.length, mangledNamesDemangled: facts.index.demangled.size } : null, extractTimingsMs: facts.timings }),
