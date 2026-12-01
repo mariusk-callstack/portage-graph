@@ -469,13 +469,24 @@ export class SymbolTable {
       const hit = this.uniq(this.byModuleQ.get(ctx.module)?.get(q)) ?? this.uniqVisible(this.byQ.get(q), ctx);
       if (hit) return hit;
     }
-    const same = this.uniq(this.byModuleQ.get(ctx.module)?.get(name));
+    const same = this.uniq(this.inScope(this.byModuleQ.get(ctx.module)?.get(name), ctx));
     if (same) return same;
     const vis = this.uniqVisible(this.byQ.get(name), ctx);
     if (vis) return vis;
     // unclaimed files (no target) see every module
     if (!ctx.claimed) return this.uniq(this.byQ.get(name));
     return undefined;
+  }
+  /**
+   * Same-named types of one module, as the compiler scopes them: a `private` / `fileprivate` type is visible only in its
+   * own file, and one declared in the current file wins (two files each with a private `ChildView`).
+   */
+  private inScope(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym[] | undefined {
+    if (!xs || xs.length < 2) return xs;
+    const local = xs.filter((x) => x.file === ctx.file);
+    if (local.length) return local;
+    const open = xs.filter((x) => !(x.mods ?? []).some((m) => m === "private" || m === "fileprivate"));
+    return open.length ? open : xs;
   }
   private uniq(xs: TypeSym[] | undefined): TypeSym | undefined { return xs && xs.length >= 1 ? (xs.length === 1 ? xs[0] : xs.find((x) => !x.id.includes("@")) ?? xs[0]) : undefined; }
   private uniqVisible(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym | undefined {
