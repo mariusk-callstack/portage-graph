@@ -13,8 +13,10 @@
 //   target      target:<project path>#Name     module  module:Name     project project:<path>
 //   external    x:Module/Name (framework type)  xm:Module (external module)
 //   resource    r:<file>#<id>  (storyboard scene, xib object, asset, localized key, Core Data entity)
+//   foreign     xw:<workspace>:<id>   node <id> of another workspace, as this one refers to it (cross-platform edges)
 // Ids are workspace-local; `<workspace>:<id>` (graph/snapshot.ts globalId, header.workspace) is unique across
-// workspaces. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
+// workspaces. A foreign node is `xw:` + the global id it stands for, so merging graphs by global id joins it to the
+// real node; workspace names that contain ":" cannot be referred to. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
 // Node attributes are namespaced enrichment (`build.productType`, `fs.table`, `ib.customClass`, `swift.macro`).
 // Classifications are labels (graph/workspace-graph.ts): each with confidence, status, basis, provenance and the ids of
 // the claims behind it in claims.ndjson (analyzer, sites, confidence).
@@ -78,4 +80,5 @@ export const ids = {
   externalModule: (name: string) => `xm:${name}`,
   resource: (file: string, id: string) => `r:${file}#${id}`,
   workspace: () => "workspace:.",
+  foreign: (workspace: string, id: string) => `xw:${workspace}:${id}`,
 };

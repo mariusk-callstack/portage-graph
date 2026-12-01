@@ -7,6 +7,7 @@ import { join, resolve } from "node:path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { build, structural, type BuildResult } from "../src/build.js";
 import { GraphNodeSchema, SnapshotLineSchema } from "../src/graph/schema.js";
+import { globalId, parseGlobalId } from "../src/graph/snapshot.js";
 import { NodeRegistry } from "../src/model/nodes.js";
 import { CONCEPTS, concept, labelDisplay, PLATFORM_EXTENDS, PLATFORM_IDS, testLabels, validateOntology } from "../src/ontology/index.js";
 import type { PlatformId } from "../src/ontology/types.js";
@@ -98,5 +99,48 @@ describe("a second platform pack through the shared pipeline", () => {
     expect({ concepts: CONCEPTS.length, platforms: [...PLATFORM_IDS], packs: PACKS.length }).toEqual(before);
     expect(concept("stub2.arch.screen")).toBeUndefined();
     expect(validateOntology().filter((i) => i.severity === "error")).toEqual([]);
+  });
+});
+
+describe("cross-platform relationships between workspaces", () => {
+  let ios: BuildResult, port: BuildResult, out: string;
+  const FEED = "t:MiniApp/FeedView";
+  beforeAll(async () => {
+    if (!PACKS.some((p) => p.id === STUB)) registerPack(stubPack);
+    ios = await build(resolve(__dirname, "fixtures/MiniApp"), { out: false, workspace: "mini-ios" });
+    out = mkdtempSync(join(tmpdir(), "pg-xplat-")); made.push(out);
+    port = await build(ROOT, {
+      out, workspace: "stub-port",
+      decisions: [
+        { subject: t("Home"), type: "x.migrated-from", object: `mini-ios:${FEED}`, attrs: { confidence: 0.8 }, note: "ported in the first sprint" },
+        { subject: t("Detail"), type: "x.corresponds-to", object: `stub-port:${t("Home")}` }, // this workspace's own global id: a local node
+        { subject: "mini-ios:t:MiniApp/A", type: "x.corresponds-to", object: "other:t:B" }, // no local end: skipped
+      ],
+    });
+  }, 300_000);
+
+  it("a human-asserted x.migrated-from to a node of another workspace survives reconciliation and is in the graph", () => {
+    expect(ios.graph.node(FEED)).toBeDefined();
+    const foreign = `xw:mini-ios:${FEED}`;
+    const e = port.graph.edges().find((x) => x.type === "x.migrated-from")!;
+    expect([e.source, e.target, e.status, e.classifiers]).toEqual([t("Home"), foreign, "agreed", ["human.assert"]]);
+    expect(e.attrs).toEqual({ method: "human", confidence: 0.8 });
+    // the foreign node stands for the iOS workspace's node: its global id is the one the iOS graph gives FeedView
+    const n = port.graph.node(foreign)!;
+    expect(n.kind).toBe("external");
+    expect(n.attrs).toEqual({ "x.workspace": "mini-ios", "x.id": FEED });
+    expect(parseGlobalId(foreign)).toEqual({ workspace: ios.header.workspace, id: FEED });
+    expect(`${n.attrs!["x.workspace"]}:${n.attrs!["x.id"]}`).toBe(globalId(ios.header, FEED));
+    // a correspondence query matches the migration (refinement), and the same-workspace global id resolved locally
+    const corr = port.graph.neighbors(t("Home"), { types: ["x.corresponds-to"], direction: "both" }).map((x) => x.node.id).sort();
+    expect(corr).toEqual([t("Detail"), foreign]);
+    expect(port.graph.nodes().filter((x) => x.id.startsWith("xw:")).map((x) => x.id)).toEqual([foreign]);
+  });
+
+  it("the snapshot carries the edge and the definitions of both relationship types", () => {
+    const lines = readFileSync(join(out, "graph.ndjson"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l) as Record<string, { id?: string; type?: string; family?: string }>);
+    for (const l of lines) expect(SnapshotLineSchema.safeParse(l).success).toBe(true);
+    expect(lines.filter((l) => l.v && l.v.id!.startsWith("x.")).map((l) => [l.v!.id, l.v!.family])).toEqual([["x.corresponds-to", "cross-platform"], ["x.migrated-from", "cross-platform"]]);
+    expect(lines.some((l) => l.e?.type === "x.migrated-from")).toBe(true);
   });
 });

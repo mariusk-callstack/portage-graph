@@ -26,7 +26,8 @@ export type PlatformId = "ios";
  * Seven families of relationships: structural (contains, declares, exports, imports), type system (extends,
  * implements, references a type), UI (renders, wraps, binds, handles events), navigation (registers a route,
  * navigates to, presents), behavior (calls, reads, writes, emits, subscribes), architecture (depends on, provides,
- * consumes, persists to), cross-platform (corresponds to, implements a concept, migrated from: not defined yet).
+ * consumes, persists to), cross-platform (corresponds to, migrated from: `x.*`, asserted between artifacts of different
+ * workspaces or platforms; implements a concept: not defined yet).
  */
 export type RelationshipFamily = "structural" | "type-system" | "ui" | "navigation" | "behavior" | "architecture" | "cross-platform";
 export const RELATIONSHIP_FAMILIES: readonly RelationshipFamily[] = ["structural", "type-system", "ui", "navigation", "behavior", "architecture", "cross-platform"];

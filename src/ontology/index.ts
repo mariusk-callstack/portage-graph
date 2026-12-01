@@ -281,8 +281,14 @@ export function validateOntology(): OntologyIssue[] {
   for (const r of RELATIONSHIPS) {
     if (rseen.has(r.id)) err(r.id, "duplicate relationship id");
     rseen.add(r.id);
-    if (r.layer === "L4.application" && r.classifiers.some((k) => !k.startsWith("unify."))) err(r.id, "unified relationships are only derived (unify.* classifiers)");
-    if (r.scope === "unified" && !r.id.startsWith("app.")) err(r.id, "unified relationships live in the app.* namespace");
+    // cross-platform correspondences (x.*) are unified vocabulary that no unification derives: no one workspace's evidence
+    // shows that two artifacts correspond, so they are asserted (an engineer, later a model), never derived or guessed
+    const cross = familyOf(r.id) === "cross-platform";
+    const asserts = (k: string) => ["human", "model"].includes(classifierById.get(k)?.method ?? "");
+    if (r.layer === "L4.application" && r.classifiers.some((k) => !k.startsWith("unify.") && !(cross && asserts(k)))) err(r.id, cross ? "cross-platform relationships are only asserted (human or model classifiers)" : "unified relationships are only derived (unify.* classifiers)");
+    if (cross && r.classifiers.some((k) => !asserts(k))) err(r.id, "cross-platform relationships are only asserted (human or model classifiers)");
+    if (r.scope === "unified" && !r.id.startsWith("app.") && !(cross && r.id.startsWith("x."))) err(r.id, "unified relationships live in the app.* namespace (cross-platform ones in x.*)");
+    if (cross !== r.id.startsWith("x.") || (cross && (r.scope !== "unified" || r.layer !== "L4.application"))) err(r.id, "x.* is the namespace of cross-platform relationships, which are unified (L4)");
     if (r.parent && !relById.has(r.parent)) err(r.id, `unknown parent ${r.parent}`);
     if (r.parent) {
       const pl = relById.get(r.parent)?.layer;

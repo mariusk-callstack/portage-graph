@@ -4,14 +4,14 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
-import { readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
+import { parseGlobalId, readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 import { deltaToNdjson, diffGraphs } from "./graph/delta.js";
 import { factKey, isTrusted, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
-import { NodeRegistry } from "./model/nodes.js";
+import { ids, NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
-import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { classifierSpec, familyOf, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import type { PlatformId } from "./ontology/types.js";
 import { bindFacts, type PackOptions, type PlatformPack } from "./platform/pack.js";
 import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
@@ -22,8 +22,12 @@ import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
 export type BuildCache = Partial<Record<PlatformId, unknown>>;
 const CACHE_FILE = (root: string) => join(root, ".portage", "cache", "build.v8.gz");
 
-/** An engineer's decision (.portage/decisions.json). */
-export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string }
+/**
+ * An engineer's decision (.portage/decisions.json). For a cross-platform relationship (x.*) one endpoint may be a node
+ * of another workspace, written as its global id `<workspace>:<id>`; it enters this graph as the foreign node
+ * `xw:<workspace>:<id>`. `attrs` are the relationship's attributes (x.*: method, default human; confidence).
+ */
+export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string; attrs?: Record<string, string | number | boolean> }
 
 /** Shared build options, plus every pack's own (PackOptions; iOS adds indexStore, useRecordedIndex, exclude). */
 export interface BuildOptions extends PackOptions {
@@ -106,7 +110,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const tExtract = performance.now() - t0;
 
   const store = new ClaimStore();
-  const decisions = opts.decisions ?? loadDecisions(root);
+  const workspace = opts.workspace ?? basename(root);
+  const decisions = foreignEndpoints(opts.decisions ?? loadDecisions(root), nodes, workspace, log);
   const human: Classifier<PackFacts> = {
     id: "human.assert",
     after: [...packs.flatMap((p) => p.classifiers.map((c) => c.id)), "unify.labels", "unify.reach"],
@@ -115,7 +120,10 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
         if (!nodes.has(d.subject)) { log(`decision skipped (unknown node ${d.subject})`); continue; }
         const e = [{ construct: "engineer decision", ...(d.note ? { note: d.note } : {}) }];
         if (d.label) ctx.label(d.subject, d.label, 1, e, { polarity: d.polarity ?? "affirm" });
-        else if (d.type && d.object && nodes.has(d.object)) ctx.edge(d.subject, d.type, d.object, 1, e, { polarity: d.polarity ?? "affirm" });
+        else if (d.type && d.object && nodes.has(d.object)) {
+          const attrs = { ...(familyOf(d.type) === "cross-platform" ? { method: "human" } : {}), ...(d.attrs ?? {}) };
+          ctx.edge(d.subject, d.type, d.object, 1, e, { polarity: d.polarity ?? "affirm", ...(Object.keys(attrs).length ? { attrs } : {}) });
+        }
       }
     },
   };
@@ -171,7 +179,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
-    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace: opts.workspace ?? basename(root), platforms: packs.map((p) => p.id),
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
     stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
@@ -255,6 +263,32 @@ export function saveDomains(root: string, ds: DomainClassification[]) {
   mkdirSync(join(root, ".portage"), { recursive: true });
   ensureGitignore(root);
   writeFileSync(join(root, ".portage", "domains.json"), JSON.stringify(ds, null, 1));
+}
+
+/**
+ * Cross-platform decisions may name a node of another workspace by its global id (`<workspace>:<id>`, or the foreign
+ * id `xw:<workspace>:<id>`): it is added as a foreign node (kind external) and the decision rewritten to it. This
+ * workspace's own global ids resolve to its nodes. At least one endpoint must be local.
+ */
+function foreignEndpoints(decisions: Decision[], nodes: NodeRegistry, workspace: string, log: (m: string) => void): Decision[] {
+  return decisions.map((d) => {
+    if (!d.type || !d.object || familyOf(d.type) !== "cross-platform") return d;
+    const resolve = (ref: string): { id: string; foreign: boolean } | undefined => {
+      if (nodes.has(ref)) return { id: ref, foreign: ref.startsWith("xw:") };
+      const g = parseGlobalId(ref);
+      if (!g) return undefined;
+      if (g.workspace === workspace) return nodes.has(g.id) ? { id: g.id, foreign: false } : undefined;
+      return { id: ids.foreign(g.workspace, g.id), foreign: true };
+    };
+    const s = resolve(d.subject), o = resolve(d.object);
+    if (!s || !o || (s.foreign && o.foreign)) { log(`decision skipped (${d.type}: ${d.subject} -> ${d.object} needs one node of this workspace and a known or foreign other end)`); return d; }
+    for (const [x, ref] of [[s, d.subject], [o, d.object]] as const) {
+      if (!x.foreign || nodes.has(x.id)) continue;
+      const g = parseGlobalId(ref)!;
+      nodes.add({ id: x.id, kind: "external", name: g.id, attrs: { "x.workspace": g.workspace, "x.id": g.id } });
+    }
+    return { ...d, subject: s.id, object: o.id };
+  });
 }
 
 function loadDecisions(root: string): Decision[] {

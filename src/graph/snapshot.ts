@@ -12,6 +12,14 @@ import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./workspac
 
 /** A node id that stays unique when graphs of several workspaces are merged (ids are workspace-local). */
 export const globalId = (header: Pick<SnapshotHeader, "workspace">, id: string): string => `${header.workspace}:${id}`;
+/**
+ * The workspace and local id of a global id (`<workspace>:<id>`), or of a foreign node id standing for one
+ * (`xw:<workspace>:<id>`). The workspace name ends at the first ":".
+ */
+export function parseGlobalId(g: string): { workspace: string; id: string } | undefined {
+  const s = g.startsWith("xw:") ? g.slice(3) : g, i = s.indexOf(":");
+  return i > 0 && i < s.length - 1 ? { workspace: s.slice(0, i), id: s.slice(i + 1) } : undefined;
+}
 
 export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; /** increases by one with every snapshot written to the same place */ revision: number; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
 
