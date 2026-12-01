@@ -1095,7 +1095,23 @@ function performSegue(ctx: Ctx, segues: ReturnType<typeof storyboardSegues>, fil
   const { sym } = ctx.facts;
   const a = s.args.find((x) => x.label === "withIdentifier");
   const lit = a && /^"([^"\\]+)"$/.exec(a.text.trim());
-  if (!lit) return;
+  if (!lit) {
+    // the identifier is a parameter of the enclosing function (`func presentToolTip(…, segueIdentifier: String)`):
+    // the literals its callers in the same file pass for that parameter name the segues
+    const f = ctx.facts.files.get(file)!;
+    const fn = f.decls[s.d];
+    const p = a?.ident && fn?.k === "func" ? fn.params?.find((x) => x.n === a.ident) : undefined;
+    if (!p) return;
+    const label = p.l ?? p.n;
+    const ids = new Set<string>();
+    for (const c of f.sites) {
+      if (c.callee !== `.${fn!.n}` && c.callee !== fn!.n) continue;
+      const v = /^"([^"\\]+)"$/.exec(c.args.find((x) => (x.label ?? "_") === label)?.text.trim() ?? "")?.[1];
+      if (v) ids.add(v);
+    }
+    for (const id of [...ids].sort()) performSegue(ctx, segues, file, { ...s, args: s.args.map((x) => (x === a ? { ...x, text: JSON.stringify(id), ident: undefined } : x)) } as SSite, src);
+    return;
+  }
   const owner = ownerTypeOf(ctx.facts, file, s.d);
   const id = lit[1]!;
   const scoped = owner ? segues.byClass.get(`${owner.name}#${id}`) : undefined;

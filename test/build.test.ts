@@ -284,6 +284,9 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(edge("InboxListController", "ios.ib.segue", "MessageController")).toBe(true);
     expect(edge("InboxListController", "ios.ib.segue", "ComposeController")).toBe(true); // through the navigation controller scene
     expect(r.store.edges("ios.ib.segue", { from: id("InboxListController") }).length).toBe(2); // unwind and unknown ids give nothing
+    // performSegue(withIdentifier: param): the literal the helper's caller passes names the segue
+    const viaParam = r.store.edges("ios.ib.segue", { from: id("InboxListController"), to: id("ComposeController") }).flatMap((f) => r.store.claimsFor(f.key)).flatMap((c) => c.evidence);
+    expect(viaParam.some((e) => e.line === 12)).toBe(true);
     expect(has("MessageController", "ios.arch.screen")).toBe(true);
     expect(edge("AlbumList", "ios.swiftui.navigation-link", "AlbumDetail")).toBe(true);
     expect(edge("ShopHome", "ios.swiftui.navigation-link", "CartScreen")).toBe(true);
