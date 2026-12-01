@@ -117,6 +117,9 @@
        },
        "additionalProperties": {}
       },
+      "usr": {
+       "type": "string"
+      },
       "labels": {
        "type": "array",
        "items": {
@@ -376,6 +379,185 @@
    "required": [
     "op",
     "e"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
+    "op": {
+     "type": "string",
+     "const": "rename"
+    },
+    "from": {
+     "type": "string"
+    },
+    "n": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string",
+       "minLength": 1
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "workspace",
+        "project",
+        "target",
+        "module",
+        "directory",
+        "file",
+        "type",
+        "function",
+        "property",
+        "enum-case",
+        "resource",
+        "external",
+        "concept"
+       ]
+      },
+      "name": {
+       "type": "string"
+      },
+      "qname": {
+       "type": "string"
+      },
+      "module": {
+       "type": "string"
+      },
+      "file": {
+       "type": "string"
+      },
+      "line": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "endLine": {
+       "type": "integer",
+       "minimum": 0,
+       "maximum": 9007199254740991
+      },
+      "language": {
+       "type": "string",
+       "enum": [
+        "swift",
+        "objc"
+       ]
+      },
+      "declKind": {
+       "type": "string"
+      },
+      "attrs": {
+       "type": "object",
+       "propertyNames": {
+        "type": "string"
+       },
+       "additionalProperties": {}
+      },
+      "usr": {
+       "type": "string"
+      },
+      "labels": {
+       "type": "array",
+       "items": {
+        "type": "object",
+        "properties": {
+         "label": {
+          "type": "string"
+         },
+         "term": {
+          "type": "string"
+         },
+         "layer": {
+          "type": "string",
+          "enum": [
+           "L0.filesystem",
+           "L1.language",
+           "L2.framework",
+           "L3.architecture",
+           "L4.application"
+          ]
+         },
+         "basis": {
+          "type": "string",
+          "enum": [
+           "fact",
+           "inference",
+           "derived"
+          ]
+         },
+         "from": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "status": {
+          "type": "string",
+          "enum": [
+           "agreed",
+           "single",
+           "resolved",
+           "disputed",
+           "denied",
+           "conditional",
+           "unknown"
+          ]
+         },
+         "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+         },
+         "classifiers": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "claims": {
+          "type": "array",
+          "items": {
+           "type": "string"
+          }
+         },
+         "reason": {
+          "type": "string"
+         },
+         "attrs": {
+          "type": "object",
+          "propertyNames": {
+           "type": "string"
+          },
+          "additionalProperties": {}
+         }
+        },
+        "required": [
+         "label",
+         "layer",
+         "status",
+         "confidence",
+         "classifiers"
+        ],
+        "additionalProperties": false
+       }
+      }
+     },
+     "required": [
+      "id",
+      "kind",
+      "name",
+      "labels"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "op",
+    "from",
+    "n"
    ],
    "additionalProperties": false
   },

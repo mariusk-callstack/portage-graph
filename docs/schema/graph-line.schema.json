@@ -229,6 +229,9 @@
        },
        "additionalProperties": {}
       },
+      "usr": {
+       "type": "string"
+      },
       "labels": {
        "type": "array",
        "items": {

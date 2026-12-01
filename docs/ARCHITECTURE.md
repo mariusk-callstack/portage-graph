@@ -284,6 +284,9 @@ A closure handed to a function of unknown behaviour, a completion handler or a l
 
 **Compiler index across targets.**
 - A file compiled into several targets (an app and its App Clip or watch app) gives each declaration one USR per module, and the index returns one unit's occurrences per file. A USR that differs only in its module (the `s:` and `@objc` `c:@M@` forms) resolves to the same declaration when that is unique.
+- **The USR is a secondary key.** Every type, function, property and enum case the index resolved (Swift and Objective-C) carries `usr`, module-free where the USR starts with its module (the form the cross-target join uses), so one declaration in two targets, or moved to another target, keeps it. The readable id stays primary, as in SCIP.
+  - Member identity follows it: declarations with one USR are one member whatever their spelling (`[Int]` / `Array<Int>`), and distinct USRs that one file would otherwise merge get `{static}`, `{extension}` (a protocol's default implementation beside its requirement), `{->Ret}` or `{<T: P>}`; an Objective-C class method beside an instance method with the same selector is `+name`. Without an index the spelling decides. On Kickstarter the spelling alone merged 42 distinct symbols, on Wikipedia 68 (and 1 Objective-C class method); the build log's `identity:` line reports these counts.
+  - Deltas match a removed and an added node with the same kind and USR as one node `renamed` (an overload added beside a method, a collision suffix, a move to another target), not a removal plus an addition. A source rename changes the USR too, so it stays a removal plus an addition.
 - A file the index returns empty is not indexed.
 - The complete-index rule never denies a syntax site inside `#if`, because the configuration the index was built with may have compiled it out.
 

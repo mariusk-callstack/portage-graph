@@ -15,6 +15,8 @@ export const GraphNodeSchema = z.object({
   id: z.string().min(1), kind: Kind, name: z.string(), qname: z.string().optional(), module: z.string().optional(),
   file: z.string().optional(), line: z.number().int().nonnegative().optional(), endLine: z.number().int().nonnegative().optional(),
   language: z.enum(["swift", "objc"]).optional(), declKind: z.string().optional(), attrs: Attrs.optional(),
+  /** The compiler's USR (module-free form) when the index resolved the declaration: a secondary key; optional, so older snapshots stay valid. */
+  usr: z.string().optional(),
 });
 
 export const EvidenceSchema = z.object({
@@ -74,6 +76,8 @@ export const ClaimLineSchema = z.object({ c: ClaimSchema });
 export const DeltaLineSchema = z.union([
   z.object({ delta: z.object({ format: z.literal("portage-graph-delta/1"), fromRevision: z.number().int(), toRevision: z.number().int(), counts: Attrs }) }),
   z.object({ op: z.enum(["add", "update"]), n: MaterialNodeSchema }), z.object({ op: z.enum(["add", "update"]), e: MaterialEdgeSchema }),
+  /** a node renamed or moved: same USR, new id (`from` is the old one) */
+  z.object({ op: z.literal("rename"), from: z.string(), n: MaterialNodeSchema }),
   z.object({ op: z.literal("remove"), node: z.string() }), z.object({ op: z.literal("remove"), edge: z.string() }),
 ]);
 
