@@ -30,7 +30,7 @@ const fail = (code: number, msg: string): never => { process.stderr.write(msg + 
 const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; detected per workspace)
 
   detect [--root <dir>]                                 which platforms the workspace holds (and recognised ones not supported yet)
-  prepare (iOS) [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
+  prepare (iOS) [--extra-schemes N | --one-scheme] [--extra-minutes M] [--no-setup] [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into ~/.portage-graph/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
@@ -86,12 +86,22 @@ async function main() {
         ...(flag("scheme") ? { scheme: flag("scheme")! } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("project") ? { project: flag("project")! } : {}),
         ...(flag("configuration") ? { configuration: flag("configuration")! } : {}), trustMacros: bool("trust-macros"), prune: bool("prune"),
         ...(flag("stall-minutes") ? { stallMinutes: Number(flag("stall-minutes")) } : {}), log: (m: string) => process.stderr.write(m + "\n"),
+        ...(flag("extra-schemes") ? { extraSchemes: Number(flag("extra-schemes")) } : {}), ...(bool("one-scheme") ? { extraSchemes: 0 } : {}),
+        ...(flag("extra-minutes") ? { extraMinutes: Number(flag("extra-minutes")) } : {}), ...(bool("no-setup") ? { setup: false } : {}),
         // a picker only in an interactive terminal; pipes, CI and agents get the automatic choice (or --scheme)
         ...(process.stdin.isTTY && process.stderr.isTTY && !bool("yes") ? {
           chooseScheme: async (cands: { name: string; files: number; targets: string[] }[], auto: string, total: number) => {
             const choices = cands.map((c) => ({ value: c.name, label: c.name + (c.name === auto ? "  (recommended)" : ""), detail: `${c.files}${total ? `/${total}` : ""} Swift files · ${c.targets.slice(0, 4).join(", ")}${c.targets.length > 4 ? ` +${c.targets.length - 4}` : ""}` }));
             try { return await select("Scheme to build for the index:", choices, Math.max(0, cands.findIndex((c) => c.name === auto))); }
             catch { fail(130, "prepare cancelled"); return auto; }
+          },
+          // the setup a fresh clone needs runs the project's own tools (pod install downloads and runs pods): ask first
+          confirmSetup: async (steps: { kind: string; cwd: string; command?: string[]; from?: string; to?: string }[], cannot: string[]) => {
+            for (const c of cannot) process.stderr.write(`setup prepare cannot do: ${c}\n`);
+            if (!steps.length) return true;
+            process.stderr.write(`setup before the build:\n${steps.map((x) => `  ${x.command ? x.command.join(" ") : `copy ${x.from} → ${x.to}`}${x.cwd ? ` (in ${x.cwd})` : ""}`).join("\n")}\n`);
+            try { return (await select("Run these setup steps?", [{ value: "yes", label: "yes, run them" }, { value: "no", label: "no, build without them" }], 0)) === "yes"; }
+            catch { fail(130, "prepare cancelled"); return false; }
           },
         } : {}),
       };
