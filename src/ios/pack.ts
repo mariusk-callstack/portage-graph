@@ -5,10 +5,19 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { OccurrenceIndex } from "../classifiers/occurrence.js";
 import type { PlatformPack } from "../platform/pack.js";
+import { IOS_CALIBRATION } from "./calibration.js";
 import { IOS_CLASSIFIERS } from "./classifiers/index.js";
-import { CACHE_VERSION, emptyCache, extractIos, type ExtractCache, type IosFacts } from "./extract.js";
+import { CACHE_VERSION, emptyCache, extractIos, type ExtractCache, type IosFacts, type IosOptions } from "./extract.js";
 import { prepareIndex, type PrepareOptions } from "./prepare.js";
 import { iosUnifyHooks } from "./unify-hooks.js";
+
+// iOS build options (`build(root, { indexStore })`, CLI --index), added to the shared BuildOptions from here so that
+// shared code never imports them.
+type IosBuildOptions = Pick<IosOptions, "indexStore" | "useRecordedIndex" | "exclude">;
+declare module "../platform/pack.js" {
+  // eslint-disable-next-line @typescript-eslint/no-empty-object-type
+  interface PackOptions extends IosBuildOptions {}
+}
 
 const SKIP = new Set(["node_modules", ".build", "Pods", "Carthage", "DerivedData", ".git", ".portage", "build"]);
 
@@ -37,9 +46,12 @@ function detect(root: string) {
 export const iosPack: PlatformPack<IosFacts, ExtractCache> = {
   id: "ios",
   name: "iOS (Swift, Objective-C, SwiftUI, UIKit)",
+  languages: ["swift", "objc"],
+  structure: ["swift", "objc"],
+  calibration: IOS_CALIBRATION,
   detect,
   async extract(root, { nodes, cache, log, options }) {
-    const o = options as { indexStore?: string; useRecordedIndex?: boolean; exclude?: RegExp };
+    const o = options as IosBuildOptions;
     const { facts } = await extractIos(root, { ...(o.indexStore ? { indexStore: o.indexStore } : {}), ...(o.useRecordedIndex === false ? { useRecordedIndex: false } : {}), ...(o.exclude ? { exclude: o.exclude } : {}), log, nodes, ...(cache ? { cache } : {}) });
     return facts;
   },

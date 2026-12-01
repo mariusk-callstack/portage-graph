@@ -13,8 +13,10 @@
 //   target      target:<project path>#Name     module  module:Name     project project:<path>
 //   external    x:Module/Name (framework type)  xm:Module (external module)
 //   resource    r:<file>#<id>  (storyboard scene, xib object, asset, localized key, Core Data entity)
+//   foreign     xw:<workspace>:<id>   node <id> of another workspace, as this one refers to it (cross-platform edges)
 // Ids are workspace-local; `<workspace>:<id>` (graph/snapshot.ts globalId, header.workspace) is unique across
-// workspaces. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
+// workspaces. A foreign node is `xw:` + the global id it stands for, so merging graphs by global id joins it to the
+// real node; workspace names that contain ":" cannot be referred to. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
 // Node attributes are namespaced enrichment (`build.productType`, `fs.table`, `ib.customClass`, `swift.macro`).
 // Classifications are labels (graph/workspace-graph.ts): each with confidence, status, basis, provenance and the ids of
 // the claims behind it in claims.ndjson (analyzer, sites, confidence).
@@ -31,7 +33,8 @@ export interface GraphNode {
   file?: string;
   line?: number;
   endLine?: number;
-  language?: "swift" | "objc";
+  /** Source language, one a platform pack declares (`PlatformPack.languages`: swift, objc; kotlin, typescript). */
+  language?: string;
   /** Declaration kind for types/functions (class, struct, enum, protocol, actor, typealias, method, init, ...). */
   declKind?: string;
   attrs?: Record<string, unknown>;
@@ -39,9 +42,15 @@ export interface GraphNode {
 
 export class NodeRegistry {
   private map = new Map<string, GraphNode>();
+  /** `languages`: the ones a node may be written in (a build passes its active packs'); any well-formed one when omitted. */
+  constructor(private readonly opts: { languages?: ReadonlySet<string> } = {}) {}
   add(n: GraphNode): GraphNode {
     const existing = this.map.get(n.id);
-    if (!existing) { const v = GraphNodeSchema.safeParse(n); if (!v.success) throw new Error(`invalid node ${n.id}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`); }
+    if (!existing) {
+      const v = GraphNodeSchema.safeParse(n);
+      if (!v.success) throw new Error(`invalid node ${n.id}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+      if (n.language && this.opts.languages && !this.opts.languages.has(n.language)) throw new Error(`invalid node ${n.id}: language ${n.language} is not declared by an active platform pack (${[...this.opts.languages].join(", ") || "none"})`);
+    }
     if (existing) {
       // first declaration wins identity fields; attributes merge
       if (n.attrs) existing.attrs = { ...n.attrs, ...existing.attrs };
@@ -71,4 +80,5 @@ export const ids = {
   externalModule: (name: string) => `xm:${name}`,
   resource: (file: string, id: string) => `r:${file}#${id}`,
   workspace: () => "workspace:.",
+  foreign: (workspace: string, id: string) => `xw:${workspace}:${id}`,
 };

@@ -7,7 +7,7 @@ import { L2_CONCEPTS } from "./concepts/l2-framework.js";
 import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
 import { RELATIONSHIPS } from "./relationships.js";
 import { displayOfConcept, displayOfRelationship, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
-import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipFamily, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
+import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, PLATFORM_IDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipFamily, type RelationshipMapping, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
 import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
 export * from "./types.js";
@@ -78,6 +78,15 @@ export function unifiedRelationship(id: string): string | undefined {
   return relationshipAncestors(id).find((r) => relById.get(r)?.scope === "unified" && r !== "app.depends-on") ?? (relationshipAncestors(id).includes("app.depends-on") ? "app.depends-on" : undefined);
 }
 
+/**
+ * Labels that mark test code on any layer: the core test-source label, the unified test label, and every platform
+ * label a unification rule projects onto it (iOS: XCTest case, Swift Testing suite, the L3 twin). Shared views read
+ * this instead of naming a platform's test frameworks.
+ */
+export function testLabels(): string[] {
+  return [...new Set(["fs.test-source", "app.test", ...UNIFICATION_RULES.filter((u) => u.target === "app.test").flatMap((u) => u.from)])];
+}
+
 /** All concepts that are `id` or below it. */
 export function conceptDescendants(id: string): string[] {
   return CONCEPTS.filter((c) => conceptAncestors(c.id).includes(id)).map((c) => c.id);
@@ -104,6 +113,56 @@ export function emissionsOf(classifierId: string): { labels: string[]; relations
 }
 
 const conceptByDisplay = new Map(CONCEPTS.map((c) => [displayOfConcept(c), c.id]));
+
+/**
+ * The vocabulary of a platform whose ontology is not built into src/ontology: a pack registered at run time (a plugin,
+ * the test stub) brings it in `PlatformPack.ontology`. Everything it declares has the platform's scope, builds on core
+ * vocabulary (and its bases'), and unifies onto the existing unified concepts; it never adds core or unified vocabulary.
+ */
+export interface PlatformOntology {
+  platform: PlatformId;
+  /** Platforms it builds on (PLATFORM_EXTENDS). */
+  extends?: PlatformId[];
+  concepts?: Concept[];
+  relationships?: RelationshipType[];
+  unification?: UnificationRule[];
+  mappings?: RelationshipMapping[];
+  /** Catalog entries of its classifiers (scope = the platform). */
+  classifiers?: ClassifierSpec[];
+}
+
+/**
+ * Add a platform's vocabulary to the ontology (registerPack does this for a pack that brings one). All or nothing: when
+ * the extended ontology does not validate, or the extension reaches outside its own scope, nothing is added and the
+ * issues are thrown. Returns how to take it out again (a caller whose own checks fail afterwards).
+ */
+export function extendOntology(o: PlatformOntology): () => void {
+  const p = o.platform, issues: string[] = [];
+  if ((PLATFORM_IDS as readonly string[]).includes(p)) issues.push(`platform ${p} already has an ontology`);
+  for (const x of [...(o.concepts ?? []), ...(o.relationships ?? []), ...(o.classifiers ?? [])]) if (x.scope !== p) issues.push(`${x.id}: scope ${x.scope}, not ${p}: a platform adds only its own vocabulary`);
+  for (const c of o.concepts ?? []) if (conceptById.has(c.id) || relById.has(c.id)) issues.push(`${c.id}: already declared`);
+  for (const r of o.relationships ?? []) if (relById.has(r.id) || conceptById.has(r.id)) issues.push(`${r.id}: already declared`);
+  for (const k of o.classifiers ?? []) if (classifierById.has(k.id)) issues.push(`${k.id}: classifier already in the catalog`);
+  for (const u of o.unification ?? []) if (UNIFICATION_RULES.some((x) => x.id === u.id)) issues.push(`${u.id}: unification rule already declared`);
+  if (issues.length) throw new Error(`ontology of ${p} rejected: ${issues.join("; ")}`);
+  const added = { concepts: o.concepts ?? [], relationships: o.relationships ?? [], unification: o.unification ?? [], mappings: o.mappings ?? [], classifiers: o.classifiers ?? [] };
+  const ext = PLATFORM_EXTENDS as Record<string, readonly PlatformId[]>;
+  const apply = (on: boolean) => {
+    const edit = <T>(xs: T[], ys: T[]) => { if (on) xs.push(...ys); else for (const y of ys) xs.splice(xs.indexOf(y), 1); };
+    // the platform id is known while its written forms are computed (namespaceOf reads PLATFORM_IDS)
+    if (on) { edit(PLATFORM_IDS as PlatformId[], [p]); ext[p] = o.extends ?? []; }
+    edit(CONCEPTS, added.concepts); edit(RELATIONSHIPS, added.relationships); edit(UNIFICATION_RULES, added.unification); edit(RELATIONSHIP_MAPPINGS, added.mappings); edit(CLASSIFIERS, added.classifiers);
+    for (const c of added.concepts) if (on) { conceptById.set(c.id, c); conceptByDisplay.set(displayOfConcept(c), c.id); } else { conceptById.delete(c.id); conceptByDisplay.delete(displayOfConcept(c)); }
+    for (const r of added.relationships) if (on) relById.set(r.id, r); else relById.delete(r.id);
+    for (const k of added.classifiers) if (on) classifierById.set(k.id, k); else classifierById.delete(k.id);
+    ancestorCache.clear();
+    if (!on) { edit(PLATFORM_IDS as PlatformId[], [p]); delete ext[p]; }
+  };
+  apply(true);
+  const errors = validateOntology().filter((i) => i.severity === "error");
+  if (errors.length) { apply(false); throw new Error(`ontology of ${p} rejected: ${errors.map((i) => `${i.where}: ${i.message}`).join("; ")}`); }
+  return () => apply(false);
+}
 /** A label as written: `swiftui:View`, `StateHolder`. */
 export function labelDisplay(id: string): string { const c = conceptById.get(id); return c ? displayOfConcept(c) : id; }
 /** A label id from its id or its written form (`swift:Method`, `ViewModel`); undefined when unknown. */
@@ -222,8 +281,14 @@ export function validateOntology(): OntologyIssue[] {
   for (const r of RELATIONSHIPS) {
     if (rseen.has(r.id)) err(r.id, "duplicate relationship id");
     rseen.add(r.id);
-    if (r.layer === "L4.application" && r.classifiers.some((k) => !k.startsWith("unify."))) err(r.id, "unified relationships are only derived (unify.* classifiers)");
-    if (r.scope === "unified" && !r.id.startsWith("app.")) err(r.id, "unified relationships live in the app.* namespace");
+    // cross-platform correspondences (x.*) are unified vocabulary that no unification derives: no one workspace's evidence
+    // shows that two artifacts correspond, so they are asserted (an engineer, later a model), never derived or guessed
+    const cross = familyOf(r.id) === "cross-platform";
+    const asserts = (k: string) => ["human", "model"].includes(classifierById.get(k)?.method ?? "");
+    if (r.layer === "L4.application" && r.classifiers.some((k) => !k.startsWith("unify.") && !(cross && asserts(k)))) err(r.id, cross ? "cross-platform relationships are only asserted (human or model classifiers)" : "unified relationships are only derived (unify.* classifiers)");
+    if (cross && r.classifiers.some((k) => !asserts(k))) err(r.id, "cross-platform relationships are only asserted (human or model classifiers)");
+    if (r.scope === "unified" && !r.id.startsWith("app.") && !(cross && r.id.startsWith("x."))) err(r.id, "unified relationships live in the app.* namespace (cross-platform ones in x.*)");
+    if (cross !== r.id.startsWith("x.") || (cross && (r.scope !== "unified" || r.layer !== "L4.application"))) err(r.id, "x.* is the namespace of cross-platform relationships, which are unified (L4)");
     if (r.parent && !relById.has(r.parent)) err(r.id, `unknown parent ${r.parent}`);
     if (r.parent) {
       const pl = relById.get(r.parent)?.layer;

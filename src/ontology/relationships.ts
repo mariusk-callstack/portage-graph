@@ -9,6 +9,8 @@ const KL = (kinds: ArtifactKind[], ...expectLabels: string[]): Endpoint => ({ ki
 const DECL: ArtifactKind[] = ["type", "function", "property"];
 const CODE: ArtifactKind[] = ["type", "function", "property", "file"];
 const UI_SRC: ArtifactKind[] = ["type", "function", "property", "file"]; // a body, a builder func, a #Preview file
+/** Any artifact that can have a counterpart elsewhere; `external` is how a node of another workspace appears (xw:). */
+const ARTIFACT: ArtifactKind[] = ["project", "target", "module", "directory", "file", "type", "function", "property", "enum-case", "resource", "external"];
 type R = Omit<RelationshipType, "layer" | "scope"> & Partial<Pick<RelationshipType, "scope">>;
 const l0 = (r: R): RelationshipType => ({ layer: "L0.filesystem", scope: "ios", ...r });
 const l1 = (r: R): RelationshipType => ({ layer: "L1.language", scope: "ios", ...r });
@@ -131,6 +133,27 @@ export const RELATIONSHIPS: RelationshipType[] = [
   l4({
     id: "app.persists-to", family: "architecture", runtime: true, name: "persists to", definition: "A reads or writes persistent storage B.", parent: "app.depends-on",
     source: K("type", "function"), target: K("type", "external"), classifiers: ["unify.relationships"], examples: [], proposed: true,
+  }),
+
+  // =========================== cross-platform (x.*) ===========================
+  // Correspondences between artifacts of different workspaces or platforms (an iOS app and its Android or React Native
+  // port). No single workspace's evidence derives them, so they are asserted (human.assert; later a model or a rule
+  // classifier, recording `method`). An endpoint in another workspace is the proxy node `xw:<workspace>:<id>`, which
+  // stands for that workspace's node `<id>` (global id `<workspace>:<id>`, graph/snapshot.ts).
+  l4({
+    id: "x.corresponds-to", family: "cross-platform", name: "corresponds to",
+    definition: "Artifact A is the counterpart of artifact B in another workspace or on another platform: both play the same part in the app (the same screen, service, model or module), whatever each platform calls it.",
+    source: K(...ARTIFACT), target: K(...ARTIFACT),
+    attrs: { method: "human | model | rule | name-match: how the correspondence was established", confidence: "the asserter's own confidence that A and B correspond, 0..1 (the edge's confidence is the finding's)" },
+    classifiers: ["human.assert"], examples: ["ProfileFragment (android) corresponds to ProfileViewController (ios)", "t:Shop/CartScreen corresponds to xw:shop-ios:t:Shop/CartViewController"],
+    notes: "Symmetric in meaning, stored once, from the node of the workspace that asserts it. Not a dependency: neither side needs the other to build or run. B in another workspace is a proxy node (kind external, attrs x.workspace and x.id); merging the two graphs by global id joins the proxy to the real node.",
+  }),
+  l4({
+    id: "x.migrated-from", name: "migrated from", parent: "x.corresponds-to",
+    definition: "A was ported from B: B is the original implementation (in another workspace or on another platform) and A its migrated counterpart.",
+    source: K(...ARTIFACT), target: K(...ARTIFACT), classifiers: ["human.assert"],
+    examples: ["ProfileScreen.tsx (react-native) migrated from ProfileViewController (ios)"],
+    notes: "Directed: A is the newer artifact, B the original. Every migration is a correspondence: a query for x.corresponds-to matches it.",
   }),
 
   // =========================== L0 filesystem / build ===========================

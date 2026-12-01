@@ -4,17 +4,16 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { basename, isAbsolute, join, resolve } from "node:path";
 import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
-import { readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
+import { parseGlobalId, readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 import { deltaToNdjson, diffGraphs } from "./graph/delta.js";
-import type { IosOptions } from "./ios/extract.js";
 import { factKey, isTrusted, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
-import { NodeRegistry } from "./model/nodes.js";
+import { ids, NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
-import { classifierSpec, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { classifierSpec, familyOf, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import type { PlatformId } from "./ontology/types.js";
-import { bindFacts, type PlatformPack } from "./platform/pack.js";
+import { bindFacts, type PackOptions, type PlatformPack } from "./platform/pack.js";
 import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
 import { ClaimStore } from "./reconcile/store.js";
 import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
@@ -23,10 +22,16 @@ import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
 export type BuildCache = Partial<Record<PlatformId, unknown>>;
 const CACHE_FILE = (root: string) => join(root, ".portage", "cache", "build.v8.gz");
 
-/** An engineer's decision (.portage/decisions.json). */
-export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string }
+/**
+ * An engineer's decision (.portage/decisions.json). For a cross-platform relationship (x.*) one endpoint may be a node
+ * of another workspace, written as its global id `<workspace>:<id>`; it enters this graph as the foreign node
+ * `xw:<workspace>:<id>`. `attrs` are the relationship's attributes (x.*: method, default human; confidence).
+ */
+export interface Decision { subject: string; label?: string; type?: string; object?: string; polarity?: "affirm" | "deny"; note?: string; attrs?: Record<string, string | number | boolean> }
 
-export interface BuildOptions extends Omit<IosOptions, "cache" | "nodes"> {
+/** Shared build options, plus every pack's own (PackOptions; iOS adds indexStore, useRecordedIndex, exclude). */
+export interface BuildOptions extends PackOptions {
+  log?: (m: string) => void;
   /** Incremental builds: an in-memory cache (kept by a long-running process), `true` for the one persisted in
    *  <root>/.portage/cache, or off (default). The graph is the same either way. */
   cache?: BuildCache | boolean;
@@ -92,7 +97,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 
   const t0 = performance.now();
   const cache: BuildCache | undefined = typeof opts.cache === "object" ? opts.cache : opts.cache === true ? loadCache(root) : undefined;
-  const nodes = new NodeRegistry();
+  const nodes = new NodeRegistry({ languages: new Set(packs.flatMap((p) => p.languages)) });
   const facts: PackFacts = new Map();
   const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, workspace: _w, delta: _dl, ...options } = opts;
   void _drop; void _extra; void _p; void _d; void _o; void _x; void _w; void _dl;
@@ -105,7 +110,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const tExtract = performance.now() - t0;
 
   const store = new ClaimStore();
-  const decisions = opts.decisions ?? loadDecisions(root);
+  const workspace = opts.workspace ?? basename(root);
+  const decisions = foreignEndpoints(opts.decisions ?? loadDecisions(root), nodes, workspace, log);
   const human: Classifier<PackFacts> = {
     id: "human.assert",
     after: [...packs.flatMap((p) => p.classifiers.map((c) => c.id)), "unify.labels", "unify.reach"],
@@ -114,7 +120,10 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
         if (!nodes.has(d.subject)) { log(`decision skipped (unknown node ${d.subject})`); continue; }
         const e = [{ construct: "engineer decision", ...(d.note ? { note: d.note } : {}) }];
         if (d.label) ctx.label(d.subject, d.label, 1, e, { polarity: d.polarity ?? "affirm" });
-        else if (d.type && d.object && nodes.has(d.object)) ctx.edge(d.subject, d.type, d.object, 1, e, { polarity: d.polarity ?? "affirm" });
+        else if (d.type && d.object && nodes.has(d.object)) {
+          const attrs = { ...(familyOf(d.type) === "cross-platform" ? { method: "human" } : {}), ...(d.attrs ?? {}) };
+          ctx.edge(d.subject, d.type, d.object, 1, e, { polarity: d.polarity ?? "affirm", ...(Object.keys(attrs).length ? { attrs } : {}) });
+        }
       }
     },
   };
@@ -165,12 +174,12 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const important = new Set([...IMPORTANT, ...packs.flatMap((p) => p.important ?? [])]);
   const escalations: Escalation[] = findings.filter((f) => (f.status === "disputed" || f.status === "conditional") && important.has(f.fact.kind === "label" ? f.fact.label : unifiedRelationship(f.fact.type) ?? f.fact.type))
     .map((f) => ({ key: f.key, status: f.status, fact: f.fact as LabelFact | EdgeFact, confidence: f.confidence, reason: f.reason, claims: store.claimsFor(f.key).map((c) => ({ classifier: c.classifier, polarity: c.polarity, confidence: c.confidence })) }));
-  const review = reviewQueue(findings, store);
+  const review = reviewQueue(findings, store, packs);
   const tMaterialise = performance.now() - t2;
 
   const stats = graphStats(graph, findings, store);
   const header: SnapshotHeader = {
-    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace: opts.workspace ?? basename(root), platforms: packs.map((p) => p.id),
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
     stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
@@ -185,13 +194,19 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings, reads: run.reads, undeclaredReads: run.undeclaredReads };
 }
 
-/** Structure layers whose findings a reviewer does not need ranked (files, declarations, build wiring). */
-const STRUCTURE = /^(fs|lang|build|swift|objc)\./;
+/** Core namespaces of structure (files, source-level code facts, build wiring); each pack adds its own (`structure`). */
+const CORE_STRUCTURE = ["fs", "lang", "build"];
+/** Is a label or relationship type structure, whose findings a reviewer does not need ranked (files, declarations, build wiring)? */
+export function structural(packs: readonly PlatformPack[] = PACKS): (id: string) => boolean {
+  const ns = new Set([...CORE_STRUCTURE, ...packs.flatMap((p) => p.structure ?? [])]);
+  return (id) => { const dot = id.indexOf("."); return dot > 0 && ns.has(id.slice(0, dot)); };
+}
 /**
  * Impact-ranked review: trusted platform / architecture findings on hub nodes (top 2% by trusted edges, at least 20)
  * that rest on a single independent classifier group. Highest impact first, at most 100.
  */
-export function reviewQueue(findings: Finding[], store: ClaimStore): ReviewItem[] {
+export function reviewQueue(findings: Finding[], store: ClaimStore, packs: readonly PlatformPack[] = PACKS): ReviewItem[] {
+  const isStructure = structural(packs);
   const degree = new Map<string, number>();
   for (const f of findings) if (f.fact.kind === "edge" && isTrusted(f)) { degree.set(f.fact.subject, (degree.get(f.fact.subject) ?? 0) + 1); degree.set(f.fact.object, (degree.get(f.fact.object) ?? 0) + 1); }
   const ds = [...degree.values()].sort((a, b) => b - a);
@@ -200,7 +215,7 @@ export function reviewQueue(findings: Finding[], store: ClaimStore): ReviewItem[
   for (const f of findings) {
     if (!isTrusted(f) || f.groups.length > 1) continue;
     const id = f.fact.kind === "label" ? f.fact.label : f.fact.type;
-    if (STRUCTURE.test(id)) continue;
+    if (isStructure(id)) continue;
     const ends = f.fact.kind === "edge" ? [f.fact.subject, f.fact.object] : [f.fact.subject];
     const hubs = ends.filter((n) => (degree.get(n) ?? 0) >= cut);
     if (!hubs.length) continue;
@@ -250,13 +265,37 @@ export function saveDomains(root: string, ds: DomainClassification[]) {
   writeFileSync(join(root, ".portage", "domains.json"), JSON.stringify(ds, null, 1));
 }
 
+/**
+ * Cross-platform decisions may name a node of another workspace by its global id (`<workspace>:<id>`, or the foreign
+ * id `xw:<workspace>:<id>`): it is added as a foreign node (kind external) and the decision rewritten to it. This
+ * workspace's own global ids resolve to its nodes. At least one endpoint must be local.
+ */
+function foreignEndpoints(decisions: Decision[], nodes: NodeRegistry, workspace: string, log: (m: string) => void): Decision[] {
+  return decisions.map((d) => {
+    if (!d.type || !d.object || familyOf(d.type) !== "cross-platform") return d;
+    const resolve = (ref: string): { id: string; foreign: boolean } | undefined => {
+      if (nodes.has(ref)) return { id: ref, foreign: ref.startsWith("xw:") };
+      const g = parseGlobalId(ref);
+      if (!g) return undefined;
+      if (g.workspace === workspace) return nodes.has(g.id) ? { id: g.id, foreign: false } : undefined;
+      return { id: ids.foreign(g.workspace, g.id), foreign: true };
+    };
+    const s = resolve(d.subject), o = resolve(d.object);
+    if (!s || !o || (s.foreign && o.foreign)) { log(`decision skipped (${d.type}: ${d.subject} -> ${d.object} needs one node of this workspace and a known or foreign other end)`); return d; }
+    for (const [x, ref] of [[s, d.subject], [o, d.object]] as const) {
+      if (!x.foreign || nodes.has(x.id)) continue;
+      const g = parseGlobalId(ref)!;
+      nodes.add({ id: x.id, kind: "external", name: g.id, attrs: { "x.workspace": g.workspace, "x.id": g.id } });
+    }
+    return { ...d, subject: s.id, object: o.id };
+  });
+}
+
 function loadDecisions(root: string): Decision[] {
   const p = join(root, ".portage", "decisions.json");
   if (!existsSync(p)) return [];
   try { return JSON.parse(readFileSync(p, "utf8")) as Decision[]; } catch { return []; }
 }
-
-const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m]));
 
 /** A finding's basis: a fact if any supporting classifier states facts, else an inference, else derived. */
 function basisFor(claims: readonly { classifier: string; basis?: "fact" | "inference" }[]): "fact" | "inference" | "derived" {
@@ -291,6 +330,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
   }
   for (const n of nodes.all()) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
   const occurs = occursOf(store);
+  const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m])); // per build: a registered pack may add mappings
   for (const f of findings) {
     if (f.fact.kind !== "edge") continue;
     const claims = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));
