@@ -304,6 +304,7 @@ final class Extractor: SyntaxVisitor {
     let i = addDecl("func", n.name.text, n) { d in
       d.params = ps.isEmpty ? nil : ps; d.sig = self.sig(n.name.text, ps); d.ret = n.signature.returnClause?.type.trimmedDescription
       d.attrs = self.attrs(n.attributes); d.mods = self.mods(n.modifiers); d.gen = n.genericParameterClause?.trimmedDescription
+      d.whereClause = n.genericWhereClause?.trimmedDescription
     }
     declStack.append(i); funcDepth.append(true)
     for p in n.signature.parameterClause.parameters { typeRefs(p.type, region: nil) }
@@ -316,6 +317,7 @@ final class Extractor: SyntaxVisitor {
     let ps = params(n.signature.parameterClause)
     let i = addDecl("init", "init", n) { d in
       d.params = ps.isEmpty ? nil : ps; d.sig = self.sig("init", ps); d.attrs = self.attrs(n.attributes); d.mods = self.mods(n.modifiers)
+      d.gen = n.genericParameterClause?.trimmedDescription; d.whereClause = n.genericWhereClause?.trimmedDescription
     }
     declStack.append(i)
     for p in n.signature.parameterClause.parameters { typeRefs(p.type, region: nil) }

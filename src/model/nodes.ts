@@ -5,7 +5,7 @@
 // Disambiguators only where two declarations would otherwise collide: parameter types for overloads that share name
 // and argument labels (`[Int]`), then a file suffix (private types or members with one name in one module). With a
 // compiler index, its USR decides what is one symbol: one USR is one member whatever the spelling, and symbols in one
-// file the spelling cannot tell apart get `{static}`, `{->Ret}` or `{<T: P>}` (Objective-C: `+name` for a class
+// file the spelling cannot tell apart get `{static}`, `{extension}`, `{->Ret}` or their generic / where clauses (Objective-C: `+name` for a class
 // method beside an instance method with the same selector). The USR is kept as a secondary key (`usr`).
 //   type        t:Module/Outer.Inner
 //   function    f:Module/Outer.Inner#name(label:label:)      free function: f:Module/name(label:)

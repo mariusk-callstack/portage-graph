@@ -101,6 +101,24 @@ describe("identity: the compiler's USR as a secondary key", () => {
     expect(st).toMatchObject({ typeSuffixed: 0, splitByUsr: 4, mergedByUsr: 1 });
   });
 
+  it("extensions told apart by their where clauses; initializers by their generic constraints, never by a return type", async () => {
+    const src = [
+      "public struct Box<T> {}", //                                                   1
+      "extension Box where T == Int { public var size: Int { 0 } }", //               2
+      "extension Box where T == String { public var size: Int { 1 } }", //            3
+      "public struct Pub {", //                                                       4
+      "  public init<S: Sequence>(_ s: S) {}", //                                     5
+      "  public init<S: Collection>(_ s: S) {}", //                                   6
+      "}", //                                                                         7
+    ].join("\n");
+    const sym = await table(pkg(src), [def("s:3Kit3BoxV", "Box", "struct", 1), def("s:3Kit3BoxVAASiRszlE4sizeSivp", "size", "instanceProperty", 2), def("s:3Kit3BoxVAASSRszlE4sizeSivp", "size", "instanceProperty", 3),
+      def("s:3Kit3PubV", "Pub", "struct", 4), def("s:3Kit3PubVyACxcSTRzlufc", "init(_:)", "constructor", 5), def("s:3Kit3PubVyACxcSlRzlufc", "init(_:)", "constructor", 6)]);
+    expect(sym.members.map((m) => m.id).sort()).toEqual([
+      "f:Kit/Pub#init(_:){<S: Collection>}", "f:Kit/Pub#init(_:){<S: Sequence>}",
+      "p:Kit/Box#size{extension ->Int where T == Int}", "p:Kit/Box#size{extension ->Int where T == String}",
+    ]);
+  });
+
   it("Objective-C: a class method beside an instance method with one selector is `+name`; types and members carry their USR", async () => {
     const h = "@interface Thing : NSObject\n+ (instancetype)shared;\n- (instancetype)shared;\n@end\n";
     const root = pkg("struct S {}\n", { "Sources/Kit/Thing.h": h });

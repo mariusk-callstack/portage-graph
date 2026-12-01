@@ -247,7 +247,10 @@ export class SymbolTable {
     ids.forEach((id, i) => (byId.get(id) ?? byId.set(id, []).get(id)!).push(i));
     const isStatic = (d: SDecl) => (d.mods ?? []).some((m) => m === "static" || m === "class");
     // static or not; declared in an extension (a protocol's default implementation beside its requirement); return type; generic clause
-    const dims: ((c: PendingMember) => string)[] = [(c) => (isStatic(c.d) ? "static" : ""), (c) => (c.parent?.k === "extension" ? "extension" : ""), (c) => `->${(c.d.ret ?? c.d.t ?? "Void").replace(/\s+/g, "")}`, (c) => c.d.gen ?? ""];
+    // (an initializer has no return type to tell; generic constraints include the where clauses of the declaration and its extension)
+    const dims: ((c: PendingMember) => string)[] = [(c) => (isStatic(c.d) ? "static" : ""), (c) => (c.parent?.k === "extension" ? "extension" : ""),
+      (c) => (c.d.k === "init" ? "" : `->${(c.d.ret ?? c.d.t ?? "Void").replace(/\s+/g, "")}`),
+      (c) => [c.d.gen, c.d.whereClause, c.parent?.k === "extension" ? c.parent.whereClause : undefined].filter(Boolean).join(" ")];
     for (const [id, idx] of byId) {
       const classes = [...new Set(idx.map((i) => cls[i]!))];
       if (classes.length < 2) continue;
