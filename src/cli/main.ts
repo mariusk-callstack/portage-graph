@@ -29,7 +29,7 @@ const fail = (code: number, msg: string): never => { process.stderr.write(msg + 
 const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; detected per workspace)
 
   detect [--root <dir>]                                 which platforms the workspace holds (and recognised ones not supported yet)
-  prepare [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
+  prepare (iOS) [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into ~/.portage-graph/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)

@@ -48,6 +48,8 @@ export const iosPack: PlatformPack<IosFacts, ExtractCache> = {
   name: "iOS (Swift, Objective-C, SwiftUI, UIKit)",
   languages: ["swift", "objc"],
   structure: ["swift", "objc"],
+  watches: /\.(swift|m|mm|h|storyboard|xib|plist|pbxproj|xcassets|json|strings|stringsdict|xcstrings|xcdatamodel|contents|entitlements|xcconfig)$|Package\.swift$/,
+  agentVocabulary: { examples: ["swift:Method", "swiftui:View", "uikit:LifecycleMethod", "ios:Service"], namespaces: ["swift", "objc", "swiftui", "uikit", "combine", "ios"], dynamic: ["swift.dynamic-reference"], unresolved: ["swift.unresolved"] },
   calibration: IOS_CALIBRATION,
   detect,
   async extract(root, { nodes, cache, log, options }) {

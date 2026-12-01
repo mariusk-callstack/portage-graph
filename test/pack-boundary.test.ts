@@ -39,6 +39,13 @@ describe("a second platform pack through the shared pipeline", () => {
     expect(labelDisplay("stubscript.class")).toBe("stubscript:Class");
   });
 
+  it("the MCP server speaks the active pack's vocabulary, not iOS's", async () => {
+    const { createTools } = await import("../src/mcp/server.js");
+    const live = { root: "/w", revision: 1, packs: [stubPack], current: async () => r, lastDelta: undefined, stale: [], lastReuse: {}, invalidate() {} } as never;
+    const text = JSON.stringify(createTools(live).map((t) => [t.description, t.inputSchema]));
+    expect(text).not.toMatch(/swiftui|uikit|SwiftUI|UIKit/);
+    expect(text).toMatch(new RegExp(stubPack.name.replace(/[()]/g, ".")));
+  });
   it("is detected, and a build runs only it", () => {
     expect(detectPlatforms(ROOT).packs.map((d) => d.pack)).toEqual([STUB]);
     expect(r.header.platforms).toEqual([STUB]);

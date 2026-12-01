@@ -12,6 +12,8 @@ import { buildContext, type ContextTask } from "../graph/context.js";
 import { buildOverview } from "../graph/overview.js";
 import { diffGraphs, type GraphDelta } from "../graph/delta.js";
 import type { GraphView, MaterialEdge, MaterialNode, WorkspaceGraph } from "../graph/workspace-graph.js";
+import type { PlatformPack } from "../platform/pack.js";
+import { detectPlatforms, PACKS, resolvePacks } from "../platform/registry.js";
 import { CONCEPTS, DIMENSIONS, dimensionOf, GRAPH_OF_LAYER, labelDisplay, labelId, ONTOLOGY_VERSION, RELATIONSHIPS } from "../ontology/index.js";
 
 export const PROTOCOL_VERSION = "2025-06-18";
@@ -39,8 +41,11 @@ export class LiveGraph {
   lastDelta?: GraphDelta;
   private watcher?: FSWatcher;
   revision = 0;
+  /** The platform packs this workspace activates (detected at start; all registered packs when none is found). */
+  readonly packs: readonly PlatformPack[];
   constructor(readonly root: string, private readonly opts: Omit<BuildOptions, "cache" | "out"> = {}, private readonly log: (m: string) => void = () => {}) {
     this.cache = loadCache(root); // start from what the last CLI build left
+    this.packs = workspacePacks(root, opts.platforms);
   }
 
   /** Watch the workspace: any source / project / resource change marks the graph stale. */
@@ -49,7 +54,8 @@ export class LiveGraph {
       this.watcher = watch(this.root, { recursive: true }, (_e, f) => {
         const p = String(f ?? "");
         if (!p || /(^|\/)(\.portage|\.git|DerivedData|build|node_modules)\//.test(p)) return;
-        if (/\.(swift|m|mm|h|storyboard|xib|plist|pbxproj|xcassets|json|strings|stringsdict|xcstrings|xcdatamodel|contents|entitlements|xcconfig)$|Package\.swift$/.test(p)) this.dirty.add(p);
+        // a file a pack reads (any file when a pack does not say)
+        if (this.packs.some((k) => !k.watches || k.watches.test(p)) || !this.packs.length) this.dirty.add(p);
       });
     } catch (e) { this.log(`watch unavailable: ${(e as Error).message}; call build after changes`); }
   }
@@ -80,6 +86,25 @@ export class LiveGraph {
   get lastReuse() { return Object.fromEntries(Object.entries(this.cache).map(([k, c]) => [k, (c as { last?: unknown }).last])); }
 }
 
+/** The packs a workspace activates: detected, or the ones asked for; every registered pack when detection finds none. */
+function workspacePacks(root: string, ids?: readonly string[]): readonly PlatformPack[] {
+  try {
+    const found = ids?.length ? ids : detectPlatforms(root).packs.map((d) => d.pack);
+    return found.length ? resolvePacks(found as PlatformPack["id"][]) : PACKS;
+  } catch { return PACKS; }
+}
+/** What the tool descriptions and the unknowns tool say about the active platforms' vocabulary. */
+function vocabularyOfPacks(packs: readonly PlatformPack[]) {
+  const v = packs.map((p) => p.agentVocabulary).filter((x): x is NonNullable<PlatformPack["agentVocabulary"]> => !!x);
+  return {
+    names: packs.map((p) => p.name).join(", ") || "software",
+    examples: [...v.flatMap((x) => x.examples), "Screen", "ViewModel"].join(", "),
+    namespaces: [...v.flatMap((x) => x.namespaces), "fs", "build", "lang", "app"].join(", "),
+    dynamic: new Set(v.flatMap((x) => x.dynamic ?? [])),
+    unresolved: new Set(v.flatMap((x) => x.unresolved ?? [])),
+  };
+}
+
 // ------------------------------------------------------------------------------------------------- answers
 const brief = (n: MaterialNode, labels = n.labels) => ({ id: n.id, kind: n.kind, name: n.name, ...(n.file ? { file: n.file } : {}), ...(n.line ? { line: n.line } : {}), labels: labels.filter((l) => TRUSTED.has(l.status)).map((l) => l.term ?? l.label) });
 const edgeOut = (e: MaterialEdge) => ({ type: e.type, ...(e.unified && e.unified !== e.type ? { unified: e.unified } : {}), source: e.source, target: e.target, ...(e.variant ? { variant: e.variant } : {}), status: e.status, confidence: e.confidence, basis: e.basis, ...(e.occurs ? { occurs: e.occurs } : {}), ...(e.from ? { from: e.from } : {}), ...(e.attrs ? { attrs: e.attrs } : {}), ...(e.evidence?.length ? { evidence: e.evidence } : {}) });
@@ -93,12 +118,13 @@ export function classifications(n: MaterialNode) {
   return out;
 }
 
+let VOCAB = vocabularyOfPacks(PACKS);
 function uncertainOf(nodes: MaterialNode[], edges: MaterialEdge[]): string[] {
   const u: string[] = [];
   for (const n of nodes) for (const l of n.labels) {
     if (!TRUSTED.has(l.status)) u.push(`${n.id}: ${l.term ?? l.label} is ${l.status}`);
-    else if (l.label === "swift.dynamic-reference") u.push(`${n.id}: reaches something by a runtime name (${String(l.attrs?.kind ?? "")}${l.attrs?.name ? ` "${String(l.attrs.name)}"` : ""}), target unknown`);
-    else if (l.label === "swift.unresolved") u.push(`${n.id}: ${String(l.attrs?.reason ?? "unresolved")}`);
+    else if (VOCAB.dynamic.has(l.label)) u.push(`${n.id}: reaches something by a runtime name (${String(l.attrs?.kind ?? "")}${l.attrs?.name ? ` "${String(l.attrs.name)}"` : ""}), target unknown`);
+    else if (VOCAB.unresolved.has(l.label)) u.push(`${n.id}: ${String(l.attrs?.reason ?? "unresolved")}`);
   }
   for (const e of edges) if (!TRUSTED.has(e.status)) u.push(`${e.source} -${e.type}-> ${e.target} is ${e.status}`); else if (e.basis === "inference") u.push(`${e.source} -${e.type}-> ${e.target} is inferred`);
   return u;
@@ -126,6 +152,7 @@ function withBudgets(ts: Tool[]): Tool[] {
 }
 
 function tools(live: LiveGraph): Tool[] {
+  VOCAB = vocabularyOfPacks(live.packs ?? PACKS);
   const graphOf = async (args: Record<string, unknown>): Promise<{ r: BuildResult; g: WorkspaceGraph }> => {
     const r = await live.current();
     const view = args.view as GraphView | undefined;
@@ -136,7 +163,7 @@ function tools(live: LiveGraph): Tool[] {
     if (!hits.length) throw new Error(`no node matches ${String(ref)} (use find_nodes)`);
     return hits;
   };
-  const viewProp = { view: { type: "string", enum: ["source", "platform", "application"], description: "One logical graph: source (files, build, declarations), platform (SwiftUI / UIKit constructs and their iOS reading), application (unified screens, components, services, state, navigation). Default: all." }, tests: { type: "boolean", description: "With view: false leaves test code out." } };
+  const viewProp = { view: { type: "string", enum: ["source", "platform", "application"], description: `One logical graph: source (files, build, declarations), platform (${VOCAB.names}: framework constructs and their platform reading), application (unified screens, components, services, state, navigation). Default: all.` }, tests: { type: "boolean", description: "With view: false leaves test code out." } };
   return [
     {
       name: "status", description: "Which workspace is loaded, its revision, size, what the last build reused, and files changed since (the next query rebuilds them).",
@@ -150,7 +177,7 @@ function tools(live: LiveGraph): Tool[] {
     },
     {
       lists: ["items", "uncertain"],
-      name: "find_nodes", description: "Nodes carrying a label (id or written form: swiftui:View, uikit:LifecycleMethod, ios:Service, Screen, ViewModel), optionally filtered by kind and name. Disputed ones are listed separately.",
+      name: "find_nodes", description: `Nodes carrying a label (id or written form: ${VOCAB.examples}), optionally filtered by kind and name. Disputed ones are listed separately.`,
       inputSchema: { type: "object", properties: { label: { type: "string" }, kind: { type: "string", description: "type, function, property, file, resource, target, …" }, name: { type: "string", description: "substring of the name, case-insensitive" }, limit: { type: "number" }, ...viewProp } },
       run: async (a) => {
         const { r, g } = await graphOf(a);
@@ -243,8 +270,8 @@ function tools(live: LiveGraph): Tool[] {
         const limit = a.limit === undefined ? Infinity : Number(a.limit);
         const pick = (pred: (l: MaterialNode["labels"][number]) => boolean) => g.nodes().flatMap((n) => n.labels.filter(pred).map((l) => ({ node: n.id, label: l.term ?? l.label, status: l.status, ...(l.attrs ? { attrs: l.attrs } : {}), ...(l.reason ? { reason: l.reason } : {}) })));
         const disputed = pick((l) => !TRUSTED.has(l.status));
-        const dynamic = pick((l) => l.label === "swift.dynamic-reference");
-        const unresolved = pick((l) => l.label === "swift.unresolved");
+        const dynamic = pick((l) => VOCAB.dynamic.has(l.label));
+        const unresolved = pick((l) => VOCAB.unresolved.has(l.label));
         const edges = g.edges().filter((e) => !TRUSTED.has(e.status));
         return { revision: live.revision, counts: { disputed: disputed.length, disputedEdges: edges.length, dynamicReferences: dynamic.length, unresolved: unresolved.length }, disputed: disputed.slice(0, limit), disputedEdges: edges.slice(0, limit).map(edgeOut), dynamicReferences: dynamic.slice(0, limit), unresolved: unresolved.slice(0, limit), notAnalysed: DIMENSIONS.filter((d) => d.deferred).map((d) => ({ dimension: d.id, note: d.note })) };
       },
@@ -265,7 +292,7 @@ function tools(live: LiveGraph): Tool[] {
     {
       lists: ["labels", "relationships", "dimensions"],
       name: "ontology", description: "The vocabulary: classification dimensions, labels (written form, graph, dimension, definition) and relationship types, filtered by a search term or namespace.",
-      inputSchema: { type: "object", properties: { search: { type: "string" }, namespace: { type: "string", description: "swift, objc, fs, build, swiftui, uikit, combine, ios, app, …" }, limit: { type: "number" } } },
+      inputSchema: { type: "object", properties: { search: { type: "string" }, namespace: { type: "string", description: `${VOCAB.namespaces}, …` }, limit: { type: "number" } } },
       run: (a) => {
         const q = String(a.search ?? "").toLowerCase(), ns = a.namespace ? String(a.namespace) : undefined, limit = a.limit === undefined ? Infinity : Number(a.limit);
         const hit = (s: string) => !q || s.toLowerCase().includes(q);
@@ -305,7 +332,7 @@ export async function serveStdio(root: string, opts: Omit<BuildOptions, "cache" 
             protocolVersion: typeof m.params?.protocolVersion === "string" ? m.params.protocolVersion : PROTOCOL_VERSION,
             capabilities: { tools: { listChanged: false } },
             serverInfo: { name: "portage-graph", version: ONTOLOGY_VERSION },
-            instructions: `Portage Graph: a knowledge graph of the iOS workspace at ${relative(process.cwd(), root) || "."}. One store, three logical graphs (view: source, platform, application). Every artifact has classifications in six dimensions (physical, language, framework, architectural, domain, behavioral); confidence belongs to each classification. Labels are written namespace:Term (swift:Method, swiftui:View, ios:Service) or bare unified terms (Screen, ViewModel). Each answer names its revision and lists what not to trust (uncertain). Use the ontology tool for the vocabulary and unknowns for what static analysis could not settle.`,
+            instructions: `Portage Graph: a knowledge graph of the workspace at ${relative(process.cwd(), root) || "."} (${vocabularyOfPacks(live.packs).names}). One store, three logical graphs (view: source, platform, application). Every artifact has classifications in six dimensions (physical, language, framework, architectural, domain, behavioral); confidence belongs to each classification. Labels are written namespace:Term (${vocabularyOfPacks(live.packs).examples.split(", ").slice(0, 3).join(", ")}) or bare unified terms (Screen, ViewModel). Each answer names its revision and lists what not to trust (uncertain); every answer is within a token budget (\`budget\`; lists cut, \`truncated\` says what was left out, \`offset\` pages). Start with overview; context gives one node's neighborhood for a task. Use the ontology tool for the vocabulary and unknowns for what static analysis could not settle.`,
           });
           break;
         case "ping": reply(id, {}); break;

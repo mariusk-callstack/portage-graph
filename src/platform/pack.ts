@@ -60,6 +60,14 @@ export interface PlatformPack<F = any, C = any> {
    * core fs, lang and build. Shared code reads them where structure is treated apart (the review queue skips it).
    */
   structure?: string[];
+  /** Files (workspace-relative paths) whose change makes a running server's graph stale; default: any file. */
+  watches?: RegExp;
+  /**
+   * How agents meet this platform's vocabulary: example written labels and the namespaces of its labels (used in the
+   * MCP server's tool descriptions), and its labels for things static analysis could not settle (the unknowns tool):
+   * `dynamic` a reference resolved by a run-time name, `unresolved` a symbol declared outside the workspace.
+   */
+  agentVocabulary?: { examples: string[]; namespaces: string[]; dynamic?: string[]; unresolved?: string[] };
   /** Measured accuracy of its own classifiers per fact type (see reconcile/calibration.ts); each cell names one of them. */
   calibration?: CalibrationCell[];
   /**
