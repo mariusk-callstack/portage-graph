@@ -455,6 +455,17 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(has("TokenStoreService", "ios.arch.service")).toBe(false); // a *Service name with methods would be a service if hand-written
     expect(has("TokenStoreService", "app.service")).toBe(false);
   });
+  it("PG-061 Objective-C posts and observes notifications; a constant joins Swift and Objective-C on its value", () => {
+    const n = (name: string) => `r:NotificationCenter#${name}`;
+    const e = (from: string, type: string, name: string) => r.store.edges(type, { from, to: n(name) }).length > 0;
+    expect(e(id("LegacySync"), "ios.notification.posts", "legacy.sync.finished")).toBe(true); // NSString *const … = @"legacy.sync.finished"
+    expect(e("f:MiniApp/LegacySyncListener#start()", "ios.notification.observes", "legacy.sync.finished")).toBe(true); // Notification.Name(LegacySyncDidFinishNotification)
+    expect(e(id("LegacySync"), "ios.notification.observes", "didSaveProfile")).toBe(true); // and Swift posts it
+    expect(e("f:MiniApp/EventsViewController#save()", "ios.notification.posts", "didSaveProfile")).toBe(true);
+    expect(e(id("LegacySync"), "ios.notification.observes", "UIApplicationDidBecomeActiveNotification")).toBe(true);
+    // a name passed in is an explicit unknown
+    expect(r.store.labelFindings(id("LegacySync")).some((f) => (f.fact as { label: string }).label === "swift.dynamic-reference" && f.attrs?.kind === "notification posted")).toBe(true);
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

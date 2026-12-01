@@ -9,6 +9,7 @@ import { readObjc, readObjcImports, type ObjcDecl, type ObjcImport } from "./obj
 import { readObjcNavigation, type ObjcNavSite } from "./objc/navigation.js";
 import { readObjcDelegates, type ObjcDelegateSite } from "./objc/delegates.js";
 import { readObjcReferences, type ObjcRefSite } from "./objc/references.js";
+import { readObjcRuntime, readObjcStringConstants, type ObjcRuntimeSite } from "./objc/runtime.js";
 import { recordedIndex } from "./prepare.js";
 import { classifyProject, type ProjectKind } from "./project/project-kind.js";
 import { readProject, type ProjectFacts } from "./project/project.js";
@@ -80,6 +81,10 @@ export interface IosFacts {
   objcDelegates: ObjcDelegateSite[];
   /** Capitalised names each Objective-C method mentions (lexical references; the index gives exact ones). */
   objcRefs: ObjcRefSite[];
+  /** Objective-C runtime sites: notifications, key-value observing, performed selectors, swizzling. */
+  objcRuntime: ObjcRuntimeSite[];
+  /** NSString constants of the workspace's Objective-C (`NSString *const kX = @"…"`): name → value, undefined when only declared. */
+  objcStrings: Map<string, string | undefined>;
   ib: IbDoc[];
   /** Asset catalog entries, localized string keys, Core Data entities. */
   resources: ResourceContents;
@@ -133,6 +138,9 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const objcNav = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcNavigation(root, f));
   const objcDelegates = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcDelegates(root, f));
   const objcRefs = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcReferences(root, f));
+  const objcRuntime = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcRuntime(root, f));
+  const objcStrings = new Map<string, string | undefined>();
+  for (const f of project.files.filter((x) => /\.(h|m|mm)$/.test(x))) for (const [k, v] of readObjcStringConstants(root, f)) if (objcStrings.get(k) === undefined) objcStrings.set(k, v);
   const objcImports = new Map(project.files.filter((f) => /\.(h|m|mm)$/.test(f)).map((f) => [f, readObjcImports(root, f)] as const).filter(([, v]) => v.length));
   const ib = project.files.filter((f) => /\.(storyboard|xib)$/.test(f)).map((f) => readIb(root, f)).filter((x): x is IbDoc => !!x);
   const resources = readResourceContents(root, project.files);
@@ -224,7 +232,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   for (const [f, g] of buildPhaseOutputs(root, project.files.filter((f) => f.endsWith("project.pbxproj")), sources)) if (!generatedFiles.has(f) || generatedFiles.get(f)!.generator === "unknown") generatedFiles.set(f, g);
 
   if (cache) cache.last = last;
-  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, objcDelegates, objcRefs, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
+  const facts: IosFacts = { root, project, kind, files, objc, objcImports, objcNav, objcDelegates, objcRefs, objcRuntime, objcStrings, ib, resources, sym, ...(index ? { index } : {}), testFiles, generatedFiles, timings };
   const nodes = createNodes(facts, opts.nodes);
   return { facts, nodes };
 }

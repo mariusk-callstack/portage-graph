@@ -7,6 +7,7 @@ import type { IosFacts } from "../extract.js";
 import type { MemberSym, TypeSym } from "../symbols.js";
 import type { SArg, SSite } from "../syntax/types.js";
 import { attrNames, findMember, localBinding, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
+import { objcSites } from "./objc-index.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -198,8 +199,11 @@ export const notifications: Classifier<IosFacts> = {
       if (built) {
         const raw = stringOf(built[1]!, file, d, line, depth);
         if (raw !== undefined) return { name: raw, system: false };
-        // built from a global string constant declared outside Swift (an Objective-C `NSString *const`): named by it
-        return /^[A-Z]\w+$/.test(built[1]!.trim()) && !identDecl(built[1]!.trim(), file, d, line) ? { name: built[1]!.trim(), system: false } : undefined;
+        // built from a global string constant declared outside Swift (an Objective-C `NSString *const`): its value
+        // when the workspace defines it, else named by the constant
+        const c = built[1]!.trim();
+        if (/^[A-Za-z_]\w+$/.test(c) && facts.objcStrings.get(c) !== undefined && !identDecl(c, file, d, line)) return { name: facts.objcStrings.get(c)!, system: false };
+        return /^[A-Z]\w+$/.test(c) && !identDecl(c, file, d, line) ? { name: c, system: false } : undefined;
       }
       if (depth > 4) return undefined;
       const member = /^(?:((?:Notification|NSNotification)\.Name|NSNotification|Notification))?\.([a-zA-Z_]\w*)$/.exec(t);
@@ -216,6 +220,7 @@ export const notifications: Classifier<IosFacts> = {
       if (ident) {
         const decl = identDecl(ident, file, d, line);
         if (decl) return resolveText(decl.iv, decl.file, decl.d, decl.l, depth + 1);
+        if (facts.objcStrings.get(ident) !== undefined) return { name: facts.objcStrings.get(ident)!, system: false }; // an Objective-C NSString constant of the workspace
         if (/^[A-Z]\w*Notification$/.test(ident)) return { name: ident, system: !sym.types.some((x) => x.name === ident) }; // a global name constant (Objective-C, an SDK)
       }
       return undefined;
@@ -226,6 +231,9 @@ export const notifications: Classifier<IosFacts> = {
       return id;
     };
     const fromCenter = (s: SSite) => /NotificationCenter|notificationCenter/.test(s.base ?? "") || !s.base;
+    // system notifications Swift names `UIApplication.didBecomeActiveNotification`, Objective-C `UIApplicationDidBecomeActiveNotification`
+    const swiftSystem = new Map<string, string>();
+    const objcKey = (swiftName: string) => { const m = /^(\w+)\.(\w+Notification)$/.exec(swiftName); if (!m) return undefined; const t = m[1] === "UIResponder" && m[2]!.startsWith("keyboard") ? "UI" : m[1]!; return t + m[2]![0]!.toUpperCase() + m[2]!.slice(1); };
     for (const [file, f] of facts.files) for (const s of f.sites) {
       const src = sourceOf(facts, file, s.d);
       let type: string | undefined, arg: SArg | undefined;
@@ -235,9 +243,35 @@ export const notifications: Classifier<IosFacts> = {
       else if (s.callee === ".notifications" && /NotificationCenter|notificationCenter/.test(s.base ?? "")) { type = "ios.notification.observes"; arg = s.args.find((a) => a.label === "named"); }
       if (!type || !arg || arg.text.trim() === "nil") continue;
       const n = resolveText(arg.text, file, s.d, s.l);
-      if (n) { ctx.edge(src, type, node(n), 0.9, [ev(file, s, `${s.callee}(${arg.label ?? "_"}:)`, n.name)]); continue; }
+      if (n) {
+        if (n.system) { const k = objcKey(n.name); if (k) swiftSystem.set(k, n.name); }
+        ctx.edge(src, type, node(n), 0.9, [ev(file, s, `${s.callee}(${arg.label ?? "_"}:)`, n.name)]);
+        continue;
+      }
       // a name only known at run time (a parameter, a computed value): an explicit unknown, not a guess
       ctx.label(src, "swift.dynamic-reference", 1, [ev(file, s, `${s.callee}(${arg.label ?? "_"}:) with a name known only at run time`, arg.text)], { attrs: { kind: type === "ios.notification.posts" ? "notification posted" : "notification observed", name: arg.text.slice(0, 80), resolved: false } });
     }
+    // Objective-C: `[[NSNotificationCenter defaultCenter] postNotificationName:kX object:nil]`, `addObserver:selector:name:object:`,
+    // `addObserverForName:object:queue:usingBlock:`. A constant means its value when the workspace defines it.
+    const { source } = objcSites(facts);
+    for (const s of facts.objcRuntime) {
+      if ((s.kind !== "post" && s.kind !== "observe") || !s.name || s.name.text === "nil") continue;
+      const src = source(s);
+      if (!ctx.nodes.has(src)) continue;
+      const type = s.kind === "post" ? "ios.notification.posts" : "ios.notification.observes";
+      const id = s.name.ident;
+      const n = s.name.literal !== undefined ? { name: s.name.literal, system: false }
+        : id && facts.objcStrings.get(id) !== undefined ? { name: facts.objcStrings.get(id)!, system: false }
+        // a constant the workspace declares without a readable value is named by the constant (as Swift does)
+        : id && facts.objcStrings.has(id) ? { name: id, system: false }
+        : id && SYSTEM_OBJC_NOTIFICATION.test(id) ? { name: swiftSystem.get(id) ?? id, system: true }
+        // a capitalised name ending in Notification is a constant of a library (as Swift reads it); a parameter or local is not
+        : id && /^[A-Z]\w*Notification$/.test(id) ? { name: id, system: false } : undefined;
+      if (n) { ctx.edge(src, type, node(n), 0.9, [ev(s.file, s.line, s.construct, n.name)]); continue; }
+      ctx.label(src, "swift.dynamic-reference", 1, [ev(s.file, s.line, `${s.construct} with a name known only at run time`, s.name.text)], { attrs: { kind: s.kind === "post" ? "notification posted" : "notification observed", name: s.name.text.slice(0, 80), resolved: false } });
+    }
   },
 };
+
+/** An SDK notification constant (`UIApplicationDidBecomeActiveNotification`, `NSManagedObjectContextDidSaveNotification`). */
+const SYSTEM_OBJC_NOTIFICATION = /^(UI|NS|AV|MP|CL|UN|WK|SK|GK|CK|EK|PH|CN|MK|AS|WC|CB|CT|HK|MF|SF)[A-Z]\w*Notification$/;

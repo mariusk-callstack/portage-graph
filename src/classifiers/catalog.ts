@@ -262,8 +262,8 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     limitations: ["Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge.", "Storyboard / xib actions start at the control that sends them (the outlet property holding it, or the control element); an @IBAction whose wiring is not found is attributed to its owner, and an action sent to the First Responder has no static receiver."], status: "implemented",
   },
   {
-    id: "ios.notifications", name: "Notifications", purpose: "NotificationCenter events: who posts and who observes each notification name (its raw name, through constants, locals and properties); a name known only at run time is marked as a dynamic reference.",
-    layers: ["L1.language", "L2.framework"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { facts: ["call sites"], labels: [], relationships: [] },
+    id: "ios.notifications", name: "Notifications", purpose: "NotificationCenter events in Swift and Objective-C: who posts and who observes each notification name (its raw name, through constants, locals and properties; an Objective-C NSString constant means its value in both languages); a name known only at run time is marked as a dynamic reference.",
+    layers: ["L1.language", "L2.framework"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "Objective-C runtime sites (lexical)", "Objective-C NSString constants"], labels: [], relationships: [] },
     strategy: "AST", alternatives: [], reliability: "medium",
     limitations: ["A name computed at run time or passed in as a parameter is unknown and recorded as such (swift:DynamicReference).", "Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace."], status: "implemented",
   },

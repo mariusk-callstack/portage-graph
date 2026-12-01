@@ -207,6 +207,53 @@ function inIfBranch(facts: IosFacts, file: string, line: number): boolean {
   return spans.some(([a, b]) => line > a && line < b);
 }
 
+/**
+ * Where a lexical Objective-C site belongs, as objc.text.references attributes it: the method (an index node), else
+ * its class (a category on a class only when the name is unique), else the file. Also the method a selector names on
+ * a class or its project superclasses (`Class|selector`; class methods `+selector`).
+ */
+export function objcSites(facts: IosFacts) {
+  const { sym } = facts;
+  const byName = new Map<string, string[]>();
+  for (const t of sym.types) (byName.get(t.name) ?? byName.set(t.name, []).get(t.name)!).push(t.id);
+  const unique = (name: string) => { const xs = byName.get(name) ?? []; if (xs.length === 1) return xs[0]; const o = xs.filter((x) => sym.typeById.get(x)?.language === "objc"); return o.length === 1 ? o[0] : undefined; };
+  const memberOf = new Map<string, string>();
+  for (const m of sym.objcMembers) if (m.kind === "func" && !m.c) {
+    if (m.static) memberOf.set(`${m.ownerQ}|+${m.name}`, m.id);
+    if (!memberOf.has(`${m.ownerQ}|${m.name}`) || !m.static) memberOf.set(`${m.ownerQ}|${m.name}`, m.id);
+  }
+  const source = (s: { owner: string; category: boolean; selector?: string; file: string }) => (s.selector && memberOf.get(`${s.owner}|${s.selector}`)) || (s.category && !unique(s.owner) ? undefined : unique(s.owner)) || ids.file(s.file);
+  /** The method `selector` names on class `cls` (Objective-C, or a Swift @objc method by its selector), walking project superclasses. */
+  const method = (cls: string, selector: string, classSide = false): string | undefined => {
+    for (let c: string | undefined = cls, n = 0; c && n < 12; n++) {
+      const id = memberOf.get(`${c}|${classSide ? "+" : ""}${selector}`) ?? memberOf.get(`${c}|${selector}`);
+      if (id) return id;
+      const t = unique(c);
+      const ty = t ? sym.typeById.get(t) : undefined;
+      if (ty?.language === "swift") return swiftSelectorMethod(facts, ty.id, selector);
+      c = ty?.inherits.find((i) => /^[A-Z]\w*$/.test(i.text) && sym.typeById.get(unique(i.text) ?? "")?.declKind === "class")?.text;
+    }
+    return undefined;
+  };
+  return { source, method, unique };
+}
+
+/** A Swift method of type `typeId` (or its project superclasses) by Objective-C selector: `reload` → reload(), `didTap:` → didTap(_:), `loadWithURL:` → load(url:) / loadWithURL(_:). */
+export function swiftSelectorMethod(facts: IosFacts, typeId: string, selector: string): string | undefined {
+  const { sym } = facts;
+  const parts = selector.split(":");
+  const base = parts[0]!, args = parts.length - 1;
+  const withArg = /^(\w+?)With([A-Z]\w*)$/.exec(base);
+  for (let t = sym.typeById.get(typeId), n = 0; t && n < 12; n++) {
+    const cands = t.members.filter((m) => m.kind === "func" && ((m.name === base && (m.decl.params?.length ?? 0) === args) || (withArg && m.name === withArg[1] && (m.decl.params?.length ?? 0) === args && (m.decl.params?.[0]?.l ?? m.decl.params?.[0]?.n)?.toLowerCase() === withArg[2]!.toLowerCase())));
+    if (cands.length === 1) return cands[0]!.id;
+    if (cands.length > 1) return undefined; // overloads: which one the selector names is not decidable here
+    const sup = t.inherits.map((i) => sym.resolveTypeText(i.text, i.file, -1)).find((r) => r && !r.external && sym.typeById.get(r.id)?.declKind === "class");
+    t = sup ? sym.typeById.get(sup.id) : undefined;
+  }
+  return undefined;
+}
+
 /** Selector names (first keyword, `setObject:forKey:` → setObject) each Objective-C owner sends to SDK classes, for I/O access. */
 export function objcSelectorsByOwner(facts: IosFacts): Map<string, Set<string>> {
   const out = new Map<string, Set<string>>();
