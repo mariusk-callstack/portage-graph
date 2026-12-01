@@ -68,6 +68,17 @@ export function findDataStore(p: string): string | undefined {
 export async function readIndex(store: string, root: string, absFiles: string[], log: (m: string) => void = () => {}): Promise<Map<string, IOcc[]>> {
   const bin = ensureTool("indexstore-extract", log);
   const out = new Map<string, IOcc[]>();
-  await runTool<IFile>(bin, [store, root], absFiles, (f) => { if (f.occurrences.length) out.set(f.file, f.occurrences); });
+  // JSON.parse makes a new string for every USR, name, kind and module: the same few hundred thousand strings arrive
+  // millions of times (Kickstarter: 610k occurrences and their relations). One copy each keeps the index ~half the size.
+  const pool = new Map<string, string>();
+  const one = (s: string) => { const hit = pool.get(s); if (hit !== undefined) return hit; pool.set(s, s); return s; };
+  await runTool<IFile>(bin, [store, root], absFiles, (f) => {
+    if (!f.occurrences.length) return;
+    for (const o of f.occurrences) {
+      o.usr = one(o.usr); o.name = one(o.name); o.kind = one(o.kind); o.module = one(o.module);
+      for (const r of o.rels) { r.usr = one(r.usr); r.name = one(r.name); r.kind = one(r.kind); }
+    }
+    out.set(f.file, f.occurrences);
+  });
   return out;
 }
