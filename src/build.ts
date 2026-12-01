@@ -263,8 +263,6 @@ function loadDecisions(root: string): Decision[] {
   try { return JSON.parse(readFileSync(p, "utf8")) as Decision[]; } catch { return []; }
 }
 
-const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m]));
-
 /** A finding's basis: a fact if any supporting classifier states facts, else an inference, else derived. */
 function basisFor(claims: readonly { classifier: string; basis?: "fact" | "inference" }[]): "fact" | "inference" | "derived" {
   const bs = claims.map((c) => { if (c.basis) return c.basis; const s = classifierSpec(c.classifier); return s ? basisOf(s) : "inference"; });
@@ -298,6 +296,7 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
   }
   for (const n of nodes.all()) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
   const occurs = occursOf(store);
+  const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m])); // per build: a registered pack may add mappings
   for (const f of findings) {
     if (f.fact.kind !== "edge") continue;
     const claims = store.claimsFor(f.key).filter((x) => f.support.includes(x.id));

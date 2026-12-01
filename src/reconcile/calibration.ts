@@ -23,12 +23,11 @@ const byKey = new Map<string, CalibrationCell>();
 
 /** Add measured cells (a pack's, when it is registered). A cell declared twice is an error: one measurement per cell. */
 export function registerCalibration(cells: readonly CalibrationCell[]): void {
-  for (const c of cells) {
-    const k = `${c.classifier}|${c.fact}`;
-    if (byKey.has(k)) throw new Error(`calibration cell ${k} is declared twice`);
-    byKey.set(k, c);
-    CALIBRATION.push(c);
-  }
+  const key = (c: CalibrationCell) => `${c.classifier}|${c.fact}`;
+  const keys = cells.map(key);
+  const twice = keys.find((k, i) => byKey.has(k) || keys.indexOf(k) !== i);
+  if (twice) throw new Error(`calibration cell ${twice} is declared twice`);
+  for (const c of cells) { byKey.set(key(c), c); CALIBRATION.push(c); }
 }
 
 registerCalibration([

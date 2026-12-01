@@ -8,6 +8,7 @@
 // it reads its base's facts and adds labels to its base's nodes, and has no extractor of its own.
 import type { Classifier, ClassifierContext, OccurrenceLookup } from "../classifiers/contract.js";
 import type { NodeRegistry } from "../model/nodes.js";
+import type { PlatformOntology } from "../ontology/index.js";
 import type { PlatformId, UnificationRule } from "../ontology/types.js";
 import type { CalibrationCell } from "../reconcile/calibration.js";
 
@@ -61,6 +62,11 @@ export interface PlatformPack<F = any, C = any> {
   structure?: string[];
   /** Measured accuracy of its own classifiers per fact type (see reconcile/calibration.ts); each cell names one of them. */
   calibration?: CalibrationCell[];
+  /**
+   * Its vocabulary, when it is not built into src/ontology (iOS's is): concepts, relationships, unification rules and
+   * classifier catalog entries, all of this platform's scope. registerPack adds them to the ontology.
+   */
+  ontology?: PlatformOntology;
   /** Is this platform present in the workspace? */
   detect(root: string): PackDetection | undefined;
   /** Read the workspace into facts, adding its nodes to the shared registry. An extension omits it. */

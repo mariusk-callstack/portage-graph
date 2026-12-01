@@ -4,7 +4,9 @@ export { WorkspaceGraph, VIEW_LAYERS, type GraphView, type MaterialEdge, type Ma
 export { readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 export { ClaimStore } from "./reconcile/store.js";
 export { reconcileFact, combineIndependent, MARGIN } from "./reconcile/reconcile.js";
-export { CALIBRATION, calibrate } from "./reconcile/calibration.js";
+export { CALIBRATION, calibrate, registerCalibration, type CalibrationCell } from "./reconcile/calibration.js";
+export { PACKS, registerPack, detectPlatforms, resolvePacks, validatePacks } from "./platform/registry.js";
+export type { PlatformPack, PackOptions, ExtractContext, UnifyHooks } from "./platform/pack.js";
 export { runClassifiers, topoSort, type Classifier, type ClassifierContext, type EmitOptions } from "./classifiers/contract.js";
 export { CLASSIFIERS, type ClassifierSpec } from "./classifiers/catalog.js";
 export * from "./ontology/index.js";

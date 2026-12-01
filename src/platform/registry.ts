@@ -2,7 +2,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { iosPack } from "../ios/pack.js";
-import { classifierSpec } from "../ontology/index.js";
+import { classifierSpec, extendOntology } from "../ontology/index.js";
 import { PLATFORM_EXTENDS, PLATFORM_IDS, type PlatformId } from "../ontology/types.js";
 import { registerCalibration } from "../reconcile/calibration.js";
 import type { PackDetection, PlatformPack } from "./pack.js";
@@ -11,10 +11,18 @@ import type { PackDetection, PlatformPack } from "./pack.js";
 export const PACKS: readonly PlatformPack[] = [];
 export const packById = (id: PlatformId): PlatformPack | undefined => PACKS.find((p) => p.id === id);
 
-/** Make a pack available to builds: detection, `platforms: [id]`, and its calibration cells. */
+/**
+ * Make a pack available to builds (detection, `platforms: [id]`): its vocabulary joins the ontology (when it brings
+ * one) and its calibration cells the table. Refused, with nothing changed, when its ontology does not validate or the
+ * pack does not agree with it (validatePacks).
+ */
 export function registerPack(pack: PlatformPack): void {
   if (PACKS.some((p) => p.id === pack.id)) throw new Error(`platform pack ${pack.id} is already registered`);
-  registerCalibration(pack.calibration ?? []);
+  if (pack.ontology && pack.ontology.platform !== pack.id) throw new Error(`pack ${pack.id} brings the ontology of ${pack.ontology.platform}`);
+  const undo = pack.ontology ? extendOntology(pack.ontology) : () => {};
+  const issues = validatePacks([...PACKS, pack]);
+  if (issues.length) { undo(); throw new Error(`platform pack ${pack.id} invalid: ${issues.join("; ")}`); }
+  try { registerCalibration(pack.calibration ?? []); } catch (e) { undo(); throw e; }
   (PACKS as PlatformPack[]).push(pack);
 }
 registerPack(iosPack);

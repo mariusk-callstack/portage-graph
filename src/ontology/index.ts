@@ -7,7 +7,7 @@ import { L2_CONCEPTS } from "./concepts/l2-framework.js";
 import { L3_CONCEPTS, L4_CONCEPTS } from "./concepts/l3-l4-architecture.js";
 import { RELATIONSHIPS } from "./relationships.js";
 import { displayOfConcept, displayOfRelationship, GRAPH_OF_LAYER, namespaceOf, termOfConcept } from "./terms.js";
-import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipFamily, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
+import { ARTIFACT_KINDS, LAYERS, PLATFORM_EXTENDS, PLATFORM_IDS, type ArtifactKind, type Concept, type Dimension, type Layer, type PlatformId, type RelationshipFamily, type RelationshipMapping, type RelationshipType, type Scope, type UnificationRule } from "./types.js";
 import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
 export * from "./types.js";
@@ -113,6 +113,56 @@ export function emissionsOf(classifierId: string): { labels: string[]; relations
 }
 
 const conceptByDisplay = new Map(CONCEPTS.map((c) => [displayOfConcept(c), c.id]));
+
+/**
+ * The vocabulary of a platform whose ontology is not built into src/ontology: a pack registered at run time (a plugin,
+ * the test stub) brings it in `PlatformPack.ontology`. Everything it declares has the platform's scope, builds on core
+ * vocabulary (and its bases'), and unifies onto the existing unified concepts; it never adds core or unified vocabulary.
+ */
+export interface PlatformOntology {
+  platform: PlatformId;
+  /** Platforms it builds on (PLATFORM_EXTENDS). */
+  extends?: PlatformId[];
+  concepts?: Concept[];
+  relationships?: RelationshipType[];
+  unification?: UnificationRule[];
+  mappings?: RelationshipMapping[];
+  /** Catalog entries of its classifiers (scope = the platform). */
+  classifiers?: ClassifierSpec[];
+}
+
+/**
+ * Add a platform's vocabulary to the ontology (registerPack does this for a pack that brings one). All or nothing: when
+ * the extended ontology does not validate, or the extension reaches outside its own scope, nothing is added and the
+ * issues are thrown. Returns how to take it out again (a caller whose own checks fail afterwards).
+ */
+export function extendOntology(o: PlatformOntology): () => void {
+  const p = o.platform, issues: string[] = [];
+  if ((PLATFORM_IDS as readonly string[]).includes(p)) issues.push(`platform ${p} already has an ontology`);
+  for (const x of [...(o.concepts ?? []), ...(o.relationships ?? []), ...(o.classifiers ?? [])]) if (x.scope !== p) issues.push(`${x.id}: scope ${x.scope}, not ${p}: a platform adds only its own vocabulary`);
+  for (const c of o.concepts ?? []) if (conceptById.has(c.id) || relById.has(c.id)) issues.push(`${c.id}: already declared`);
+  for (const r of o.relationships ?? []) if (relById.has(r.id) || conceptById.has(r.id)) issues.push(`${r.id}: already declared`);
+  for (const k of o.classifiers ?? []) if (classifierById.has(k.id)) issues.push(`${k.id}: classifier already in the catalog`);
+  for (const u of o.unification ?? []) if (UNIFICATION_RULES.some((x) => x.id === u.id)) issues.push(`${u.id}: unification rule already declared`);
+  if (issues.length) throw new Error(`ontology of ${p} rejected: ${issues.join("; ")}`);
+  const added = { concepts: o.concepts ?? [], relationships: o.relationships ?? [], unification: o.unification ?? [], mappings: o.mappings ?? [], classifiers: o.classifiers ?? [] };
+  const ext = PLATFORM_EXTENDS as Record<string, readonly PlatformId[]>;
+  const apply = (on: boolean) => {
+    const edit = <T>(xs: T[], ys: T[]) => { if (on) xs.push(...ys); else for (const y of ys) xs.splice(xs.indexOf(y), 1); };
+    // the platform id is known while its written forms are computed (namespaceOf reads PLATFORM_IDS)
+    if (on) { edit(PLATFORM_IDS as PlatformId[], [p]); ext[p] = o.extends ?? []; }
+    edit(CONCEPTS, added.concepts); edit(RELATIONSHIPS, added.relationships); edit(UNIFICATION_RULES, added.unification); edit(RELATIONSHIP_MAPPINGS, added.mappings); edit(CLASSIFIERS, added.classifiers);
+    for (const c of added.concepts) if (on) { conceptById.set(c.id, c); conceptByDisplay.set(displayOfConcept(c), c.id); } else { conceptById.delete(c.id); conceptByDisplay.delete(displayOfConcept(c)); }
+    for (const r of added.relationships) if (on) relById.set(r.id, r); else relById.delete(r.id);
+    for (const k of added.classifiers) if (on) classifierById.set(k.id, k); else classifierById.delete(k.id);
+    ancestorCache.clear();
+    if (!on) { edit(PLATFORM_IDS as PlatformId[], [p]); delete ext[p]; }
+  };
+  apply(true);
+  const errors = validateOntology().filter((i) => i.severity === "error");
+  if (errors.length) { apply(false); throw new Error(`ontology of ${p} rejected: ${errors.map((i) => `${i.where}: ${i.message}`).join("; ")}`); }
+  return () => apply(false);
+}
 /** A label as written: `swiftui:View`, `StateHolder`. */
 export function labelDisplay(id: string): string { const c = conceptById.get(id); return c ? displayOfConcept(c) : id; }
 /** A label id from its id or its written form (`swift:Method`, `ViewModel`); undefined when unknown. */
