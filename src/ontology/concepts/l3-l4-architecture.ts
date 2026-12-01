@@ -236,9 +236,9 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.root-view", appliesTo: ["type", "function", "file"], name: "Root view", definition: "The first UI a scene shows.", parents: [], detection: [S("target of a scene-root edge")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.navigation-destination", appliesTo: ["type", "function", "file"], name: "Navigation destination", definition: "Something the user can be taken to: every screen (by IS-A), and any other target of a navigation edge.", parents: [], detection: [S("in-degree of app.navigates-to > 0")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.deeplink-handler", name: "Deep-link handler", definition: "Code that receives an opened URL or user activity.", parents: [], appliesTo: ["type", "function"], detection: [S("source of app.handles-deeplink")], classifiers: ["unify.reach"], examples: [] }),
-  app({ id: "app.test-only", name: "Test-only", definition: "Reachable only from test code.", parents: [], appliesTo: ["type", "file"], detection: [S("all incoming references come from test code")], classifiers: ["unify.reach"], examples: [] }),
+  app({ id: "app.test-only", rigidity: "derived-query", name: "Test-only", definition: "Reachable only from test code.", parents: [], appliesTo: ["type", "file"], detection: [S("all incoming references come from test code")], classifiers: ["unify.reach"], examples: [] }),
   app({
-    id: "app.unreachable", name: "Unreachable", definition: "Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).",
+    id: "app.unreachable", rigidity: "derived-query", name: "Unreachable", definition: "Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).",
     parents: [], appliesTo: ["type"], detection: [S("no incoming dependency edges and no framework entry evidence", "medium")], classifiers: ["unify.reach"], examples: [],
     notes: "Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.",
   }),

@@ -66,6 +66,8 @@ export const VocabularyEntrySchema = z.object({
   id: z.string(), kind: z.enum(["label", "relationship"]), term: z.string(), name: z.string(), definition: z.string(), layer: Layer.optional(),
   graph: z.string().optional(), dimension: z.string().optional(), parents: z.array(z.string()), excludes: z.array(z.string()).optional(),
   unified: z.string().optional(), family: z.string().optional(), notes: z.string().optional(),
+  rigidity: z.enum(["rigid", "anti-rigid", "derived-query"]).optional(),
+  axioms: z.object({ disjointWith: z.array(z.string()).optional(), functional: z.boolean().optional(), inverseFunctional: z.boolean().optional(), acyclic: z.boolean().optional(), transitive: z.boolean().optional(), irreflexive: z.boolean().optional(), inverse: z.string().optional() }).optional(),
 });
 /** One line of graph.ndjson. */
 export const SnapshotLineSchema = z.union([z.object({ h: SnapshotHeaderSchema }), z.object({ v: VocabularyEntrySchema }), z.object({ n: MaterialNodeSchema }), z.object({ e: MaterialEdgeSchema })]);

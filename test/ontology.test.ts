@@ -76,3 +76,19 @@ describe("D1 roles that co-occur do not exclude each other", () => {
     expect(def("app.service")).not.toMatch(/not itself state/);
   });
 });
+
+import { axiomsOf, rigidityOf, CONCEPTS as ALL_CONCEPTS, RELATIONSHIPS as ALL_RELS } from "../src/ontology/index.js";
+describe("PG-006 relation axioms and rigidity are ontology data", () => {
+  it("inherits vs conforms is a declared, symmetric disjointness; inherits is functional and acyclic", () => {
+    expect(axiomsOf("lang.inherits")).toMatchObject({ functional: true, acyclic: true, disjointWith: ["lang.conforms"] });
+    expect(axiomsOf("lang.conforms")?.disjointWith).toEqual(["lang.inherits"]);
+    expect(axiomsOf("lang.specializes")).toMatchObject({ acyclic: true, transitive: true });
+    expect(ALL_RELS.filter((r) => r.disjointWith?.length).every((r) => r.disjointWith!.every((d) => ALL_RELS.find((x) => x.id === d)?.disjointWith?.includes(r.id)))).toBe(true);
+  });
+  it("kinds are rigid, roles anti-rigid, query answers derived; no kind refines a role", () => {
+    expect(rigidityOf("swift.class")).toBe("rigid");
+    expect(rigidityOf("app.screen")).toBe("anti-rigid");
+    expect(rigidityOf("app.unreachable")).toBe("derived-query");
+    for (const c of ALL_CONCEPTS) for (const p of c.parents) expect(rigidityOf(c.id) === "rigid" && rigidityOf(p) === "anti-rigid").toBe(false);
+  });
+});

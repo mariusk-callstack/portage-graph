@@ -16,6 +16,7 @@ import type { PlatformId } from "./ontology/types.js";
 import { bindFacts, type PackOptions, type PlatformPack } from "./platform/pack.js";
 import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
 import { ClaimStore } from "./reconcile/store.js";
+import { checkShapes } from "./ontology/shapes.js";
 import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
 
 /** Incremental caches by platform pack (each pack's own shape and version). */
@@ -162,6 +163,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   // truth maintenance: findings derived only from inputs that later lost trust become conditional (PG-007)
   const tms = store.settleDerivations();
   if (tms.conditional) log(`truth maintenance: ${tms.conditional} finding(s) conditional (every justification lost an input or a condition)`);
+  if (tms.cycles) log(`acyclic relationships: ${tms.cycles} edge(s) disputed, each closing a cycle (PG-006)`);
   const tClassify = performance.now() - t1;
 
   const t2 = performance.now();
@@ -178,10 +180,13 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const tMaterialise = performance.now() - t2;
 
   const stats = graphStats(graph, findings, store);
+  // shapes (PG-006): cardinality checks over the trusted graph; violations are logged, counts go in the header
+  const shapeResults = checkShapes(graph);
+  for (const r of shapeResults) if (r.violations && r.severity !== "info") log(`shape ${r.shape} (${r.severity}): ${r.violations} of ${r.focus} nodes, e.g. ${r.examples.slice(0, 3).join(", ")}`);
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
-    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
+    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));

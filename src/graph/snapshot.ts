@@ -7,7 +7,7 @@ import { closeSync, createReadStream, mkdirSync, openSync, readSync, writeFileSy
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Claim } from "../model/claims.js";
-import { concept, conceptAncestors, dimensionOf, familyOf, GRAPH_OF_LAYER, labelDisplay, relationship, relationshipAncestors, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
+import { axiomsOf, concept, conceptAncestors, dimensionOf, rigidityOf, familyOf, GRAPH_OF_LAYER, labelDisplay, relationship, relationshipAncestors, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
 import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./workspace-graph.js";
 
 /** A node id that stays unique when graphs of several workspaces are merged (ids are workspace-local). */
@@ -33,6 +33,10 @@ function canonical(v: unknown): string {
 export interface VocabularyEntry {
   id: string; kind: "label" | "relationship"; term: string; name: string; definition: string; layer?: string; graph?: string; dimension?: string;
   parents: string[]; excludes?: string[]; unified?: string; family?: string; notes?: string;
+  /** Labels: OntoClean rigidity (rigid kind, anti-rigid role, or a derived graph-query answer). */
+  rigidity?: "rigid" | "anti-rigid" | "derived-query";
+  /** Relationships: their logical characteristics (PG-006). */
+  axioms?: { disjointWith?: string[]; functional?: boolean; inverseFunctional?: boolean; acyclic?: boolean; transitive?: boolean; irreflexive?: boolean; inverse?: string };
 }
 
 /** The definitions of every label and relationship type the graph uses, and of their ancestors (sorted by kind, id). */
@@ -45,14 +49,14 @@ export function vocabularyOf(graph: WorkspaceGraph): VocabularyEntry[] {
     const c = concept(id);
     if (!c) continue;
     out.push({ id, kind: "label", term: labelDisplay(id), name: c.name, definition: c.definition, layer: c.layer, graph: GRAPH_OF_LAYER[c.layer], dimension: dimensionOf(id),
-      parents: c.parents, ...(c.excludes?.length ? { excludes: c.excludes } : {}), ...(c.notes ? { notes: c.notes } : {}) });
+      parents: c.parents, ...(c.excludes?.length ? { excludes: c.excludes } : {}), ...(c.notes ? { notes: c.notes } : {}), rigidity: rigidityOf(id) });
   }
   for (const id of [...rels].sort()) {
     const r = relationship(id);
     if (!r) continue;
     const u = unifiedRelationship(id);
     out.push({ id, kind: "relationship", term: relationshipDisplay(id), name: r.name, definition: r.definition, layer: r.layer, graph: GRAPH_OF_LAYER[r.layer],
-      parents: r.parent ? [r.parent] : [], ...(u && u !== id ? { unified: u } : {}), ...(familyOf(id) ? { family: familyOf(id) } : {}) });
+      parents: r.parent ? [r.parent] : [], ...(u && u !== id ? { unified: u } : {}), ...(familyOf(id) ? { family: familyOf(id) } : {}), ...(axiomsOf(id) ? { axioms: axiomsOf(id)! } : {}) });
   }
   return out;
 }

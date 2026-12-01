@@ -1,11 +1,17 @@
 // The claim store: append-only claims, findings reconciled lazily per fact (only facts touched since the last read are
 // recomputed), and ontology constraints applied per node after per-fact fusion.
 import { factKey, isTrusted, parseCondition, type Claim, type EdgeFact, type Fact, type Finding, type LabelFact } from "../model/claims.js";
-import { conceptAncestors, excludes, relationshipAncestors } from "../ontology/index.js";
+import { conceptAncestors, excludes, relationship, RELATIONSHIPS, relationshipAncestors } from "../ontology/index.js";
 import { MARGIN, reconcileFact } from "./reconcile.js";
 
-/** Edge types that cannot both hold between the same two artifacts. */
-const EXCLUSIVE_EDGES: [string, string][] = [["lang.inherits", "lang.conforms"]];
+/** Edge types that cannot both hold between the same two artifacts: the ontology's disjointWith axioms (symmetric). */
+const exclusiveEdges = (): [string, string][] => {
+  const out: [string, string][] = [];
+  for (const r of RELATIONSHIPS) for (const d of r.disjointWith ?? []) if (!out.some(([a, b]) => (a === r.id && b === d) || (a === d && b === r.id))) out.push([r.id, d]);
+  return out;
+};
+/** Functional relationships (at most one target per source), most specific first. */
+const functionalTypes = () => RELATIONSHIPS.filter((r) => r.functional).map((r) => r.id);
 
 export class ClaimStore {
   private claims = new Map<string, Claim[]>();
@@ -97,8 +103,39 @@ export class ClaimStore {
     this.dirty.clear();
     for (const n of nodes) for (const k of this.labelKeysByNode.get(n) ?? []) if (this.constrained.has(k)) recompute(k);
     for (const p of pairs) for (const k of this.pairKeys(p)) if (this.constrained.has(k)) recompute(k);
+    // functional relationships compare every target of the subject: recompute the subject's constrained edges first
+    const fsubjects = new Set([...pairs].map((p) => p.split("|")[0]!));
+    for (const sbj of fsubjects) for (const k of this.edgeKeysBySubject.get(sbj) ?? []) if (this.constrained.has(k)) recompute(k);
     for (const n of nodes) this.applyLabelConstraints(n);
     for (const p of pairs) this.applyEdgeConstraints(p);
+    for (const sbj of fsubjects) this.applyFunctional(sbj);
+  }
+
+  /**
+   * A functional relationship (PG-006: lang.inherits, a class has one superclass) with several trusted targets from one
+   * subject: the same priority pass as exclusive labels picks one, the rest are denied (or disputed within the margin).
+   * A wrongly resolved supertype name is the usual cause; edges with an identity variant are distinct facts and exempt.
+   */
+  private applyFunctional(subject: string) {
+    const types = functionalTypes();
+    if (!types.length) return;
+    const typ = (f: Finding) => (f.fact as EdgeFact).type;
+    for (const t of types) {
+      const cands = [...(this.edgeKeysBySubject.get(subject) ?? [])].map((k) => this.findings.get(k)!).filter((f) => f && isTrusted(f) && relationshipAncestors(typ(f)).includes(t) && !(f.fact as EdgeFact).variant);
+      if (new Set(cands.map((f) => (f.fact as EdgeFact).object)).size < 2) continue;
+      const comp = (f: Finding) => (this.claims.get(f.key) ?? []).some((c) => c.complete && c.polarity === "affirm");
+      const human = (f: Finding) => f.decidedBy === "human.assert";
+      const obj = (f: Finding) => (f.fact as EdgeFact).object;
+      this.resolveExclusive(
+        cands,
+        (a, b) => obj(a) !== obj(b),
+        (a, b) => (human(a) && !human(b) ? true : human(b) && !human(a) ? false : comp(a) && !comp(b) ? true : comp(b) && !comp(a) ? false : a.confidence - b.confidence >= MARGIN / 2 ? true : undefined),
+        {
+          denied: (win) => `${relationship(t)?.name ?? t} is functional (one target per source): ${obj(win)} holds instead`,
+          disputed: (other) => `${relationship(t)?.name ?? t} is functional: competes with ${obj(other)}, within margin`,
+        },
+      );
+    }
   }
 
   private pairKeys(pair: string): string[] {
@@ -161,6 +198,7 @@ export class ClaimStore {
 
   private applyEdgeConstraints(pair: string) {
     const typ = (f: Finding) => (f.fact as EdgeFact).type;
+    const EXCLUSIVE_EDGES = exclusiveEdges();
     const exclusive = new Set(EXCLUSIVE_EDGES.flat());
     const trusted = this.pairKeys(pair).map((k) => this.findings.get(k)!).filter((f) => f && isTrusted(f) && exclusive.has(typ(f)) && !(f.fact as EdgeFact).variant);
     if (trusted.length < 2) return;
@@ -171,8 +209,8 @@ export class ClaimStore {
       (a, b) => EXCLUSIVE_EDGES.some(([x, y]) => (typ(a) === x && typ(b) === y) || (typ(a) === y && typ(b) === x)),
       (a, b) => (human(a) && !human(b) ? true : human(b) && !human(a) ? false : comp(a) && !comp(b) ? true : comp(b) && !comp(a) ? false : a.confidence - b.confidence >= MARGIN / 2 ? true : undefined),
       {
-        denied: (win) => `excluded by ${typ(win)}: a type cannot both inherit from and conform to the same type`,
-        disputed: () => "inherits vs conforms, within margin",
+        denied: (win, lose) => `excluded by ${typ(win)}: ${typ(win)} and ${typ(lose)} are disjoint (ontology axiom)`,
+        disputed: (other) => `${typ(other)} is disjoint with it, within margin`,
       },
     );
   }
@@ -184,8 +222,9 @@ export class ClaimStore {
    * support each other do not keep each other alive (justification-based truth maintenance, Doyle 1979). Every trusted
    * finding that is not well-founded becomes `conditional`: kept and shown, not trusted, its lost inputs named.
    */
-  settleDerivations(): { conditional: number } {
+  settleDerivations(): { conditional: number; cycles: number } {
     this.flush();
+    const cycles = this.breakCycles();
     const claimById = new Map<string, Claim>();
     for (const list of this.claims.values()) for (const c of list) claimById.set(c.id, c);
     const trusted = [...this.findings.values()].filter((f) => isTrusted(f));
@@ -226,7 +265,36 @@ export class ClaimStore {
       this.findings.set(f.key, { ...f, status: "conditional", reason: `every justification lost an input no longer trusted or a condition that changed: ${why.slice(0, 3).join(", ")}${why.length > 3 ? ` and ${why.length - 3} more` : ""}` });
       this.conditional.set(f.key, f);
     }
-    return { conditional: this.conditional.size };
+    return { conditional: this.conditional.size - cycles, cycles };
+  }
+
+  /**
+   * PG-006 acyclic relationships (lang.inherits, lang.specializes, fs.contains, lang.overrides): a cycle through trusted
+   * edges cannot be real code (it would not compile), so one of its edges is wrong. In each strongly connected component
+   * the weakest edge (an engineer's or a complete source's last, then lowest confidence, then key) becomes disputed,
+   * until no cycle is left. Like the derivation pass, this is an overlay: the next change reverts it and it runs again.
+   */
+  private breakCycles(): number {
+    let n = 0;
+    const human = (f: Finding) => f.decidedBy === "human.assert";
+    const comp = (f: Finding) => (this.claims.get(f.key) ?? []).some((c) => c.complete && c.polarity === "affirm");
+    for (const t of RELATIONSHIPS.filter((r) => r.acyclic).map((r) => r.id)) {
+      for (let round = 0; round < 50; round++) {
+        const es = [...(this.edgeKeysByType.get(t) ?? [])].map((k) => this.findings.get(k)!).filter((f) => f && isTrusted(f));
+        const out = new Map<string, Finding[]>();
+        for (const f of es) { const e = f.fact as EdgeFact; if (e.subject !== e.object) (out.get(e.subject) ?? out.set(e.subject, []).get(e.subject)!).push(f); }
+        const sccs = stronglyConnected(out);
+        if (!sccs.length) break;
+        for (const comp_ of sccs) {
+          const inside = comp_.flatMap((v) => (out.get(v) ?? []).filter((f) => comp_.includes((f.fact as EdgeFact).object)));
+          const weakest = inside.sort((a, b) => Number(human(a)) - Number(human(b)) || Number(comp(a)) - Number(comp(b)) || a.confidence - b.confidence || a.key.localeCompare(b.key))[0]!;
+          this.findings.set(weakest.key, { ...weakest, status: "disputed", reason: `${t} is acyclic: this edge closes the cycle ${comp_.slice(0, 4).join(" → ")}${comp_.length > 4 ? " …" : ""} (weakest edge in it)` });
+          this.conditional.set(weakest.key, weakest);
+          n++;
+        }
+      }
+    }
+    return n;
   }
 
   /** Keys of the trusted findings that answer a condition query (`L|node|label`, `E|type|from|to`; see parseCondition). */
@@ -282,4 +350,35 @@ export class ClaimStore {
   allFindings(): Finding[] { this.flush(); return [...this.findings.values()]; }
   allClaims(): Claim[] { return [...this.claims.values()].flat(); }
   get size(): { claims: number; facts: number } { return { claims: this.claimCount, facts: this.claims.size }; }
+}
+
+/** Strongly connected components with a cycle (Tarjan 1972), iterative. */
+function stronglyConnected(out: Map<string, Finding[]>): string[][] {
+  const index = new Map<string, number>(), low = new Map<string, number>(), on = new Set<string>(), stack: string[] = [], res: string[][] = [];
+  let i = 0;
+  const succ = (v: string) => (out.get(v) ?? []).map((f) => (f.fact as EdgeFact).object);
+  for (const root of out.keys()) {
+    if (index.has(root)) continue;
+    const work: { v: string; it: number }[] = [{ v: root, it: 0 }];
+    index.set(root, i); low.set(root, i); i++; stack.push(root); on.add(root);
+    while (work.length) {
+      const top = work[work.length - 1]!;
+      const ns = succ(top.v);
+      if (top.it < ns.length) {
+        const w = ns[top.it++]!;
+        if (!index.has(w)) { index.set(w, i); low.set(w, i); i++; stack.push(w); on.add(w); work.push({ v: w, it: 0 }); }
+        else if (on.has(w)) low.set(top.v, Math.min(low.get(top.v)!, index.get(w)!));
+      } else {
+        work.pop();
+        if (work.length) { const p = work[work.length - 1]!.v; low.set(p, Math.min(low.get(p)!, low.get(top.v)!)); }
+        if (low.get(top.v) === index.get(top.v)) {
+          const c: string[] = [];
+          let w: string;
+          do { w = stack.pop()!; on.delete(w); c.push(w); } while (w !== top.v);
+          if (c.length > 1) res.push(c.reverse());
+        }
+      }
+    }
+  }
+  return res;
 }

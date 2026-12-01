@@ -5,6 +5,7 @@ import type { ExtractCache } from "../src/ios/extract.js";
 import { familyOf, RELATIONSHIPS, relationshipDisplay } from "../src/ontology/index.js";
 import { globalId } from "../src/graph/snapshot.js";
 import { buildContext } from "../src/graph/context.js";
+import { checkShapes } from "../src/ontology/shapes.js";
 
 const ROOT = resolve(__dirname, "fixtures/MiniApp");
 let r: BuildResult;
@@ -167,6 +168,13 @@ describe("end to end on a fixture app (syntax only)", () => {
   it("supertype-closure labels require the supertype edges every path needs; a denied one makes them conditional", () => {
     const c = r.store.claimsFor(r.store.finding({ kind: "label", subject: id("LegacyListViewController"), label: "ios.uikit.view-controller" })!.key).find((x) => x.classifier === "ios.rule.framework-supertypes")!;
     expect(c.requires?.some((q) => q.startsWith(`E|lang.specializes|${id("LegacyListViewController")}|`))).toBe(true);
+  });
+
+  it("PG-006 shapes: no violation-severity shape fails on the fixture; counts are in the header", () => {
+    const results = checkShapes(r.graph);
+    expect(results.filter((x) => x.severity === "violation" && x.violations)).toEqual([]);
+    expect(results.some((x) => x.shape === "lang.inherits:functional" && x.focus > 0)).toBe(true);
+    expect(r.header.stats.shapes).toBeDefined();
   });
 
   it("claims record the label conditions they were made under (truth maintenance in- and out-lists)", () => {

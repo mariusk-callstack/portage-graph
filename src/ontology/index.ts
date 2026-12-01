@@ -87,6 +87,25 @@ export function testLabels(): string[] {
   return [...new Set(["fs.test-source", "app.test", ...UNIFICATION_RULES.filter((u) => u.target === "app.test").flatMap((u) => u.from)])];
 }
 
+/** A concept's OntoClean rigidity: as declared, else rigid for L0–L2 kinds and anti-rigid for L3–L4 roles. */
+export function rigidityOf(id: string): "rigid" | "anti-rigid" | "derived-query" | undefined {
+  const c = conceptById.get(id);
+  if (!c) return undefined;
+  return c.rigidity ?? (c.layer === "L3.architecture" || c.layer === "L4.application" ? "anti-rigid" : "rigid");
+}
+
+/** A relationship's logical characteristics, inherited from the refined relationship where the refinement is silent
+ *  (a refinement of a functional or acyclic relationship is functional / acyclic; disjointness and inverse are its own). */
+export function axiomsOf(id: string): { disjointWith?: string[]; functional?: boolean; inverseFunctional?: boolean; acyclic?: boolean; transitive?: boolean; irreflexive?: boolean; inverse?: string } | undefined {
+  const r = relById.get(id);
+  if (!r) return undefined;
+  const chain = relationshipAncestors(id).map((x) => relById.get(x)!).filter(Boolean);
+  const any = (k: "functional" | "inverseFunctional" | "acyclic" | "irreflexive") => chain.some((x) => x[k]) || undefined;
+  const out = { ...(r.disjointWith?.length ? { disjointWith: r.disjointWith } : {}), ...(any("functional") ? { functional: true } : {}), ...(any("inverseFunctional") ? { inverseFunctional: true } : {}),
+    ...(any("acyclic") ? { acyclic: true } : {}), ...(r.transitive ? { transitive: true } : {}), ...(any("irreflexive") ? { irreflexive: true } : {}), ...(r.inverse ? { inverse: r.inverse } : {}) };
+  return Object.keys(out).length ? out : undefined;
+}
+
 /** All concepts that are `id` or below it. */
 export function conceptDescendants(id: string): string[] {
   return CONCEPTS.filter((c) => conceptAncestors(c.id).includes(id)).map((c) => c.id);
@@ -315,6 +334,25 @@ export function validateOntology(): OntologyIssue[] {
         for (const k of a.kinds) if (!b.kinds.includes(k)) warn(r.id, `${side} kind ${k} is not allowed by parent ${p.id}`);
       }
     }
+  }
+  // OntoClean: a role cannot be the IS-A parent of a kind (an anti-rigid parent would make the rigid child anti-rigid);
+  // a derived query answer is not a class, so nothing refines it
+  for (const c of CONCEPTS) for (const p of c.parents) {
+    const rc = rigidityOf(c.id), rp = rigidityOf(p);
+    if (rc === "rigid" && rp === "anti-rigid") err(c.id, `rigid concept refines anti-rigid ${p} (a kind cannot be a subclass of a role)`);
+    if (rp === "derived-query") err(c.id, `refines ${p}, a derived graph-query label (not a class)`);
+  }
+  // relation axioms (PG-006)
+  for (const r of RELATIONSHIPS) {
+    for (const d of r.disjointWith ?? []) {
+      const o = relById.get(d);
+      if (!o) { err(r.id, `disjointWith unknown relationship ${d}`); continue; }
+      if (relationshipAncestors(r.id).includes(d) || relationshipAncestors(d).includes(r.id)) err(r.id, `disjointWith ${d}, which it refines or is refined by`);
+      if (!(o.disjointWith ?? []).includes(r.id)) err(r.id, `disjointWith ${d}, but ${d} does not declare it back (disjointness is symmetric)`);
+    }
+    if (r.transitive && !r.source.kinds.some((k) => r.target.kinds.includes(k))) err(r.id, "transitive, but no endpoint kind is both a source and a target");
+    if (r.acyclic && !r.source.kinds.some((k) => r.target.kinds.includes(k))) warn(r.id, "acyclic, but its endpoints never chain");
+    if (r.inverse && relById.has(r.inverse)) err(r.id, `inverse names ${r.inverse}, a relationship id: inverse is the inverse reading's name`);
   }
   for (const r of RELATIONSHIPS) {
     const chain = relationshipAncestors(r.id);

@@ -305,3 +305,46 @@ describe("PG-007 truth maintenance for derived claims", () => {
     expect(st(s, SCREEN)).toBe("single"); // the second site never needed it
   });
 });
+
+describe("PG-006 relation axioms in reconciliation", () => {
+  const add2 = (s: ClaimStore, fact: Fact, classifier: string, group: string, polarity: "affirm" | "deny", confidence: number) =>
+    s.add({ fact, classifier, group, polarity, confidence, evidence: [{ construct: "test" }] });
+  const inh = (from: string, to: string): Fact => ({ kind: "edge", subject: from, type: "lang.inherits", object: to });
+  const st2 = (s: ClaimStore, f: Fact) => s.finding(f)?.status;
+
+  it("functional: a class has one superclass; the weaker target is denied, a near tie is disputed", () => {
+    const s = new ClaimStore();
+    add2(s, inh("t:A", "t:B"), "swift.index.relations", "compiler", "affirm", 0.99);
+    add2(s, inh("t:A", "t:C"), "swift.syntax.supertypes", "syntax", "affirm", 0.7);
+    expect(st2(s, inh("t:A", "t:B"))).toBe("single");
+    expect(st2(s, inh("t:A", "t:C"))).toBe("denied");
+    expect(s.finding(inh("t:A", "t:C"))!.reason).toMatch(/functional/);
+    const t = new ClaimStore();
+    add2(t, inh("t:A", "t:B"), "k1", "syntax", "affirm", 0.8);
+    add2(t, inh("t:A", "t:C"), "k2", "rules", "affirm", 0.78);
+    expect([st2(t, inh("t:A", "t:B")), st2(t, inh("t:A", "t:C"))]).toEqual(["disputed", "disputed"]);
+  });
+
+  it("functional constraint is a pure function of the claims: overturning the winner restores the other target", () => {
+    const s = new ClaimStore();
+    add2(s, inh("t:A", "t:B"), "swift.index.relations", "compiler", "affirm", 0.99);
+    add2(s, inh("t:A", "t:C"), "swift.syntax.supertypes", "syntax", "affirm", 0.7);
+    add2(s, inh("t:A", "t:B"), "human.assert", "human", "deny", 1);
+    expect(st2(s, inh("t:A", "t:B"))).toBe("denied");
+    expect(st2(s, inh("t:A", "t:C"))).toBe("single");
+  });
+
+  it("acyclic: an inheritance cycle disputes its weakest edge, and the overlay reverts on the next change", () => {
+    const s = new ClaimStore();
+    add2(s, inh("t:A", "t:B"), "k1", "syntax", "affirm", 0.9);
+    add2(s, inh("t:B", "t:C"), "k1", "syntax", "affirm", 0.9);
+    add2(s, inh("t:C", "t:A"), "k1", "syntax", "affirm", 0.6);
+    expect(s.settleDerivations().cycles).toBe(1);
+    expect(st2(s, inh("t:C", "t:A"))).toBe("disputed");
+    expect(s.finding(inh("t:C", "t:A"))!.reason).toMatch(/acyclic/);
+    expect(st2(s, inh("t:A", "t:B"))).toBe("single");
+    add2(s, inh("t:C", "t:A"), "human.assert", "human", "deny", 1);
+    expect(s.settleDerivations().cycles).toBe(0);
+    expect(st2(s, inh("t:A", "t:B"))).toBe("single");
+  });
+});

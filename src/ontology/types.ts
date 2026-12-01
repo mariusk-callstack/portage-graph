@@ -129,6 +129,13 @@ export interface Concept {
   notes?: string;
   /** `proposed` = defined and wanted, but no classifier emits it yet (the gap is visible to consumers). */
   proposed?: boolean;
+  /**
+   * OntoClean rigidity (Guarino & Welty 2002). `rigid`: holds of an artifact whenever it exists (a Swift class is always
+   * a class); `anti-rigid`: a role it plays because of how it is used (a screen); `derived-query`: not a class at all
+   * but the answer of a graph query, materialised as a label (unreachable, test-only), so it goes stale when the graph
+   * changes and is recomputed on every build. Defaults: L0–L2 rigid, L3–L4 anti-rigid.
+   */
+  rigidity?: "rigid" | "anti-rigid" | "derived-query";
 }
 
 /** One endpoint constraint of a relationship type. */
@@ -184,6 +191,21 @@ export interface RelationshipType {
   /** The family it belongs to (see RELATIONSHIP_FAMILIES); inherited by refinements when not set. */
   family?: RelationshipFamily;
   proposed?: boolean;
+  // Logical characteristics (OWL 2 property axioms; PG-006). Data, read by reconciliation, shapes and the validator.
+  /** Relationships that cannot also hold between the same two artifacts (owl:propertyDisjointWith; symmetric). Enforced. */
+  disjointWith?: string[];
+  /** At most one target per source (owl:FunctionalProperty): a class has one superclass. Enforced among trusted edges. */
+  functional?: boolean;
+  /** At most one source per target (owl:InverseFunctionalProperty). Checked as a shape (a warning), not enforced. */
+  inverseFunctional?: boolean;
+  /** No cycle through trusted edges of this type and its refinements. Enforced: a cycle disputes its weakest edge. */
+  acyclic?: boolean;
+  /** A r B and B r C entail A r C (owl:TransitiveProperty). Used by closure queries; never materialised as edges. */
+  transitive?: boolean;
+  /** Never from an artifact to itself (owl:IrreflexiveProperty). */
+  irreflexive?: boolean;
+  /** The inverse reading, as a name (owl:inverseOf a property named `<id>~inverse` in the export): "superclass of". */
+  inverse?: string;
 }
 
 /**

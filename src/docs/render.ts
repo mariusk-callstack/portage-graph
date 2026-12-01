@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLASSIFIERS } from "../classifiers/catalog.js";
-import { ARTIFACT_KINDS, CONCEPTS, type Concept, LAYERS, type Layer, ONTOLOGY_VERSION, RELATIONSHIPS, RELATIONSHIP_MAPPINGS, type RelationshipType, UNIFICATION_RULES, conceptDescendants, emissionsOf, familyOf, relationshipAncestors, relationshipDescendants, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
+import { ARTIFACT_KINDS, axiomsOf, CONCEPTS, rigidityOf, type Concept, LAYERS, type Layer, ONTOLOGY_VERSION, RELATIONSHIPS, RELATIONSHIP_MAPPINGS, type RelationshipType, UNIFICATION_RULES, conceptDescendants, emissionsOf, familyOf, relationshipAncestors, relationshipDescendants, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
 
 interface Emission { apps: string[]; labels: Record<string, Record<string, number>>; relationships: Record<string, Record<string, number>> }
 
@@ -72,6 +72,7 @@ function ontologyDoc(em?: Emission): string {
   L.push("- Every label and relationship type the library emits is declared here; an undeclared id is a build error, and a classifier may only emit what the ontology lists it as a classifier for.");
   L.push("- IS-A is a DAG with multiple inheritance; a label implies its ancestors. A parent is never on a higher layer than its child.");
   L.push("- `excludes` are hard constraints used by reconciliation between alternatives of one kind (a screen is not a navigator); roles that co-occur, such as screen and component, do not exclude each other.");
+  L.push("- Relationship characteristics are data (OWL 2 property axioms): `disjointWith` and `functional` are enforced during reconciliation, `acyclic` after the last classifier (a cycle disputes its weakest edge), `inverseFunctional` and cardinalities are checked as shapes (src/ontology/shapes.ts). Concepts carry OntoClean rigidity: L0–L2 kinds are rigid, L3–L4 roles anti-rigid, graph-query answers `derived-query`; a kind never refines a role.");
   L.push("- Relationship refinements (`parent`) are declared only when the platform relationship entails the unified one in every case. A platform relationship without a unified ancestor must say why (`noUnifiedEquivalent`).");
   L.push("- Endpoint labels (`expect`) are consistency checks, never gates: research round 3 measured 6,141 false disputes when derived labels gated relationships.");
   L.push("- Status is measured, never claimed.", "");
@@ -89,7 +90,7 @@ function ontologyDoc(em?: Emission): string {
     L.push("| Concept | Name | Definition | Applies to | Parents | Detection | Classifiers | Status |", "|---|---|---|---|---|---|---|---|");
     for (const c of CONCEPTS.filter((x) => x.layer === l)) {
       const det = c.detection.map((d) => `${d.method}/${d.reliability}: ${d.how}`).join("<br>");
-      const def = esc(c.definition) + (c.notes ? `<br>*${esc(c.notes)}*` : "") + (c.examples.length ? `<br>e.g. ${c.examples.map((x) => code(esc(x))).join(", ")}` : "") + (c.excludes?.length ? `<br>excludes ${c.excludes.map(code).join(", ")}` : "");
+      const def = esc(c.definition) + (c.notes ? `<br>*${esc(c.notes)}*` : "") + (c.examples.length ? `<br>e.g. ${c.examples.map((x) => code(esc(x))).join(", ")}` : "") + (c.excludes?.length ? `<br>excludes ${c.excludes.map(code).join(", ")}` : "") + (rigidityOf(c.id) !== "rigid" ? `<br>rigidity: ${rigidityOf(c.id)}` : "");
       L.push(`| ${code(c.id)} | ${esc(c.name)} | ${def} | ${c.appliesTo.join(", ")} | ${c.parents.map(code).join(", ") || "—"} | ${esc(det)} | ${c.classifiers.map(code).join(", ")} | ${conceptStatus(c, em)} |`);
     }
     L.push("");
@@ -103,7 +104,7 @@ function ontologyDoc(em?: Emission): string {
     for (const r of rs) {
       const end = (e: RelationshipType["source"]) => `${e.kinds.join("/")}${e.expectLabels?.length ? ` (${e.expectLabels.join(", ")})` : ""}`;
       const uni = r.scope === "unified" ? "(unified)" : unifiedRelationship(r.id) ? code(unifiedRelationship(r.id)!) : `none — ${esc(r.noUnifiedEquivalent ?? "")}`;
-      const def = esc(r.definition) + (r.attrs ? `<br>attrs: ${Object.entries(r.attrs).map(([k, v]) => `${k} = ${esc(v)}`).join("; ")}` : "") + (r.notes ? `<br>*${esc(r.notes)}*` : "") + (r.examples.length ? `<br>e.g. ${r.examples.map((x) => code(esc(x))).join(", ")}` : "");
+      const def = esc(r.definition) + (r.attrs ? `<br>attrs: ${Object.entries(r.attrs).map(([k, v]) => `${k} = ${esc(v)}`).join("; ")}` : "") + (r.notes ? `<br>*${esc(r.notes)}*` : "") + (r.examples.length ? `<br>e.g. ${r.examples.map((x) => code(esc(x))).join(", ")}` : "") + axiomText(r.id);
       L.push(`| ${code(r.id)} | ${code(relationshipDisplay(r.id))} | ${familyOf(r.id) ?? "—"} | ${esc(r.name)} | ${def} | ${r.parent ? code(r.parent) : "—"} | ${esc(end(r.source))} → ${esc(end(r.target))} | ${uni} | ${r.classifiers.map(code).join(", ")} | ${relStatus(r, em)} |`);
     }
     L.push("");
@@ -177,4 +178,12 @@ export function renderDocs(dir: string, emissionPath?: string): string[] {
   writeFileSync(files[0]!, ontologyDoc(em));
   writeFileSync(files[1]!, classifierDoc(em));
   return files;
+}
+
+function axiomText(id: string): string {
+  const a = axiomsOf(id);
+  if (!a) return "";
+  const parts = [a.functional && "functional", a.inverseFunctional && "inverse functional", a.acyclic && "acyclic", a.transitive && "transitive", a.irreflexive && "irreflexive",
+    a.disjointWith && `disjoint with ${a.disjointWith.map((d) => "`" + d + "`").join(", ")}`, a.inverse && `inverse: ${a.inverse}`].filter(Boolean);
+  return parts.length ? `<br>axioms: ${parts.join("; ")}` : "";
 }
