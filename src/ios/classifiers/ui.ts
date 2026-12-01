@@ -373,10 +373,21 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
             if (rt) ctx.edge(src, "ios.swiftui.registers-route", rt.external ? ensureExternal(ctx.nodes, facts.sym, rt.id) : rt.id, 0.95 * rt.confidence, [ev(file, s, ".navigationDestination(for:)", forType)]);
           }
         }
-        // 1. views constructed in the destination, minimal depth
+        // 1. views constructed in the destination, minimal depth. For a presentation (sheet, cover, popover), only views
+        //    reached through transparent wrappers (a navigation container, Group, a project slot wrapper, ordinary
+        //    modifiers): one inside inline layout or a part-hosting modifier (`NavigationView { List { … }.toolbar {
+        //    CloseButton() } }`) is a part of content written in place, not the presented screen
+        const presenting = s.callee === ".sheet" || s.callee === ".fullScreenCover" || s.callee === ".popover";
+        const wrappersForPath = presenting ? slotWrappers(facts) : undefined;
+        const throughTransparent = (r: SRef) => {
+          const path = r.path ?? [];
+          const after = path.slice(path.lastIndexOf(s.callee) + 1);
+          return after.every((x) => /^(NavigationView|NavigationStack|Group)$/.test(x) || wrappersForPath!.has(x) || (x.startsWith(".") && !PART_HOSTING.has(x)));
+        };
         const cands: { t: TypeSym; depth: number; line: number; r: SRef }[] = [];
         for (const r of refs) {
           if (r.k !== "construct") continue;
+          if (presenting && !throughTransparent(r)) continue;
           const t = resolveConstruct(facts, file, r);
           if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l, r });
         }
@@ -886,6 +897,9 @@ export function overlayWindow(f: SFile, s: SSite): boolean {
   return f.sites.some((x) => x.d === s.d && x.callee === "=windowLevel" && x.base === s.base && !/^(\.normal|UIWindow\.Level\.normal)$/.test(x.args[0]?.text.trim() ?? ""));
 }
 
+/** Modifiers whose content is a part placed on the view they modify, not the view itself. */
+const PART_HOSTING = new Set([".toolbar", ".overlay", ".background", ".safeAreaInset", ".contextMenu", ".swipeActions", ".mask", ".searchSuggestions", ".alert", ".confirmationDialog"]);
+
 const PUSH = new Set([".pushViewController", ".show", ".showViewController"]);
 const PRESENT = new Set([".present", ".presentViewController"]);
 
@@ -954,6 +968,14 @@ export const uikitNavigation: Classifier<IosFacts> = {
         const isAlert = ctx.hasLabel(t.t.id, "ios.uikit.view-controller.alert");
         ctx.edge(from, isAlert ? "ios.uikit.present-dialog" : type, t.t.id, Math.min(conf, t.conf), [ev(file, s, `${s.callee} (${t.how})`, t.t.name)], { basis: howBasis(t.how), attrs: { ...attrs, fn: sourceOf(facts, file, s.d), ...(recursive ? { recursive: "true" } : {}) } });
       };
+      // a verb-named static call on a project type that declares the method (`SwiftUIScreenDriver.show(View())`, a test
+      // harness hosting a view in a window): what it does is in its body, read by the wrapper pass, not guessed from the
+      // verb; UIKit's own show(_:sender:) always takes a sender
+      if (s.base && /^[A-Z]/.test(s.base) && /^\.(push|present|show|navigate|route|open|display|go|start|embed|setRoot)/.test(s.callee)) {
+        const bt = facts.sym.resolveTypeText(s.base, file, s.d);
+        const bty = bt && !bt.external ? facts.sym.typeById.get(bt.id) : undefined;
+        if (bty && bty.members.some((m) => m.kind === "func" && m.name === s.callee.slice(1))) continue;
+      }
       const unlabeled = s.args.find((a) => !a.label || a.label === "_");
       // `presenter.presentFormSheet(self, …)`: self handed to another object's presenting method is what is shown;
       // `showAlert(self)` / `Router.show(self)` (no receiver, self, or a type): self is the presenter
@@ -965,7 +987,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
       if (!uikitShape) {
         const a = s.args.find((x) => (x.ctors?.length || x.ident || x.call) && !PRESENTER_LABEL.test(x.label ?? "") && (selfShown || (x.ident !== "self" && x.text.trim() !== "self")));
         emit(/^\.present/.test(s.callee) ? "ios.uikit.present" : "ios.uikit.push", a, 0.6, { presentation: /^\.present/.test(s.callee) ? "modal" : "push", via: "wrapper" });
-      } else if (PUSH.has(s.callee)) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
+      } else if (PUSH.has(s.callee) && (s.callee === ".pushViewController" || s.args.some((a) => a.label === "sender"))) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
       else if (PRESENT.has(s.callee)) emit("ios.uikit.present", first, 0.95, { presentation: "modal" });
       else if (s.callee === ".showDetailViewController") emit("ios.uikit.show-detail", first, 0.95, { presentation: "detail" });
       else if (s.callee === "UINavigationController" || s.callee === "UISplitViewController" || (s.args.some((a) => a.label === "rootViewController") && /^[A-Z]/.test(s.callee))) emit("ios.uikit.root", s.args.find((a) => a.label === "rootViewController") ?? s.args[0], 0.92, { slot: "root" });

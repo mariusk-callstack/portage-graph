@@ -104,3 +104,33 @@ final class ToastOverlay {
     self.window = window
   }
 }
+
+// A harness that hosts a view as a window's root (test code does this): its `show` is not UIKit's show(_:sender:).
+enum ScreenHarness {
+  static func show(_ view: some View) {
+    let window = UIWindow()
+    window.rootViewController = UIHostingController(rootView: view)
+  }
+}
+
+final class HarnessUserViewController: UIViewController {
+  func render() { ScreenHarness.show(IdentityDetailView()) }
+}
+
+// A sheet whose content is written inline: a button in its toolbar is a part of it, not the presented screen.
+struct CloseChip: View {
+  var body: some View { Text("close") }
+}
+
+struct InlineSheetHost: View {
+  @State private var shown = false
+  var body: some View {
+    Text("open")
+      .sheet(isPresented: $shown) {
+        NavigationView {
+          List { Text("row") }
+            .toolbar { CloseChip() }
+        }
+      }
+  }
+}

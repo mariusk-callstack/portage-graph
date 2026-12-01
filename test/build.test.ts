@@ -163,6 +163,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.store.edges("ios.uikit.root", { from: id("ToastOverlay") }).every((f) => f.attrs?.slot === "overlay")).toBe(true);
     expect(has("ToastWindowRoot", "app.screen")).toBe(false);
     expect(has("ToastBanner", "app.screen")).toBe(false);
+    // a part in a sheet's inline content (a toolbar button) is not what the sheet presents
+    expect(r.store.edges("ios.swiftui.sheet", { from: id("InlineSheetHost"), to: id("CloseChip") })).toEqual([]);
+    expect(has("CloseChip", "app.screen")).toBe(false);
+    // a private type is visible only in its own file: each host presents its own file's DetailPane
+    expect(r.store.edges("ios.swiftui.sheet", { from: id("PrivateHostA") }).map((f) => (f.fact as { object: string }).object)).toEqual([id("DetailPane@Sources/MiniApp/PrivateA.swift")]);
+    expect(r.store.edges("ios.swiftui.sheet", { from: id("PrivateHostB") }).map((f) => (f.fact as { object: string }).object)).toEqual([id("DetailPane@Sources/MiniApp/PrivateB.swift")]);
+    // a project type's own `show` is read from its body, not taken for UIKit's show(_:sender:)
+    expect(r.store.edges("ios.uikit.push", { from: id("HarnessUserViewController") })).toEqual([]);
   });
 
   it("supertype-closure labels require the supertype edges every path needs; a denied one makes them conditional", () => {
