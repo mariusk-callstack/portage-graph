@@ -3,7 +3,7 @@
 // conditional `?` relationships, facts read from syntax only because the compiler index did not cover the file) so the
 // agent does not take them on trust, says how much reachable it left out, and how to ask for the next part (`offset`).
 // Tokens are counted with the conservative estimate of ./budget.ts (or an exact counter passed in).
-import { edgeMarks, isRuntimeRelationship, labelDisplay, relationshipDisplay } from "../ontology/index.js";
+import { conceptAncestors, edgeMarks, isRuntimeRelationship, labelDisplay, relationshipDisplay } from "../ontology/index.js";
 import { TRUSTED } from "../model/claims.js";
 import { estimateTokens, joinedCost, lineCost, type Tokenizer } from "./budget.js";
 import type { MaterialEdge, MaterialNode, NodeLabel, Neighbor, WorkspaceGraph } from "./workspace-graph.js";
@@ -41,7 +41,12 @@ const conf = (l: NodeLabel) => (l.confidence < 1 ? ` ${l.confidence.toFixed(2)}`
 
 /** The labels worth reading in a summary: unified roles and domain first, then platform kinds, untrusted flagged. */
 function summary(n: MaterialNode, max = 4): string {
-  const pick = n.labels.filter((l) => l.status !== "denied" && (l.layer === "L4.application" || l.layer === "L3.architecture" || l.layer === "L2.framework"));
+  const pick0 = n.labels.filter((l) => l.status !== "denied" && (l.layer === "L4.application" || l.layer === "L3.architecture" || l.layer === "L2.framework"));
+  // an iOS reading named like its unified projection (ios:Service → Service) says nothing more: show the unified one
+  const unified = new Set(pick0.filter((l) => l.layer === "L4.application").map((l) => l.term ?? labelDisplay(l.label)));
+  // and a label whose refinement is also shown (swiftui:View beside swiftui:NativeView) is implied by it
+  const implied = new Set(pick0.flatMap((l) => conceptAncestors(l.label).filter((a) => a !== l.label)));
+  const pick = pick0.filter((l) => !implied.has(l.label) && (l.layer !== "L3.architecture" || !unified.has((l.term ?? labelDisplay(l.label)).replace(/^[a-z]+:/, ""))));
   const rank = (l: NodeLabel) => (l.layer === "L4.application" ? 0 : l.layer === "L3.architecture" ? 2 : 1) + (TRUSTED.has(l.status) ? 0 : 0.5);
   const shown = pick.sort((a, b) => rank(a) - rank(b) || b.confidence - a.confidence).slice(0, max)
     .map((l) => `${l.term ?? labelDisplay(l.label)}${conf(l)}${TRUSTED.has(l.status) ? "" : ` (${l.status})`}`);
@@ -92,16 +97,25 @@ export function buildContext(full: WorkspaceGraph, traversal: WorkspaceGraph, fo
   };
   const labelDoubt = (n: MaterialNode, all = false) => n.labels.filter((l) => (l.status === "disputed" || l.status === "conditional") && (all || (l.layer !== "L0.filesystem" && l.layer !== "L1.language")))
     .map((l) => `- ${n.qname ?? n.name}: ${l.term ?? labelDisplay(l.label)} (${l.confidence.toFixed(2)}, ${l.status})`);
-  const uncertain = (x: Neighbor): string[] => {
-    const n = nodeOf(x.node.id);
-    const out = labelDoubt(n);
+  // what not to take on trust: labels and untrusted edges one per line; inferred, conditional and syntax-only facts
+  // grouped (one line per kind, naming the nodes), since their marks are already on the reachable lines
+  type Doubt = { lines: string[]; inferred?: string; may?: string; syntax?: string };
+  const doubts = (x: Neighbor): Doubt => {
+    const n = nodeOf(x.node.id), nm = n.qname ?? n.name;
+    const d: Doubt = { lines: labelDoubt(n) };
     const marks = edgeMarks(x.edge);
-    if (!TRUSTED.has(x.edge.status)) out.push(`- ${edgeTerm(x.edge)} ${x.direction === "in" ? "from" : "to"} ${n.qname ?? n.name}: ${x.edge.status}`);
-    else if (marks) out.push(`- ${edgeTerm(x.edge)} ${x.direction === "in" ? "from" : "to"} ${n.qname ?? n.name}: ${[marks.includes("~") ? "inferred" : "", marks.includes("?") ? "may happen (conditional)" : ""].filter(Boolean).join(", ")}`);
-    if (syntaxOnly(n)) out.push(`- ${n.qname ?? n.name}: read from syntax only (its file is not in the compiler index)`);
+    if (!TRUSTED.has(x.edge.status)) d.lines.push(`- ${edgeTerm(x.edge)} ${x.direction === "in" ? "from" : "to"} ${nm}: ${x.edge.status}`);
+    else { if (marks.includes("~")) d.inferred = nm; if (marks.includes("?")) d.may = nm; }
+    if (syntaxOnly(n)) d.syntax = nm;
+    return d;
+  };
+  const GROUPS = [["inferred", "- inferred (~), not stated in the code: "], ["may", "- may happen (?), conditional: "], ["syntax", "- read from syntax only (file not in the compiler index): "]] as const;
+  const focusDoubt: Doubt = { lines: offset ? [] : foci.flatMap((f) => labelDoubt(f, true)), ...(!offset && foci.some(syntaxOnly) ? { syntax: foci.filter(syntaxOnly).map((f) => f.qname ?? f.name).join(", ") } : {}) };
+  const uncertainLines = (ds: Doubt[]) => {
+    const out = ds.flatMap((d) => d.lines);
+    for (const [k, prefix] of GROUPS) { const names = ds.map((d) => d[k]).filter((x): x is string => !!x); if (names.length) out.push(prefix + names.join(", ")); }
     return out;
   };
-  const focusUncertain = foci.flatMap((f) => [...labelDoubt(f, true), ...(syntaxOnly(f) ? [`- ${f.qname ?? f.name}: read from syntax only (its file is not in the compiler index)`] : [])]);
   const page = reach.slice(offset);
   const footer = (k: number) => {
     const left = page.length - k;
@@ -114,24 +128,31 @@ export function buildContext(full: WorkspaceGraph, traversal: WorkspaceGraph, fo
   // the rendering for the first k nodes of this page, as its lines (joined by "\n")
   const lines = (k: number) => {
     const shown = page.slice(0, k);
-    const unc = [...(offset ? [] : focusUncertain), ...shown.flatMap(uncertain)];
+    const unc = uncertainLines([focusDoubt, ...shown.map(doubts)]);
     return [...head, ...(shown.length ? [`## ${task.heading}`, ...shown.map(line)] : []), ...(unc.length ? ["## Uncertain", ...unc] : []), ...footer(k)];
   };
   // grow while the whole rendering (uncertain section and footer included) stays within the budget. With the estimate,
   // the cost is the sum of line costs (see budget.ts), so each step adds only the new lines' cost.
   let k = 0;
   if (!opts.count) {
-    const headCost = head.map(lineCost), focusUncCost = (offset ? [] : focusUncertain).map(lineCost);
-    const shownCost: number[] = [], uncCost: number[] = [];
-    const cost = (kk: number, nextShown: number[], nextUnc: number[]) => {
-      const sh = [...shownCost, ...nextShown], un = [...focusUncCost, ...uncCost, ...nextUnc];
+    // a grouped line's cost is bounded by its prefix plus each name and separator counted apart (joining can only merge
+    // punctuation runs, which never costs more), so the running total stays an upper bound of the rendering's estimate
+    const headCost = head.map(lineCost), sep = lineCost(", ");
+    const shownCost: number[] = [], lineDoubtCost: number[] = [...focusDoubt.lines.map(lineCost)];
+    const group: Record<string, number> = {}, groupN: Record<string, number> = {};
+    const addGroups = (d: Doubt, into: Record<string, number>, n: Record<string, number>) => { for (const [g] of GROUPS) { const v = d[g]; if (v) { into[g] = (into[g] ?? 0) + lineCost(v) + sep; n[g] = (n[g] ?? 0) + 1; } } };
+    addGroups(focusDoubt, group, groupN);
+    const cost = (kk: number, s1: number[], d1: number[], g1: Record<string, number>, n1: Record<string, number>) => {
+      const sh = [...shownCost, ...s1], un = [...lineDoubtCost, ...d1];
+      for (const [g, prefix] of GROUPS) if ((groupN[g] ?? 0) + (n1[g] ?? 0)) un.push(lineCost(prefix) + (group[g] ?? 0) + (g1[g] ?? 0));
       return joinedCost([...headCost, ...(sh.length ? [lineCost(`## ${task.heading}`), ...sh] : []), ...(un.length ? [lineCost("## Uncertain"), ...un] : []), ...footer(kk).map(lineCost)]);
     };
     while (k < page.length) {
-      const x = page[k]!;
-      const s = [lineCost(line(x))], u = uncertain(x).map(lineCost);
-      if (cost(k + 1, s, u) > budget) break;
-      shownCost.push(...s); uncCost.push(...u); k++;
+      const x = page[k]!, d = doubts(x);
+      const s1 = [lineCost(line(x))], d1 = d.lines.map(lineCost), g1: Record<string, number> = {}, n1: Record<string, number> = {};
+      addGroups(d, g1, n1);
+      if (cost(k + 1, s1, d1, g1, n1) > budget) break;
+      shownCost.push(...s1); lineDoubtCost.push(...d1); addGroups(d, group, groupN); k++;
     }
   } else {
     while (k < page.length && opts.count(lines(k + 1).join("\n")) <= budget) k++;
