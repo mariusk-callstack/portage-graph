@@ -242,7 +242,13 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const { project, sym } = f;
   nodes.add({ id: ids.workspace(), kind: "workspace", name: basename(f.root) || f.root, attrs: { "build.projectKind": f.kind } });
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });
-  for (const file of project.files) nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : C_FAMILY.test(file) ? { language: "objc" as const } : {}) });
+  // coverage facet: with a compiler index, whether each source file is in it (an unindexed file's facts come from
+  // syntax or the lexical reader only, which recall less), so answers over it can say how firm they are
+  const indexed = (file: string) => !!f.index && (file.endsWith(".swift") ? f.index.byFile.has(file) : /\.(m|mm)$/.test(file) ? f.index.objcByFile.has(file) : undefined);
+  for (const file of project.files) {
+    const ix = indexed(file);
+    nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : C_FAMILY.test(file) ? { language: "objc" as const } : {}), ...(f.index && ix !== undefined ? { attrs: { "fs.indexed": ix } } : {}) });
+  }
   for (const p of project.xcodeprojs) nodes.add({ id: ids.project(p), kind: "project", name: p.split("/").pop()!, file: p, attrs: { "build.origin": "xcode" } });
   for (const p of project.swiftPackages) nodes.add({ id: ids.project(p.path || "."), kind: "project", name: p.name, file: p.path ? `${p.path}/Package.swift` : "Package.swift", attrs: { "build.origin": "swiftpm" } });
   for (const t of project.targets) {
