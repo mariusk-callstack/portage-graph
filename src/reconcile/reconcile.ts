@@ -13,8 +13,9 @@
 //   6. Only `unknown` claims → `unknown`. No claim at all → no finding (absence is not denial unless step 3).
 //   7. Ontology constraints run after per-fact fusion (constraints.ts): exclusive labels and exclusive edge types.
 //
-// Confidence aggregation is NOT probability arithmetic on raw scores: uncalibrated inputs are rankings, and the
-// result says whether every input was calibrated.
+// Confidence aggregation is NOT probability arithmetic on raw scores: uncalibrated inputs are rankings. A finding does
+// not record whether its inputs were calibrated: calibrate() says so per (classifier, fact) cell, and only the cells in
+// calibration.ts (and each pack's) are; every other confidence is the classifier's stated one.
 import { factKey, type Claim, type Fact, type Finding } from "../model/claims.js";
 import { calibrate } from "./calibration.js";
 
