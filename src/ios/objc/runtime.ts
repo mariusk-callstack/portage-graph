@@ -132,7 +132,18 @@ export function readObjcRuntime(root: string, file: string): ObjcRuntimeSite[] {
       const sel = parts.length ? parts.join("") : (/^\s*(\w+)/.exec(head)?.[1] ?? "");
       if (sel) methods.push({ at: start + m.index!, sel, classSide: m[1] === "+" });
     }
-    const methodAt = (i: number) => methods.filter((m) => m.at <= i).at(-1);
+    // C functions written inside the @implementation (`static void swizzle(Class c, SEL a, SEL b) {`) end the method
+    // before them: a site in one belongs to no method (precision audit: a swizzle helper after -setEmptyView: was
+    // credited to that method)
+    const cfuncs: number[] = [];
+    for (const m of code.slice(start, end).matchAll(/^[ \t]*(?:static\s+|inline\s+|extern\s+)*(?:const\s+)?[A-Za-z_]\w*(?:\s*\*+\s*|\s+)[A-Za-z_]\w*\s*\([^;{}]*\)\s*\{/gm)) {
+      if (!/^\s*(?:if|for|while|switch|return|else)\b/.test(m[0])) cfuncs.push(start + m.index!);
+    }
+    const methodAt = (i: number) => {
+      const m = methods.filter((x) => x.at <= i).at(-1);
+      const c = cfuncs.filter((x) => x <= i).at(-1);
+      return m && (c === undefined || m.at > c) ? m : undefined;
+    };
     const bodyEnd = (i: number) => methods.find((m) => m.at > i)?.at ?? end;
     const text = (r: { start: number; end: number }) => src.slice(r.start, r.end).trim();
     // the class of a receiver expression: self / super, a class name, `[X class]`, a property / ivar / local declaration

@@ -53,11 +53,15 @@ function swizzling(ctx: Ctx, objc: ReturnType<typeof objcSites>) {
   for (const [file, f] of facts.files) {
     const getters = f.sites.filter((s) => s.callee === ".class_getInstanceMethod" || s.callee === ".class_getClassMethod");
     if (!getters.length) continue;
-    const methodOf = (text: string | undefined, d: number, line: number): { cls?: string; sel: string; classSide: boolean } | undefined => {
+    const methodOf = (text: string | undefined, d: number, line: number, argIndex = 0): { cls?: string; sel: string; classSide: boolean } | undefined => {
       const t = text?.trim().replace(/!$/, "");
       if (!t) return undefined;
       const b = /^[a-z_]\w*$/i.test(t) ? f.bindings.filter((x) => x.d === d && x.n === t && x.l <= line).at(-1) : undefined;
-      const g = getters.find((x) => x.d === d && (b ? x.l === b.l : t.startsWith("class_get") && x.l === line));
+      // a name bound where no binding is recorded (`if let lhs = class_getClassMethod(…), let rhs = …`): the getters of
+      // the same declaration before the call, in order (one per argument), when there are exactly as many
+      const before = getters.filter((x) => x.d === d && x.l <= line).sort((p, q) => p.l - q.l || p.c - q.c);
+      const byOrder = !b && /^[a-z_]\w*$/i.test(t) && argIndex < before.length && before.length <= 2 ? before[argIndex] : undefined;
+      const g = getters.find((x) => x.d === d && (b ? x.l === b.l : t.startsWith("class_get") && x.l === line)) ?? byOrder;
       if (!g) return undefined;
       const sel = parseSelector(g.args[1]?.text ?? "");
       if (!sel) return undefined;
@@ -77,7 +81,7 @@ function swizzling(ctx: Ctx, objc: ReturnType<typeof objcSites>) {
         emit(src, e, "replace", sel ? { ...(cls ? { cls } : {}), sel: objcSelector(sel.name, sel.labels), classSide: false } : undefined);
         continue;
       }
-      const a = methodOf(s.args[0]?.text, s.d, s.l), b = s.callee === ".method_exchangeImplementations" ? methodOf(s.args[1]?.text, s.d, s.l) : undefined;
+      const a = methodOf(s.args[0]?.text, s.d, s.l, 0), b = s.callee === ".method_exchangeImplementations" ? methodOf(s.args[1]?.text, s.d, s.l, 1) : undefined;
       emit(src, e, s.callee === ".method_exchangeImplementations" ? "exchange" : "set", a, b?.sel);
     }
   }
