@@ -106,3 +106,12 @@ describe("OWL 2 / SKOS / PROV-O export", () => {
     expect(ttl).not.toMatch(/rdfs:domain pg:(app|ios|swift)_/); // endpoint labels are expectations, never domains
   });
 });
+
+describe("overrides and protocol witnesses are distinct relationships (PG-089)", () => {
+  it("both refine lang.depends-on, neither refines the other, and the index is complete for both", async () => {
+    const { relationshipAncestors, classifierSpec } = await import("../src/ontology/index.js");
+    expect(relationshipAncestors("lang.implements-requirement")).toEqual(["lang.implements-requirement", "lang.depends-on"]);
+    expect(relationshipAncestors("lang.overrides")).not.toContain("lang.implements-requirement");
+    expect(classifierSpec("swift.index.relations")!.completeFor!.facts).toEqual(expect.arrayContaining(["lang.overrides", "lang.implements-requirement"]));
+  });
+});

@@ -224,7 +224,8 @@ export const indexRelations: Classifier<IosFacts> = {
           seen.add(`${derived}|${target}`);
         } else if (has(r.roles, ROLE.overrideOf) && has(o.roles, ROLE.definition)) {
           const a = sym.nodeOfUsr(o.usr), b = sym.nodeOfUsr(r.usr);
-          if (a && b && a !== b) ctx.edge(a, "lang.overrides", b, 1, [ev(file, o.line, "index overrideOf relation")], { complete: true });
+          // the compiler records both a superclass override and a protocol witness as overrideOf: the owner of B says which
+          if (a && b && a !== b) ctx.edge(a, sym.isRequirement(b, r.usr) ? "lang.implements-requirement" : "lang.overrides", b, 1, [ev(file, o.line, "index overrideOf relation")], { complete: true });
         }
       }
     }

@@ -4,7 +4,7 @@
 #   python3 -I eval/edges.py <app>
 import json, sys, collections
 app = sys.argv[1]
-DEP = {"lang.references", "lang.instantiates", "lang.calls", "lang.has-type", "lang.inherits", "lang.conforms", "lang.overrides"}
+DEP = {"lang.references", "lang.instantiates", "lang.calls", "lang.has-type", "lang.inherits", "lang.conforms", "lang.overrides", "lang.implements-requirement"}
 TRUSTED = {"agreed", "single", "resolved"}
 
 def load(path):

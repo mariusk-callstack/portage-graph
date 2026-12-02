@@ -17,7 +17,7 @@ export const VIEW_NAMES: readonly ViewName[] = ["full", ...(Object.keys(VIEW_LAY
 
 const LAYER_RANK: Record<Layer, number> = { "L0.filesystem": 0, "L1.language": 1, "L2.framework": 2, "L3.architecture": 3, "L4.application": 4 };
 /** Relationship types that are numerous and rarely what a reader expands for first (still listed and expandable by type). */
-const LOW_SIGNAL = new Set(["lang.has-member", "swift.expands-to", "lang.has-type", "lang.references", "lang.imports", "build.compiles", "lang.overrides"]);
+const LOW_SIGNAL = new Set(["lang.has-member", "swift.expands-to", "lang.has-type", "lang.references", "lang.imports", "build.compiles", "lang.overrides", "lang.implements-requirement"]);
 const STATUS_RANK: Record<string, number> = { agreed: 0, resolved: 1, single: 2, unknown: 3, conditional: 4, disputed: 5, denied: 6 };
 
 /** A node as the canvas draws it and lists show it. */

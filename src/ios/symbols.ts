@@ -902,6 +902,13 @@ export class SymbolTable {
   }
 
   // ---------------------------------------------------------------- members
+  /** Is the member a requirement of a protocol (its owner is a protocol; an Objective-C protocol method's USR says (pl))? */
+  isRequirement(member: string, usr?: string): boolean {
+    const owner = this.memberById.get(member)?.owner;
+    const t = owner ? this.typeById.get(owner) : undefined;
+    if (t) return t.declKind === "protocol";
+    return !!usr && /^c:objc\(pl\)/.test(usr);
+  }
   membersNamed(owner: string, name: string): MemberSym[] { return this.membersByOwner.get(owner)?.get(name) ?? []; }
   topLevelFunc(module: string, name: string): MemberSym[] { return (this.topFuncs.get(module) ?? []).filter((m) => m.name === name); }
 

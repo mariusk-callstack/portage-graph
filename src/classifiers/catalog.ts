@@ -125,7 +125,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "swift.index.relations", name: "Index supertypes and overrides", purpose: "Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).",
     layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index store"], labels: [], relationships: ["lang.specializes"] },
     strategy: "index", alternatives: [{ strategy: "AST", note: "syntax supertypes + name resolution (swift.syntax.supertypes)" }], reliability: "exact",
-    complete: "supertypes of types defined in indexed files", limitations: ["Conformances added by macros are missing if the macro never ran."], completeFor: { facts: ["lang.inherits", "lang.conforms", "lang.overrides"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
+    complete: "supertypes of types defined in indexed files", limitations: ["Conformances added by macros are missing if the macro never ran."], completeFor: { facts: ["lang.inherits", "lang.conforms", "lang.overrides", "lang.implements-requirement"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
   },
   {
     id: "swift.index.references", name: "Index references", purpose: "Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.",
