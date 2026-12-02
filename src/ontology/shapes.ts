@@ -6,7 +6,7 @@
 // ones among them (functional, acyclic, disjoint) are also enforced during reconciliation from the relation axioms.
 import type { WorkspaceGraph } from "../graph/workspace-graph.js";
 import type { ArtifactKind } from "./types.js";
-import { axiomsOf, conceptAncestors, RELATIONSHIPS, relationshipAncestors } from "./index.js";
+import { axiomsOf, concept, conceptAncestors, relationship, RELATIONSHIPS, relationshipAncestors } from "./index.js";
 
 export interface Shape {
   id: string;
@@ -43,8 +43,9 @@ const isTrusted = (x: { status: string }) => TRUSTED.has(x.status);
 
 export interface ShapeResult { shape: string; severity: Shape["severity"]; focus: number; violations: number; examples: string[] }
 
-/** Check every shape against the trusted part of a graph. */
-export function checkShapes(g: WorkspaceGraph, list: Shape[] = shapes()): ShapeResult[] {
+/** Check every shape against the trusted part of a graph; with no list given, the ontology's signatures too. */
+export function checkShapes(g: WorkspaceGraph, custom?: Shape[]): ShapeResult[] {
+  const list = custom ?? shapes();
   const nodes = g.nodes().filter((n) => n.kind !== "external");
   const res: ShapeResult[] = [];
   for (const s of list) {
@@ -61,5 +62,42 @@ export function checkShapes(g: WorkspaceGraph, list: Shape[] = shapes()): ShapeR
     }
     res.push({ shape: s.id, severity: s.severity, focus: focus.length, violations, examples });
   }
+  if (!custom) res.push(...checkSignatures(g));
   return res;
+}
+
+/**
+ * The ontology's signatures checked on the trusted graph (PG-086), one result per violated declaration: an edge whose
+ * source or target kind its relationship type does not allow (`domain:` / `range:`, the rdfs:domain / rdfs:range of the
+ * export), a label on a node kind its concept does not apply to (`applies-to:`), and an edge from a node to itself of
+ * an irreflexive type (`irreflexive:`). Either the classifier is wrong or the ontology does not describe real code:
+ * both are worth knowing, and neither was visible before (enum cases referencing types: 152 corpus edges).
+ */
+export function checkSignatures(g: WorkspaceGraph): ShapeResult[] {
+  const acc = new Map<string, ShapeResult>();
+  const hit = (shape: string, severity: Shape["severity"], example: string) => {
+    const r = acc.get(shape) ?? acc.set(shape, { shape, severity, focus: 0, violations: 0, examples: [] }).get(shape)!;
+    r.violations++;
+    if (r.examples.length < 5) r.examples.push(example);
+  };
+  const focus = new Map<string, number>();
+  const kindOf = (id: string) => g.node(id)?.kind as ArtifactKind | undefined;
+  for (const n of g.nodes()) for (const l of n.labels) {
+    if (!isTrusted(l)) continue;
+    const c = concept(l.label);
+    focus.set(`applies-to:${l.label}`, (focus.get(`applies-to:${l.label}`) ?? 0) + 1);
+    if (c && !c.appliesTo.includes(n.kind as ArtifactKind)) hit(`applies-to:${l.label}`, "warning", `${n.id} (${n.kind})`);
+  }
+  for (const e of g.edges()) {
+    if (!isTrusted(e)) continue;
+    const r = relationship(e.type);
+    if (!r) continue;
+    for (const k of ["domain", "range", "irreflexive"]) focus.set(`${k}:${e.type}`, (focus.get(`${k}:${e.type}`) ?? 0) + 1);
+    const sk = kindOf(e.source), tk = kindOf(e.target);
+    if (sk && !r.source.kinds.includes(sk)) hit(`domain:${e.type}`, "warning", `${e.id} (${sk})`);
+    if (tk && !r.target.kinds.includes(tk)) hit(`range:${e.type}`, "warning", `${e.id} (${tk})`);
+    if (e.source === e.target && axiomsOf(e.type)?.irreflexive) hit(`irreflexive:${e.type}`, "violation", e.id);
+  }
+  for (const r of acc.values()) r.focus = focus.get(r.shape) ?? 0;
+  return [...acc.values()].sort((a, b) => a.shape.localeCompare(b.shape));
 }

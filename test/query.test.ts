@@ -65,3 +65,22 @@ describe("application view identity (PG-085)", () => {
     expect(pushes.map((x) => x.id)).toEqual(["t:M/A|ios.uikit.push|t:M/B"]);
   });
 });
+
+describe("ontology signatures on a graph (PG-086)", () => {
+  it("reports edges outside their type's domain or range, labels on kinds they do not apply to, and irreflexive self-loops", async () => {
+    const { WorkspaceGraph } = await import("../src/graph/workspace-graph.js");
+    const { checkSignatures, checkShapes } = await import("../src/ontology/shapes.js");
+    const g = new WorkspaceGraph();
+    const lab = (label: string) => ({ label, layer: "L1.language" as const, status: "single" as const, confidence: 1, classifiers: ["t"] });
+    g.addNode({ id: "t:M/A", kind: "type", name: "A", labels: [lab("swift.class")] } as never);
+    g.addNode({ id: "e:M/A#x", kind: "enum-case", name: "x", labels: [lab("swift.property")] } as never);
+    const edge = (source: string, type: string, target: string) => ({ id: `${source}|${type}|${target}`, type, source, target, status: "single" as const, confidence: 1, classifiers: ["t"] });
+    g.addEdge(edge("e:M/A#x", "fs.contains", "t:M/A"));
+    g.addEdge(edge("t:M/A", "lang.inherits", "t:M/A"));
+    const res = Object.fromEntries(checkSignatures(g).map((r) => [r.shape, r]));
+    expect(Object.keys(res).sort()).toEqual(["applies-to:swift.property", "domain:fs.contains", "irreflexive:lang.inherits", "range:fs.contains"]);
+    expect(res["irreflexive:lang.inherits"]!.severity).toBe("violation");
+    expect(checkShapes(g).some((r) => r.shape === "domain:fs.contains")).toBe(true);
+    expect(checkShapes(g, []).length).toBe(0); // an explicit list checks only that list
+  });
+});
