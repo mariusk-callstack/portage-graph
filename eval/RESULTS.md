@@ -8,6 +8,48 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Knowledge-graph design alignment, token budgets and recall round (2026-12-02)
+
+The round checked the library against the design deck (`research/Portage-Knowledge-Graph-Notes.pdf`), with the AI token budget as the priority, and did the open items of the last round. Library at `d1fb27d`; baseline = the library at `0a59f05`, rebuilt the same way at the start of the round (`research/Discovery 6/archive/baseline-0a59f05`).
+
+**Design deck vs library.** Already in place: typed property multigraph; six dimensions with per-classification confidence; platform graphs with a derived unified graph; independent analyzers reconciled with conflicts kept; namespaced, stable, position-free ids; secondary indexes; Zod contract with JSON Schemas; NDJSON snapshots; revisioned deltas; typed traversal; a token-budgeted context with an uncertainty section. Gaps found and closed: the budget was not hard (below), only the context had a budget, the context had one task, could not page and always said "behavior: unknown", there was no workspace overview, deltas were not small, revisions were not checked, there was no real-repository benchmark, and provenance was not in PROV-O terms. Out of scope by design: React Native / Expo packs (this library is the iOS pack); canonical concept nodes (approach B), since cross-platform `corresponds-to` already exists and no concept yet spans several artifacts.
+
+**Token budget (PG-015 … PG-017, PG-074).** Measured with o200k_base, cl100k_base and the public Anthropic tokenizer:
+
+| | Before | After |
+|---|---|---|
+| Real tokens of a "1,000-token" context | up to 1,310 (characters / 4 under-counts 899 of 957 strings, by up to 40%) | the estimate never under-counts (lowest ratio 1.065, median 1.27) |
+| MCP answers with a token budget | context only (neighbors depth 2: median 30k, max 39k tokens; Claude Code refuses > 25k) | every tool (`budget`, default 4,000; `truncated`, `offset` paging) |
+| Answers over budget, six apps, budgets 300–16,000 (whole JSON answer) | — | 0 of 912, by all three tokenizers |
+| Nodes shown in a 1,000-token context | 8.0 | 9.8 (no implied or duplicate labels, uncertainty grouped) |
+
+New: task contexts (`migrate`, `impact` incoming, `understand` both ways), several foci sharing one budget, paging by `offset`, the focus's static behaviour, syntax-only facts marked; `overview` (a budgeted map of the workspace); `match` path-pattern queries (PG-072). Reproduce: `npx tsx eval/budget.ts out.jsonl <graph.ndjson>…` then `python3 eval/tokens.py out.jsonl` (needs tiktoken).
+
+**Runtime on real graphs (PG-019, `eval/bench.ts`).** Signal 95k nodes / 305k edges: 237 MB snapshot, 1.0 s load, 454 MB heap, typed two-hop query 2.5 µs median (p95 19 µs), context 0.07 ms. Home Assistant 80k / 250k: 464 MB, 2.4 µs, 0.22 ms. About 1.7× the deck's synthetic graph, because real nodes carry claims and evidence. **Deltas (PG-018):** adding one function to NetNewsWire gave a 24 MB delta touching 6,690 nodes and 28,418 edges (insertion-numbered claim ids, unsorted labels); now 1,989 bytes. Deltas apply only at their revision (PG-070).
+
+**45-project corpus** (all 45 rebuilt; 0 build failures; same truth for both):
+
+| Category | Baseline | Final |
+|---|---|---|
+| Back navigation → back edge | 209 / 328 | **234 / 328** |
+| Delegate wiring → delegate edge | 484 / 552 | **542 / 552** |
+| Navigation calls → edge | 518 / 583 | **526 / 583** |
+| I/O → I/O edge | 943 / 948 | 944 / 948 |
+| UIKit views | 713 / 715 | 712 / 715 |
+| All items | 76,914 / 77,265 | **77,005 / 77,265** (macro-average 0.9943 → 0.9958) |
+
+The one category that went down is right: Chanify's macOS `CHFormHeaderView` is declared `: UICollectionReusableView`, which `CHUI.h` `#define`s to `NSView` for the macOS target that compiles it (PG-033); the text-scan truth reads it as UIKit. Trusted edges +27,221 / −2,383: the losses are syntax-only edges replaced by index edges in the nine projects with new indexes, architecture-dependency edges to generated code (SwiftGen `L10n`, a generated icon catalog: no role by definition, PG-060), containers now resolved to the controller they wrap (PG-034), notification names joined on their value (PG-061), misowned macro members (PG-075) and wrong Info.plist roots (PG-079). None was lost for a wrong reason, so no fix was removed.
+
+**Held-out set** (12 never-tuned projects; fresh `prepare` with this round's prepare, then the final library; truth frozen): 36,808 → **36,831 / 37,108** (macro-average 0.9898 → 0.9905; every project the same or higher). Back navigation 61 → 69 / 173, navigation 192 → 194 / 274, delegate wiring 127 → 140 / 144; nothing lower. The first held-out run found a crash (Habitica, def-use on an argument with no chain); fixed from the stack trace without reading the held-out source, and a classifier that throws now loses only its own claims (PG-080 / PG-081).
+
+**Index coverage and build setup (PG-040 … PG-048).** Swift files indexed: ResearchKit 69 → 306 / 318, TCA 67 → 194 / 318, Alamofire 47 → 92 / 96, MessageKit 99 → 133 / 135, Kingfisher 110 → 139 / 149, Critical Maps 135 → 166 / 169 (test plans indexed with their tests; up to 8 more schemes into the same store). `prepare` runs `pod install`, `xcodegen` / `tuist generate` and template copies (Bark, Basic-Car-Maintenance from fresh downloads). Kickstarter's peak memory 3.71 → 2.32 GB (the peak was snapshot writing, now streamed in 1 MB chunks), Chanify 4.44 → 0.49 GB.
+
+**Runtime traces (T14, PG-050).** A logging dylib injected on the simulator plus a generic XCUITest crawler (`research/runtime-traces`) traced 7 corpus apps. Of 39 observed transitions the graph explains 24 (0.62), the same before and after this round; misses are split-view columns collapsed into pushes on iPhone (static: hosted columns, not navigation calls), SwiftUI pushes from list rows, and Go Cycling's context-menu presents. The `ios.runtime.trace` classifier is designed (README) but not built.
+
+**Precision audit of what the round added** (`eval/audit.py sample-gained`; 355 trusted items the baseline lacks, 10 per new type, seed 20261202; two judges of different families, blind to confidence and classifiers, each item with its type's ontology definition): raw agreement 0.97, **Cohen's kappa 0.87**, 9 disagreements adjudicated by definition, none to a human. Every new navigation, back-navigation, delegate, notification, KVO, swizzling, selector-call and concurrency type (async, awaits, main actor, nonisolated, tasks, unchecked Sendable) scored 10/10 or all-of-pool right. Overall 315 / 355 right (0.89, unweighted over strata). The wrong ones were fixed and rebuilt: misowned `@Reducer` macro members (Sendable 2/10, PG-075), Swift labels on Objective-C classes (objc-exposed 1/5, PG-076), C-helper and `if let` swizzle sites (dynamic-reference 8/10, PG-077), watchOS / iOS same-named classes (PG-078), test bundles, other modules' scene delegates and tvOS storyboards as Info.plist roots (6/10 and 7/10, PG-079), presenters as services (3/9, PG-082), nested types as unreachable (3/8, PG-083). Left: a loading HUD presented over full screen is labelled a screen (1 item), and web-socket value types named in tests count as network use (3 items, `URLSessionWebSocketTask.Message` is recorded as the outer API type).
+
+**Not done, and why.** Streaming the index per file (no longer the memory peak; it changes the cross-file USR joins); inline-content presentations (need a new anonymous-screen node kind, ARCHITECTURE §12); switch-dispatch wrapper cases as screens (changes labels corpus-wide); the `ios.runtime.trace` classifier (designed); a learned label model (still too little judged data); calibration of more cells (this audit stratified by new type, 10 per cell, under the 50-item threshold).
+
 ## Precision audit, held-out set and calibration (2026-12-01)
 
 **Precision audit (PG-004).** `eval/audit.py` sampled 211 trusted items from the 45-project corpus run (seed 20261201, library at 8bb21d5) in 11 strata. Two model judges of different families (Opus, Sonnet), each blind to the other and to the graph's confidence and classifiers, judged every item from the source with one brief that quotes the ontology's definitions. Raw agreement 0.96, **Cohen's kappa 0.79**. All 8 disagreements were TCA `@ObservableState` types: the brief paraphrased `ios.observation.observable` as "@Observable" while the ontology's definition includes `@ObservableState`; adjudicated right against the definition (the macro synthesises `Observation.Observable`, tca ObservableStateMacro.swift:616) and the brief now quotes the definition. No item was unsure, so none went to a human.
