@@ -9,6 +9,13 @@ const c = (classifier: string, group: string, polarity: Claim["polarity"], confi
   ({ id: `c${++n}`, fact: F, classifier, group, polarity, confidence, evidence: [], ...extra });
 
 describe("reconcileFact", () => {
+  it("engineers who contradict each other leave the fact disputed, in either order (PG-091)", () => {
+    for (const order of [["affirm", "deny"], ["deny", "affirm"]] as const) {
+      const f = reconcileFact([c("ios.arch.screens", "rules", "affirm", 0.8), ...order.map((p) => c("human.assert", "human", p, 1))])!;
+      expect(f.status).toBe("disputed");
+      expect(f.reason).toMatch(/engineers disagree/);
+    }
+  });
   it("one source is single", () => {
     expect(reconcileFact([c("a", "g1", "affirm", 0.8)])!.status).toBe("single");
   });

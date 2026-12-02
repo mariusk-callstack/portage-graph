@@ -1,6 +1,7 @@
 // Reconciliation: claims → findings, deterministically. The policy (named `contested` in discovery 4):
 //
-//   1. An engineer's claim wins. Everyone else's is listed as overridden.
+//   1. An engineer's claim wins. Everyone else's is listed as overridden. Engineers who contradict each other leave
+//      the fact disputed (escalated), whatever order their decisions were read in.
 //   2. Claims are collapsed per correlation group first: agreement inside one group counts once (all syntax rules read
 //      one parse; three samples of one model are one opinion). Within a group the strongest claim speaks; a group whose
 //      members contradict each other speaks with its strongest side only if it leads by the margin, else abstains.
@@ -77,6 +78,13 @@ export function reconcileFact(claims: Claim[]): Finding | undefined {
 
   // 1. engineer
   const human = claims.filter((c) => c.group === "human" && c.polarity !== "unknown");
+  // engineers who contradict each other settle nothing: which decision was read last is not a reason (PG-091)
+  if (new Set(human.map((c) => c.polarity)).size > 1) {
+    return {
+      key, fact, status: "disputed", confidence: 0.5, support: ids(aff), against: ids(den), groups: ["human"], attrs: mergeAttrs(aff),
+      reason: `engineers disagree: ${human.map((c) => `${c.polarity}${c.evidence[0]?.note ? ` (${c.evidence[0].note})` : ""}`).join(" vs ")}`,
+    };
+  }
   if (human.length) {
     const h = human[human.length - 1]!;
     const side = claims.filter((c) => c.polarity === h.polarity), other = claims.filter((c) => c.polarity !== h.polarity && c.polarity !== "unknown");

@@ -556,3 +556,23 @@ describe("incremental builds", () => {
     } finally { rmSync(dir, { recursive: true, force: true }); }
   }, 300_000);
 });
+
+describe("engineer decisions (PG-091)", () => {
+  it("a mistyped decision is skipped and logged, the others apply; contradicting decisions leave the fact disputed", async () => {
+    const logs: string[] = [];
+    const scr = "t:MiniApp/AboutScreenController";
+    const res = await build(ROOT, {
+      out: false, log: (m) => logs.push(m),
+      decisions: [
+        { subject: scr, label: "app.screeen" },
+        { subject: scr, type: "app.no-such", object: scr },
+        { subject: scr, label: "app.screen", polarity: "deny", note: "a sheet" },
+        { subject: scr, label: "app.screen", polarity: "affirm", note: "a screen" },
+      ],
+    });
+    expect(logs.filter((m) => /decision skipped/.test(m))).toHaveLength(2);
+    const f = res.store.finding({ kind: "label", subject: scr, label: "app.screen" })!;
+    expect([f.status, f.reason]).toEqual(["disputed", "engineers disagree: deny (a sheet) vs affirm (a screen)"]);
+    expect(res.escalations.some((e) => e.key === f.key)).toBe(true);
+  }, 300_000);
+});

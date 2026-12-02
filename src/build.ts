@@ -119,6 +119,11 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
     run(ctx) {
       for (const d of decisions) {
         if (!nodes.has(d.subject)) { log(`decision skipped (unknown node ${d.subject})`); continue; }
+        // one mistyped decision must not stop the build (it used to throw): it is skipped and said so (PG-091)
+        if (d.label && !isConcept(d.label)) { log(`decision skipped (unknown label ${d.label} on ${d.subject})`); continue; }
+        if (!d.label && d.type && !isRelationship(d.type)) { log(`decision skipped (unknown relationship ${d.type} from ${d.subject})`); continue; }
+        if (!d.label && d.type && d.object && !nodes.has(d.object)) { log(`decision skipped (unknown node ${d.object})`); continue; }
+        if (!d.label && !(d.type && d.object)) { log(`decision skipped (${d.subject}: neither a label nor a relationship type and object)`); continue; }
         const e = [{ construct: "engineer decision", ...(d.note ? { note: d.note } : {}) }];
         if (d.label) ctx.label(d.subject, d.label, 1, e, { polarity: d.polarity ?? "affirm" });
         else if (d.type && d.object && nodes.has(d.object)) {
