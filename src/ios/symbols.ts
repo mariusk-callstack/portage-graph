@@ -14,7 +14,7 @@ import { externalType, guessModule } from "./frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, usrKey, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
 import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
-import { fileTargetIds, macOnlyFile, type ProjectFacts } from "./project/project.js";
+import { fileTargetIds, otherPlatformOnlyFile, type ProjectFacts } from "./project/project.js";
 import { isTypeDecl, type SAttr, type SDecl, type SFile } from "./syntax/types.js";
 
 export type DeclKind = "class" | "struct" | "enum" | "protocol" | "actor" | "typealias";
@@ -309,7 +309,7 @@ export class SymbolTable {
       if (objcs.length > 1) {
         // the header, preferring one a target compiles for a platform other than macOS (a macOS-only declaration of the
         // same name is AppKit code), then one outside test folders
-        const rank = (t: TypeSym) => (t.file.endsWith(".h") ? 0 : 8) + (macOnlyFile(this.project, t.file) ? 4 : 0) + (fileTargetIds(this.project, t.file).length ? 0 : 2) + (/(^|\/)Tests?\//.test(t.file) ? 1 : 0);
+        const rank = (t: TypeSym) => (t.file.endsWith(".h") ? 0 : 8) + (otherPlatformOnlyFile(this.project, t.file) ? 4 : 0) + (fileTargetIds(this.project, t.file).length ? 0 : 2) + (/(^|\/)Tests?\//.test(t.file) ? 1 : 0);
         const keep = objcs.reduce((a, b) => (rank(b) < rank(a) ? b : a));
         for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); }
         objcs.splice(0, objcs.length, keep);
@@ -797,8 +797,20 @@ export class SymbolTable {
           how = `implicit member on ${t.name}'s ${macro} attribute line`;
         }
         if (!macro) continue;
+        // the owner is where the USR nests the symbol, not the innermost type around the reported line: a member macro on
+        // an outer type (@Reducer on NavigateAndLoad) reports what it generates inside a nested type (Action.AllCasePaths)
+        // on the outer type's attribute line. A USR nesting no project type of this file matches is not guessed.
+        const nest = usrNesting(o.usr);
+        let owner = innermostType(o.line);
+        if (nest && nest.length > 1) {
+          const parent = nest.slice(0, -1).join(".");
+          if (!owner || !(owner.q === parent || owner.q.endsWith(`.${parent}`))) {
+            const fits = (t: TypeSym) => t.module === module && (t.q === parent || t.q.endsWith(`.${parent}`));
+            owner = typesHere.find((t) => t.q === parent || t.q.endsWith(`.${parent}`)) ?? this.types.find(fits) ?? this.generatedTypes.find(fits);
+            if (!owner) continue;
+          }
+        }
         seen.add(o.usr);
-        const owner = innermostType(o.line);
         const source = innermostDecl(o.line) ?? `file:${file}`;
         const qBase = owner ? `${owner.q}.` : "";
         const name = attached || free ? `$${macro.slice(1)}.${readable}(${source.split(/[#/]/).pop()})` : readable;
@@ -911,4 +923,32 @@ export class SymbolTable {
 
   /** Walk project supertypes (resolved by syntax) of a type, transitively. Used where the index is absent. */
   isProjectType(id: string): boolean { return this.typeById.has(id); }
+}
+
+/**
+ * The nesting names of a Swift USR for a declaration in a type (`s:15NavigateAndLoadV6ActionO12AllCasePathsV` →
+ * NavigateAndLoad, Action, AllCasePaths): identifiers each followed by an entity kind (V struct, C class, O enum, P
+ * protocol, a typealias, v var, F / f function). A leading identifier followed by another identifier is the module and
+ * is left out. Undefined when the USR is not of that simple shape (operators, generics, local or private contexts).
+ */
+export function usrNesting(usr: string): string[] | undefined {
+  if (!usr.startsWith("s:")) return undefined;
+  const out: string[] = [];
+  let i = 2;
+  while (i < usr.length) {
+    const m = /^(\d+)/.exec(usr.slice(i));
+    if (!m) break;
+    const n = Number(m[1]); i += m[1]!.length;
+    const name = usr.slice(i, i + n); i += n;
+    if (name.length !== n) return undefined;
+    // a private (file-scoped) entity: its name is followed by the file's discriminator, `33_<32 hex>LL`
+    const priv = /^(\d+)(_[0-9A-F]+)LL/.exec(usr.slice(i));
+    if (priv && priv[2]!.length === Number(priv[1])) i += priv[0].length;
+    const k = usr[i];
+    if (k && /[VCOPa]/.test(k)) { out.push(name); i++; continue; }
+    if (k && /\d/.test(k)) { if (out.length) return undefined; continue; } // the module name
+    out.push(name);
+    break;
+  }
+  return out.length ? out : undefined;
 }

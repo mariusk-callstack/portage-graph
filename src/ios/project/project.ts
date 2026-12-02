@@ -224,6 +224,14 @@ export function macOnlyFile(p: ProjectFacts, file: string): boolean {
   const ids = fileTargetIds(p, file);
   return ids.length > 0 && ids.every((id) => p.targets.find((t) => t.id === id)?.sdk === "macosx");
 }
+/**
+ * A file only targets of another Apple platform compile (macOS, watchOS, tvOS, visionOS): a same-named declaration in
+ * iOS code is the one iOS code means (precision audit: chanify's iOS cell resolved CHLogic to the watchOS header).
+ */
+export function otherPlatformOnlyFile(p: ProjectFacts, file: string): boolean {
+  const ids = fileTargetIds(p, file);
+  return ids.length > 0 && ids.every((id) => { const sdk = p.targets.find((t) => t.id === id)?.sdk; return !!sdk && !/^iphone/.test(sdk); });
+}
 /** Targets compiling a file; a header takes its implementation file's. */
 export function fileTargetIds(p: ProjectFacts, file: string): string[] {
   return p.fileTargets.get(file) ?? (/\.h$/.test(file) ? p.fileTargets.get(file.replace(/\.h$/, ".m")) ?? p.fileTargets.get(file.replace(/\.h$/, ".mm")) : undefined) ?? [];
