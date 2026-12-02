@@ -21,7 +21,7 @@ export function parseGlobalId(g: string): { workspace: string; id: string } | un
   return i > 0 && i < s.length - 1 ? { workspace: s.slice(0, i), id: s.slice(i + 1) } : undefined;
 }
 
-export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; /** increases by one with every snapshot written to the same place */ revision: number; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
+export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; /** ontologyDigest() of the vocabulary the graph was built with */ ontologyDigest?: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; /** increases by one with every snapshot written to the same place */ revision: number; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
 
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;

@@ -115,3 +115,12 @@ describe("overrides and protocol witnesses are distinct relationships (PG-089)",
     expect(classifierSpec("swift.index.relations")!.completeFor!.facts).toEqual(expect.arrayContaining(["lang.overrides", "lang.implements-requirement"]));
   });
 });
+
+describe("ontology versioning (PG-093)", () => {
+  it("the vocabulary's digest is pinned to ONTOLOGY_VERSION: changing the vocabulary means bumping the version", async () => {
+    const { ontologyDigest, ONTOLOGY_VERSION } = await import("../src/ontology/index.js");
+    // when this fails after an ontology change: bump ONTOLOGY_VERSION (major: removed or changed meaning; minor: added or
+    // widened), say why in its comment, and pin the new digest here
+    expect({ [ONTOLOGY_VERSION]: ontologyDigest() }).toEqual({ "1.1.0": "9d3eb18e8e50a19b" });
+  });
+});

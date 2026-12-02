@@ -195,7 +195,7 @@ export function createViewerApi(src: ViewerSource): ViewerApi {
       const roots = ["workspace:.", ...base.ofKind("project").map((n) => n.id), ...base.ofKind("target").map((n) => n.id)].filter((id) => g.node(id)).map((id) => brief(g.node(id)!));
       const h = src.header;
       return {
-        header: { workspace: h.workspace, revision: h.revision, root: h.root, createdAt: h.createdAt, platforms: h.platforms, ontologyVersion: h.ontologyVersion, ...(h.unsupported ? { unsupported: h.unsupported } : {}), kind: h.stats["projectKind"] ?? h.stats["kind"] },
+        header: { workspace: h.workspace, revision: h.revision, root: h.root, createdAt: h.createdAt, platforms: h.platforms, ontologyVersion: h.ontologyVersion, ...(h.ontologyDigest ? { ontologyDigest: h.ontologyDigest } : {}), ...(h.unsupported ? { unsupported: h.unsupported } : {}), kind: h.stats["projectKind"] ?? h.stats["kind"] },
         view, tests, nodes: g.order, edges: g.size, kinds, disputedLabels,
         labels: [...labels.values()].sort((a, b) => LAYER_RANK[b.layer] - LAYER_RANK[a.layer] || b.count - a.count),
         edgeTypes: [...types.values()].sort((a, b) => LAYER_RANK[b.layer ?? "L0.filesystem"] - LAYER_RANK[a.layer ?? "L0.filesystem"] || b.count - a.count),

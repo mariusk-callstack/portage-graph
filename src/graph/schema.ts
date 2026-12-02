@@ -57,7 +57,7 @@ export const MaterialEdgeSchema = z.object({
 });
 
 export const SnapshotHeaderSchema = z.object({
-  format: z.literal("portage-graph/1"), ontologyVersion: z.string(), createdAt: z.string(), root: z.string(), workspace: z.string(), revision: z.number().int().positive(),
+  format: z.literal("portage-graph/1"), ontologyVersion: z.string(), ontologyDigest: z.string().optional(), createdAt: z.string(), root: z.string(), workspace: z.string(), revision: z.number().int().positive(),
   platforms: z.array(z.string()), unsupported: z.array(z.object({ id: z.string(), name: z.string(), evidence: z.string() })).optional(), stats: Attrs,
 });
 /**

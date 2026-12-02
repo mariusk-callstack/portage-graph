@@ -11,7 +11,7 @@ import { ids, NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
 import { gunzipSync, gzipSync } from "node:zlib";
 import { basisOf } from "./classifiers/catalog.js";
-import { classifierSpec, familyOf, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
+import { classifierSpec, familyOf, labelDisplay, concept, isConcept, isRelationship, isRuntimeRelationship, ONTOLOGY_VERSION, ontologyDigest, RELATIONSHIP_MAPPINGS, unifiedRelationship, validateOntology } from "./ontology/index.js";
 import type { PlatformId } from "./ontology/types.js";
 import { bindFacts, type PackOptions, type PlatformPack } from "./platform/pack.js";
 import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
@@ -191,7 +191,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const shapeResults = checkShapes(graph);
   for (const r of shapeResults) if (r.violations && r.severity !== "info") log(`shape ${r.shape} (${r.severity}): ${r.violations} of ${r.focus} nodes, e.g. ${r.examples.slice(0, 3).join(", ")}`);
   const header: SnapshotHeader = {
-    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
+    format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, ontologyDigest: ontologyDigest(), createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
     stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };

@@ -1,5 +1,6 @@
 // The ontology registry: lookups, ancestor closures, and validation. Validation is run by tests and by every build
 // (a build refuses to publish a graph with an undeclared label or relationship type).
+import { createHash } from "node:crypto";
 import { CLASSIFIERS, type ClassifierSpec } from "../classifiers/catalog.js";
 import { L0_CONCEPTS } from "./concepts/l0-filesystem.js";
 import { L1_CONCEPTS } from "./concepts/l1-language.js";
@@ -13,7 +14,12 @@ import { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 export * from "./types.js";
 export { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
 
-export const ONTOLOGY_VERSION = "1.0.0";
+/**
+ * Semantic version of the vocabulary: major when a label or relationship is removed or changes meaning, minor when one
+ * is added or widened. test/ontology.test.ts pins it to ontologyDigest(), so the vocabulary cannot change without it.
+ * 1.1.0: lang.implements-requirement; enum cases as sources of references, reads and dependencies (PG-088, PG-089).
+ */
+export const ONTOLOGY_VERSION = "1.1.0";
 
 export const CONCEPTS: Concept[] = [...L0_CONCEPTS, ...L1_CONCEPTS, ...L2_CONCEPTS, ...L3_CONCEPTS, ...L4_CONCEPTS];
 
@@ -181,6 +187,21 @@ export function extendOntology(o: PlatformOntology): () => void {
   const errors = validateOntology().filter((i) => i.severity === "error");
   if (errors.length) { apply(false); throw new Error(`ontology of ${p} rejected: ${errors.map((i) => `${i.where}: ${i.message}`).join("; ")}`); }
   return () => apply(false);
+}
+/**
+ * A digest of the vocabulary's machine-readable structure (ids, layers, scopes, hierarchy, exclusions, kinds, endpoints,
+ * axioms, identity, unification rules): what a reader's reasoning depends on, not the wording of definitions. Written
+ * in every snapshot header, so a graph built with another vocabulary is recognisable even when the version was not
+ * bumped, and a registered platform's vocabulary changes it.
+ */
+export function ontologyDigest(): string {
+  const sorted = <T extends { id: string }>(xs: T[]) => [...xs].sort((a, b) => a.id.localeCompare(b.id));
+  const body = JSON.stringify({
+    c: sorted(CONCEPTS).map((c) => [c.id, c.layer, c.scope, c.dimension ?? "", [...c.parents].sort(), [...(c.excludes ?? [])].sort(), [...c.appliesTo].sort(), rigidityOf(c.id), !!c.proposed]),
+    r: sorted(RELATIONSHIPS).map((r) => [r.id, r.layer, r.scope, r.parent ?? "", [...r.source.kinds].sort(), [...r.target.kinds].sort(), familyOf(r.id) ?? "", axiomsOf(r.id) ?? {}, [...(r.identity ?? [])].sort(), !!r.runtime, r.onlyWhen ? 1 : 0, !!r.proposed]),
+    u: sorted(UNIFICATION_RULES).map((u) => [u.id, u.target, [...u.from].sort(), u.ceiling, !!u.exact]),
+  });
+  return createHash("sha256").update(body).digest("hex").slice(0, 16);
 }
 /** A label as written: `swiftui:View`, `StateHolder`. */
 export function labelDisplay(id: string): string { const c = conceptById.get(id); return c ? displayOfConcept(c) : id; }
