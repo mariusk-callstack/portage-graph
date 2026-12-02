@@ -48,3 +48,20 @@ describe("path-pattern queries", () => {
     }
   });
 });
+
+describe("application view identity (PG-085)", () => {
+  it("a member's edge lifted to its type and the type's own edge to the same target are one edge", async () => {
+    const { WorkspaceGraph } = await import("../src/graph/workspace-graph.js");
+    const g = new WorkspaceGraph();
+    const lab = (label: string, layer: "L4.application" | "L1.language") => ({ label, layer, status: "single" as const, confidence: 0.9, classifiers: ["t"] });
+    g.addNode({ id: "t:M/A", kind: "type", name: "A", labels: [lab("app.screen", "L4.application")] } as never);
+    g.addNode({ id: "t:M/B", kind: "type", name: "B", labels: [lab("app.screen", "L4.application")] } as never);
+    g.addNode({ id: "f:M/A#go()", kind: "function", name: "go()", labels: [lab("swift.method", "L1.language")] } as never);
+    const e = (source: string) => ({ id: `${source}|ios.uikit.push|t:M/B`, type: "ios.uikit.push", source, target: "t:M/B", status: "single" as const, confidence: 0.9, classifiers: ["t"] });
+    g.addEdge({ id: "t:M/A|lang.has-member|f:M/A#go()", type: "lang.has-member", source: "t:M/A", target: "f:M/A#go()", status: "single", confidence: 1, classifiers: ["t"] });
+    g.addEdge(e("t:M/A")); g.addEdge(e("f:M/A#go()"));
+    const app = g.view("application");
+    const pushes = app.edges().filter((x) => x.type === "ios.uikit.push");
+    expect(pushes.map((x) => x.id)).toEqual(["t:M/A|ios.uikit.push|t:M/B"]);
+  });
+});
