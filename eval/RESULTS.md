@@ -8,6 +8,33 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Ontology-consistency round (2026-12-02, PG-084 … PG-093)
+
+An audit of the graphs' consistency with their own ontology: every declared axiom, endpoint and `appliesTo` checked
+against the 45 corpus graphs, plus the agent-facing views and engineer decisions. Baseline = the library at `55c0518`,
+rebuilt the same way (`research/Discovery 6/archive/base-55c0518`); final = `0c0eeb4` (`archive/final-0c0eeb4`).
+Discovery 7's 20 projects were rebuilt with both libraries as a second, never-tuned set.
+
+| Finding (measured on the baseline) | Fix |
+|---|---|
+| A functional denial was undone by any later edge on the same pair: 1 corpus class kept two trusted superclasses (Bark), 40 more in Nextcloud | PG-084 (store), PG-087 (`@objc(RealmSwiftObject)` resolves to `RealmSwift.Object`: one agreed edge) |
+| Application view: 111 duplicate edges (a lifted member edge and its type's own edge had different ids) | PG-085 |
+| Domain, range, `appliesTo` and `irreflexive` were never checked on built graphs | PG-086 (shapes); found 152 enum-case edges outside their domain → PG-088 |
+| `lang.overrides` meant "overrides" for 16% of its edges: 5,697 of 6,768 point at a protocol requirement | PG-089: `lang.implements-requirement` |
+| No Objective-C project had an override edge (clang records them: SDWebImage 291, IRCCloud 889 sites) | PG-090: +1,601 overrides, +1,509 implementations |
+| 30 of the corpus's 35 disputed edges: `NSObject` class and protocol shared one node, so `: NSObject <NSObject>` disputed the superclass (15 classes) | PG-092: the protocol is `NSObjectProtocol` |
+| Contradicting engineer decisions were settled by file order; one mistyped decision aborted the build | PG-091 |
+| `ontologyVersion` stayed 1.0.0 through 51 new concepts and 45 new relationships | PG-093: vocabulary digest in the header, pinned to the version (now 1.1.0) |
+
+**No regression.** 45-project corpus: 0 categories lower (navigation 526, back navigation 234, delegate wiring 542, I/O
+944, unchanged); Discovery 7: 0 lower; the three evaluation apps: identical score tables. Trusted-edge changes are the
+intended ones: 5,697 overrides relabelled, +7,206 implementations, +1,601 overrides, +15 superclasses and +216
+conformances no longer disputed, 209 references renamed to `NSObjectProtocol`. Checked and left alone (no data for a
+change): context traversal never reached its 2,000-node cap (max 1,077); no node was shown through an untrusted edge
+when a trusted one existed (0 of 22,401); conflicting attribute values among a finding's claims, 11 cases.
+**Left:** 5 `@Test`-generated helpers in Home Assistant carry `swift.property` and `swift.method` on one node (a
+macro-expansion identity merge, reported by the new `applies-to:` shape); Chanify's iOS / watchOS `CHLogic` (known limit).
+
 ## Discovery 7: 20 complex projects never touched (2026-12-02)
 
 10 apps (Element X, Bitwarden, Nextcloud, Damus, Mlem, GoMap, xDrip4iOS, Kodi Remote, Monal, WooCommerce) and 10 SDKs
