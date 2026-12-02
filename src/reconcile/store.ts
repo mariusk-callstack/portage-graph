@@ -133,7 +133,13 @@ export class ClaimStore {
       pairs.add(`${f.subject}|${f.object}`);
     }
     for (const n of nodes) for (const k of this.labelKeysByNode.get(n) ?? []) if (this.constrained.has(k)) recompute(k);
-    for (const p of pairs) for (const k of this.pairKeys(p)) if (this.constrained.has(k)) recompute(k);
+    // a pair touched by any edge (a reference to the losing superclass) recomputes every constrained finding on it,
+    // functional denials included: their subject's functional pass must run again, or the denial is lost (PG-084)
+    for (const p of pairs) for (const k of this.pairKeys(p)) if (this.constrained.has(k)) {
+      recompute(k);
+      const f = this.claims.get(k)?.[0]?.fact;
+      if (f?.kind === "edge" && functional.some((t) => relationshipAncestors(f.type).includes(t))) fsubjects.add(f.subject);
+    }
     for (const n of nodes) this.applyLabelConstraints(n);
     for (const p of pairs) this.applyEdgeConstraints(p);
     for (const sbj of fsubjects) this.applyFunctional(sbj);

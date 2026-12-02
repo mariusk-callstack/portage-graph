@@ -342,6 +342,18 @@ describe("PG-006 relation axioms in reconciliation", () => {
     expect(st2(s, inh("t:A", "t:C"))).toBe("single");
   });
 
+  it("a later edge of another type on the same pair does not undo a functional denial (order independence)", () => {
+    // Bark: the index's base RealmSwiftObject (complete) and syntax's RealmSwift/Object; a reference edge to the losing
+    // target arriving later recomputed the denied superclass and left both trusted
+    const s = new ClaimStore();
+    s.add({ fact: inh("t:A", "x:ext/BaseObjC"), classifier: "swift.index.relations", group: "compiler", polarity: "affirm", confidence: 1, complete: true, evidence: [{ construct: "t" }] });
+    add2(s, inh("t:A", "x:Mod/Base"), "swift.syntax.supertypes", "syntax", "affirm", 0.95);
+    expect(st2(s, inh("t:A", "x:Mod/Base"))).toBe("denied");
+    add2(s, { kind: "edge", subject: "t:A", type: "lang.references", object: "x:Mod/Base" }, "swift.syntax.references", "syntax", "affirm", 0.8);
+    expect(st2(s, inh("t:A", "x:Mod/Base"))).toBe("denied");
+    expect(st2(s, inh("t:A", "x:ext/BaseObjC"))).toBe("single");
+  });
+
   it("a new superclass candidate does not undo the subject's disjointness denials (inherits vs conforms)", () => {
     const s = new ClaimStore();
     const conf: Fact = { kind: "edge", subject: "t:A", type: "lang.conforms", object: "t:B" };
