@@ -96,7 +96,8 @@ export const edgeQuery = (type: string, from?: string, to?: string) => `E|${type
 /** Does one evidence site satisfy a named completeness condition? undefined: no pack judges that site. */
 export type CompletenessCheck = (condition: string, file: string, line?: number) => boolean | undefined;
 
-export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck, completeness?: CompletenessCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]>; completenessDropped: Record<string, number> }> {
+export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck, completeness?: CompletenessCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]>; completenessDropped: Record<string, number>; failed: Record<string, string> }> {
+  const failed: Record<string, string> = {};
   const order = topoSort(classifiers);
   const unordered = orderIssues(classifiers);
   if (unordered.length) throw new ContractViolation(`classifier order: ${unordered.join("; ")}`);
@@ -228,7 +229,15 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       claimsOf: (key) => store.claimsFor(key),
     };
     const t0 = performance.now();
-    await k.run(ctx);
+    // a classifier that throws (a bug, or input it was not written for) loses its own claims, not the whole graph: the
+    // error is logged and recorded (held-out run: one def-use crash on Habitica failed the build). Contract
+    // violations still throw: they are the library's own invariants.
+    try { await k.run(ctx); }
+    catch (e) {
+      if (e instanceof ContractViolation) throw e;
+      failed[k.id] = String((e as Error)?.stack ?? e).split("\n").slice(0, 3).join(" | ").slice(0, 400);
+      log(`  error: ${k.id} failed and was skipped: ${failed[k.id]}`);
+    }
     timings[k.id] = Math.round(performance.now() - t0);
     emitted[k.id] = count;
     reads[k.id] = [...read].sort();
@@ -238,7 +247,7 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     log(`  ${k.id}: ${count} claims, ${timings[k.id]} ms`);
   }
   for (const [id, n] of Object.entries(completenessDropped)) log(`  completeness: ${id} marked ${n} claim(s) complete outside its declared conditions; the mark was dropped`);
-  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads, completenessDropped };
+  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads, completenessDropped, failed };
 }
 
 /** Run-order edges: `after`, plus the reverse of `before`. Ids not in the catalog are errors; known but absent ones (disabled, another pack) are skipped. */

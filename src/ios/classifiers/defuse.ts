@@ -259,7 +259,7 @@ class Eval {
         const n = s.n!;
         if (MAP.has(n)) {
           const fn: SStep[] | undefined = s.cl !== undefined ? [{ k: "clo", cl: s.cl }] : s.a?.[0];
-          return fn ? this.decay(this.fn(file, d, fn, v, line, depth)) : empty();
+          return fn?.length ? this.decay(this.fn(file, d, fn, v, line, depth)) : empty();
         }
         if (n === "merge") { const o = v.t ? empty() : { ids: new Map(v.ids), ext: new Set(v.ext) }; for (const a of s.a ?? []) union(o, this.chain(file, d, a, line, depth + 1), 0.97); return o; }
         if (v.t) {
@@ -275,6 +275,7 @@ class Eval {
   /** What a function value returns when applied to elements `input`. */
   private fn(file: string, d: number, fn: SStep[], input: Val, line: number, depth: number): Val {
     const f = this.f.files.get(file)!;
+    if (!fn.length) return empty(); // an argument the extractor recorded no chain for (held-out run: Habitica crashed here)
     const last = fn[fn.length - 1]!;
     if (fn.length === 1 && last.k === "clo") { const c = last.cl !== undefined ? f.clos?.[last.cl] : undefined; return c ? this.rets(file, c, depth) : empty(); }
     if (last.k === "fnref" || (last.k === "prop" && fn.length === 2 && fn[0]!.k === "type")) {
