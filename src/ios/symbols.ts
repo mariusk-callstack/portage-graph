@@ -516,6 +516,10 @@ export class SymbolTable {
    * the same SDK type identically (the index reports SwiftUI.View as SwiftUICore.View). The real module is an attribute.
    */
   externalId(name: string, module?: string, kind?: string): string {
+    // the Clang importer names an Objective-C protocol that shares its name with a class <Name>Protocol (NSObject →
+    // NSObjectProtocol): one node for the class and the protocol made `: NSObject <NSObject>` both inherit from and
+    // conform to it, and the disjointness axiom disputed the superclass (PG-092)
+    if (kind === "protocol" && externalType(name)?.kind === "class") name = `${name}Protocol`;
     const tableMod = externalType(name)?.module;
     const id = ids.external(tableMod ?? "ext", name);
     if (!this.externals.has(id)) this.externals.set(id, { module: tableMod ?? module ?? guessModule(name), name, ...(kind ? { kind } : {}) });

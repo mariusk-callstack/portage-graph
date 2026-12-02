@@ -160,3 +160,12 @@ describe("deltas: a node whose id changed but whose USR did not is renamed, not 
     expect(matchRenames([n("t:A/Foo", "s:1A3FooV")], [{ ...n("p:A/foo", "s:1A3FooV"), kind: "property" }])).toEqual([]); // another kind is another declaration
   });
 });
+
+describe("external identity of Objective-C protocols named like a class (PG-092)", () => {
+  it("the NSObject protocol is NSObjectProtocol, as Swift imports it; the class keeps its name", async () => {
+    const sym = await table(pkg("public struct S {}\n"));
+    expect(sym.externalId("NSObject", undefined, "class")).toBe("x:ObjectiveC/NSObject");
+    expect(sym.externalId("NSObject", undefined, "protocol")).toBe(sym.externalId("NSObjectProtocol", undefined, "protocol"));
+    expect(sym.externalId("NSCopying", undefined, "protocol")).toBe("x:Foundation/NSCopying"); // no class of that name: unchanged
+  });
+});
