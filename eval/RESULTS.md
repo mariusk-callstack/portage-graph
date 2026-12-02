@@ -8,6 +8,17 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Discovery 7: 20 complex projects never touched (2026-12-02)
+
+10 apps (Element X, Bitwarden, Nextcloud, Damus, Mlem, GoMap, xDrip4iOS, Kodi Remote, Monal, WooCommerce) and 10 SDKs
+(Sentry, RxSwift, Apollo, Texture, Realm, Supabase, PINRemoteImage, CareKit, Eureka, AudioKit), selected by heldout-1's
+criteria and frozen with their truth before any run; fresh clone, clean `.portage`, fresh `prepare`, library `d1fb27d`.
+**135,957 / 136,985 items (99.25%)**, macro-average 0.9913 (Discovery 6: 99.66%, 0.9958); apps 99.30%, SDKs 99.08%.
+Weak: back navigation 248 / 519 (47.8%), navigation 624 / 784 (79.6%), targets 335 / 415 (80.7%). Seven `prepare`
+problems found (XcodeGen spec names, over-eager example `pod install`, `.xcodeproj` built instead of the CocoaPods
+workspace, a scheme from outside the workspace, a dependency's package scheme, an incomplete deployment-target raise, no
+`mint` bootstrap). Full report: `research/Discovery 7/REPORT.md`.
+
 ## Knowledge-graph design alignment, token budgets and recall round (2026-12-02)
 
 The round checked the library against the design deck (`research/Portage-Knowledge-Graph-Notes.pdf`), with the AI token budget as the priority, and did the open items of the last round. Library at `d1fb27d`; baseline = the library at `0a59f05`, rebuilt the same way at the start of the round (`research/Discovery 6/archive/baseline-0a59f05`).
