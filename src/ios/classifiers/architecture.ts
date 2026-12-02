@@ -445,6 +445,10 @@ export const reach: Classifier<IosFacts> = {
     const frameworkEntry = (id: string) => ["swift.main-entry", "ios.swiftui.app", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.extension.principal", "ios.widgetkit.widget-bundle", "ios.widgetkit.widget", "ios.appintents.intent", "ios.appintents.entity", "ios.appintents.shortcuts-provider", "swift.objc-exposed", "ios.swiftui.preview-provider", "ios.xctest.case", "ios.swift-testing.suite", "ios.coredata.managed-object", "ios.swiftui.environment-key", "ios.swiftui.preference-key"].some((l) => ctx.hasLabel(id, l));
     for (const t of sym.types) {
       if (facts.testFiles.has(t.file) || t.declKind === "protocol" || t.declKind === "typealias" || t.parent) continue;
+      // a nested type is reached through its enclosing type, also when it is declared in an extension or a function body
+      // (no `parent` recorded): its uses inside the outer type often have no edge (local types are not indexed)
+      // (precision audit: 5 of 8 new unreachable labels in TCA were nested types used where they are declared)
+      if (t.q.includes(".") && !t.generatedBy) continue;
       const inc = [...(incoming.get(t.id) ?? [])];
       if (inc.length && inc.every(isTestNode)) ctx.label(t.id, "ios.arch.test-only", 0.8, [ev(t.file, t.line, "referenced only from test code", `${inc.length} referrer(s)`)]);
       else if (!inc.length && !frameworkEntry(t.id) && !facts.generatedFiles.has(t.file)) {
@@ -548,7 +552,9 @@ export const dataRoles: Classifier<IosFacts> = {
   },
 };
 
-const NOT_SERVICE_NAME = /(State|Configuration|Config|Options|Style|Model|Factory|Builder|Constants|Theme|Formatter|Transformer|Error|Event|Key|Keys|Item|Entry|Request|Response|Payload|Params|Parameters)$/;
+// Presenter: a VIP / VIPER / MVP presenter turns results into view models for its view, presentation logic, not work
+// for others (precision audit: CleanStore's three presenters were labelled services)
+const NOT_SERVICE_NAME = /(State|Configuration|Config|Options|Style|Model|Factory|Builder|Constants|Theme|Formatter|Transformer|Error|Event|Key|Keys|Item|Entry|Request|Response|Payload|Params|Parameters|Presenter)$/;
 const SDK_BASE_OK = new Set(["NSObject"]);
 
 export const services: Classifier<IosFacts> = {

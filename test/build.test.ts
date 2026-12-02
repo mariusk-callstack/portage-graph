@@ -522,6 +522,10 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(objc.length).toBeGreaterThan(0);
     for (const n of objc) expect(n.labels.some((l) => l.label === "swift.objc-exposed" && l.status !== "denied"), n.id).toBe(false);
   });
+  it("PG-082 a presenter is not a service; PG-083 a type nested through an extension is not unreachable", () => {
+    expect(has("InvoicePresenter", "ios.arch.service")).toBe(false);
+    expect(has("SocketHub.Closed", "ios.arch.unreachable")).toBe(false);
+  });
   it("no classifier failed on the fixture (a failure is skipped in a build, so it must not pass silently here)", () => {
     expect(r.header.stats.classifiersFailed).toBeUndefined();
   });
