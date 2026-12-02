@@ -138,6 +138,21 @@ const APPLE_PREFIX = /^(UI|NS|WK|MK|CL|AV|SK|PH|UN|MF|SF|CN|AS|QL|GK|CB|EK|MC|WC
 const APPLE_UNPREFIXED_DELEGATES = new Set(["DropDelegate"]);
 
 /** Concepts implied by an external type name (with the file's imports for ambiguous names). */
+/**
+ * A Swift framework class the Objective-C runtime knows by an explicit `@objc(<Module><Name>)` name (RealmSwift's
+ * `@objc(RealmSwiftObject) open class Object`): the compiler index names the base class by that runtime name, the
+ * source by its Swift name. Returns the Swift name and its table entry when the runtime name is a table module followed
+ * by a type the table places in that module (PG-087; Bark 1, Nextcloud 40 Realm models).
+ */
+export function objcRuntimeAlias(name: string): { name: string; type: ExternalType } | undefined {
+  if (T[name]) return undefined;
+  for (let i = 1; i < name.length - 1; i++) {
+    const rest = name.slice(i), t = T[rest];
+    if (t && t.module === name.slice(0, i) && /^[A-Z]/.test(rest)) return { name: rest, type: t };
+  }
+  return undefined;
+}
+
 export function externalType(name: string, imports?: ReadonlySet<string>): ExternalType | undefined {
   const t = T[name];
   if (t?.requiresImport && imports && !t.requiresImport.some((m) => imports.has(m))) return undefined;

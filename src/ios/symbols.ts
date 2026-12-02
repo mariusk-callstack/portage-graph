@@ -10,7 +10,7 @@
 // nothing stays external. When a compiler index is present, a reference is resolved by the index occurrence at the
 // same line:col first; syntax resolution answers only where the index has nothing (it never denies).
 import { ids } from "../model/nodes.js";
-import { externalType, guessModule } from "./frameworks.js";
+import { externalType, guessModule, objcRuntimeAlias } from "./frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, usrKey, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
 import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
@@ -868,6 +868,9 @@ export class SymbolTable {
     if (!TYPE_SYMBOL_KINDS.has(kind)) return undefined;
     const mod = usrModule(usr);
     if (mod && this.projectModules.has(mod)) return undefined; // a project symbol we failed to match: do not invent an external
+    // an Objective-C runtime name of a Swift framework class (c:objc(cs)RealmSwiftObject) is that class
+    const alias = usr.startsWith("c:objc(") ? objcRuntimeAlias(name) : undefined;
+    if (alias) return { id: this.externalId(alias.name, alias.type.module, kind === "protocol" ? "protocol" : "class"), external: true, confidence: 1, via: "index" };
     const ext = externalType(name);
     return { id: this.externalId(name, mod ?? ext?.module, kind === "protocol" ? "protocol" : kind === "class" ? "class" : kind), external: true, confidence: 1, via: "index" };
   }
