@@ -902,8 +902,10 @@ export class SymbolTable {
   }
 
   // ---------------------------------------------------------------- members
-  /** Is the member a requirement of a protocol (its owner is a protocol; an Objective-C protocol method's USR says (pl))? */
+  /** Is the member a requirement of a protocol (an Objective-C USR says (pl); otherwise its owner is a protocol)? */
   isRequirement(member: string, usr?: string): boolean {
+    // an Objective-C USR names its container's kind; a class and a protocol may share a name (Mantle's MTLModel)
+    if (usr?.startsWith("c:objc(")) return usr.startsWith("c:objc(pl)");
     const owner = this.memberById.get(member)?.owner;
     const t = owner ? this.typeById.get(owner) : undefined;
     if (t) return t.declKind === "protocol";

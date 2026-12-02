@@ -130,6 +130,12 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           if (type) ctx.edge(dt.id, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index baseOf relation", o.name)], { complete: true });
           continue;
         }
+        // overrides and protocol implementations: clang records overrideOf on a method's declaration and definition (Swift parity, PG-090)
+        if (o.roles & (ROLE.definition | ROLE.declaration)) for (const r of o.rels) {
+          if (!has(r.roles, ROLE.overrideOf)) continue;
+          const a = sym.nodeOfUsr(o.usr), b = sym.nodeOfUsr(r.usr);
+          if (a && b && a !== b && ctx.nodes.has(a) && ctx.nodes.has(b)) ctx.edge(a, sym.isRequirement(b, r.usr) ? "lang.implements-requirement" : "lang.overrides", b, 1, [ev(file, { l: o.line, c: o.col }, "index overrideOf relation", o.name)], { complete: true });
+        }
         if (!has(o.roles, ROLE.reference) || has(o.roles, ROLE.implicit) || (o.roles & (ROLE.definition | ROLE.declaration))) continue;
         if (o.rels.some((r) => has(r.roles, ROLE.extendedBy))) continue;
         const src = container(o);
