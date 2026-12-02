@@ -6,7 +6,7 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://portage.dev/ontology> a owl:Ontology ; owl:versionInfo "1.0.0" ; rdfs:label "portage-graph ontology" .
+<https://portage.dev/ontology> a owl:Ontology ; owl:versionInfo "1.1.0" ; rdfs:label "portage-graph ontology" .
 
 pg:rigidity a owl:AnnotationProperty ; rdfs:comment "OntoClean rigidity: rigid kind, anti-rigid role, or a derived graph-query answer." .
 pg:acyclic a owl:AnnotationProperty ; rdfs:comment "No cycle through instances of the property (not expressible as an OWL 2 axiom)." .
@@ -2578,7 +2578,7 @@ pg:fs_represented-by a owl:ObjectProperty ;
 pg:lang_depends-on a owl:ObjectProperty, owl:TransitiveProperty ;
   pg:id "lang.depends-on" ;
   skos:prefLabel "code depends on"@en ;
-  skos:definition "Code in A needs B: it names, calls, constructs, reads, writes, overrides or imports it. The root of source-level dependencies."@en ;
+  skos:definition "Code in A needs B: it names, calls, constructs, reads, writes, overrides or imports it. The root of source-level dependencies. An enum case depends on what its associated values name, what its raw value reads and the requirement it satisfies."@en ;
   pg:layer "L1.language" ;
   pg:scope "core" .
 pg:lang_loads-resource a owl:ObjectProperty ;
@@ -2651,16 +2651,24 @@ pg:lang_conforms_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_conform
 pg:lang_overrides a owl:ObjectProperty, owl:IrreflexiveProperty ;
   pg:id "lang.overrides" ;
   skos:prefLabel "overrides"@en ;
-  skos:definition "Method A overrides method B."@en ;
+  skos:definition "Method or property A overrides B, a member of a superclass (the compiler's overrideOf relation to a class member). Implementing a protocol requirement is lang.implements-requirement."@en ;
   pg:layer "L1.language" ;
   pg:scope "core" ;
   rdfs:subPropertyOf pg:lang_depends-on ;
   pg:acyclic true .
 pg:lang_overrides_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_overrides ; skos:prefLabel "overridden by"@en .
+pg:lang_implements-requirement a owl:ObjectProperty, owl:IrreflexiveProperty ;
+  pg:id "lang.implements-requirement" ;
+  skos:prefLabel "implements requirement"@en ;
+  skos:definition "Member A is what its type provides for requirement B of a protocol the type conforms to (the compiler's overrideOf relation to a protocol member): a method, property, initializer or enum case satisfying the requirement."@en ;
+  pg:layer "L1.language" ;
+  pg:scope "core" ;
+  rdfs:subPropertyOf pg:lang_depends-on .
+pg:lang_implements-requirement_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_implements-requirement ; skos:prefLabel "implemented by"@en .
 pg:lang_references a owl:ObjectProperty ;
   pg:id "lang.references" ;
   skos:prefLabel "references type"@en ;
-  skos:definition "Declaration A names type B (annotation, generic argument, static member access, cast)."@en ;
+  skos:definition "Declaration A names type B (annotation, generic argument, static member access, cast, an enum case's associated value)."@en ;
   pg:layer "L1.language" ;
   pg:scope "core" ;
   rdfs:subPropertyOf pg:lang_depends-on .
@@ -2681,7 +2689,7 @@ pg:lang_calls a owl:ObjectProperty ;
 pg:lang_reads a owl:ObjectProperty ;
   pg:id "lang.reads" ;
   skos:prefLabel "reads property"@en ;
-  skos:definition "Code in A reads property B."@en ;
+  skos:definition "Code in A reads property B (an enum constant whose value is computed from another reads it)."@en ;
   pg:layer "L1.language" ;
   pg:scope "core" ;
   rdfs:subPropertyOf pg:lang_depends-on .

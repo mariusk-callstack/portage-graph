@@ -7,13 +7,13 @@
  "labels": {
   "app.component": {
    "countries": 6,
-   "icecubes": 132,
-   "kickstarter": 223
+   "icecubes": 127,
+   "kickstarter": 222
   },
   "app.data.model": {
    "countries": 1,
    "icecubes": 82,
-   "kickstarter": 226
+   "kickstarter": 173
   },
   "app.data.model.dto": {
    "countries": 2,
@@ -78,13 +78,14 @@
   "app.navigation-destination": {
    "countries": 2,
    "icecubes": 57,
-   "kickstarter": 52
+   "kickstarter": 63
   },
   "app.navigation.coordinator": {
    "icecubes": 2,
-   "kickstarter": 2
+   "kickstarter": 3
   },
   "app.navigator.stack": {
+   "icecubes": 5,
    "kickstarter": 2
   },
   "app.navigator.tabs": {
@@ -107,7 +108,7 @@
   "app.screen": {
    "countries": 3,
    "icecubes": 63,
-   "kickstarter": 81
+   "kickstarter": 82
   },
   "app.service": {
    "countries": 5,
@@ -131,7 +132,7 @@
    "kickstarter": 1166
   },
   "app.test-only": {
-   "kickstarter": 17
+   "kickstarter": 12
   },
   "app.test.mock": {
    "countries": 41,
@@ -139,8 +140,8 @@
    "kickstarter": 431
   },
   "app.unreachable": {
-   "icecubes": 2,
-   "kickstarter": 64
+   "icecubes": 1,
+   "kickstarter": 22
   },
   "build.external-module.apple": {
    "countries": 7,
@@ -260,7 +261,7 @@
    "kickstarter": 3827
   },
   "fs.generated": {
-   "kickstarter": 436
+   "kickstarter": 2158
   },
   "fs.manifest.package-swift": {
    "countries": 1,
@@ -323,6 +324,7 @@
    "icecubes": 1
   },
   "ios.arch.container.navigation-stack": {
+   "icecubes": 5,
    "kickstarter": 2
   },
   "ios.arch.container.tabs": {
@@ -330,12 +332,12 @@
   },
   "ios.arch.coordinator": {
    "icecubes": 1,
-   "kickstarter": 2
+   "kickstarter": 3
   },
   "ios.arch.data.model": {
    "countries": 1,
    "icecubes": 82,
-   "kickstarter": 226
+   "kickstarter": 173
   },
   "ios.arch.data.model.dto": {
    "countries": 2,
@@ -390,13 +392,12 @@
    "icecubes": 1
   },
   "ios.arch.screen.hosted-view": {
-   "icecubes": 1,
    "kickstarter": 11
   },
   "ios.arch.screen.swiftui-destination": {
    "countries": 3,
    "icecubes": 62,
-   "kickstarter": 7
+   "kickstarter": 8
   },
   "ios.arch.screen.view-controller": {
    "icecubes": 1,
@@ -417,7 +418,7 @@
    "kickstarter": 1165
   },
   "ios.arch.test-only": {
-   "kickstarter": 17
+   "kickstarter": 12
   },
   "ios.arch.test.mock": {
    "countries": 41,
@@ -425,8 +426,8 @@
    "kickstarter": 431
   },
   "ios.arch.unreachable": {
-   "icecubes": 2,
-   "kickstarter": 64
+   "icecubes": 1,
+   "kickstarter": 22
   },
   "ios.arch.view-model.observable": {
    "icecubes": 22,
@@ -669,6 +670,11 @@
    "countries": 1,
    "icecubes": 6
   },
+  "swift.async": {
+   "countries": 106,
+   "icecubes": 357,
+   "kickstarter": 76
+  },
   "swift.class": {
    "countries": 33,
    "icecubes": 97,
@@ -684,10 +690,14 @@
    "icecubes": 98,
    "kickstarter": 19
   },
+  "swift.creates-task": {
+   "countries": 4,
+   "icecubes": 130
+  },
   "swift.dynamic-reference": {
    "countries": 1,
    "icecubes": 11,
-   "kickstarter": 67
+   "kickstarter": 71
   },
   "swift.enum": {
    "countries": 24,
@@ -707,7 +717,7 @@
   "swift.function": {
    "countries": 19,
    "icecubes": 89,
-   "kickstarter": 797
+   "kickstarter": 798
   },
   "swift.identifiable": {
    "icecubes": 75,
@@ -729,9 +739,9 @@
    "kickstarter": 132
   },
   "swift.main-actor": {
-   "countries": 15,
-   "icecubes": 190,
-   "kickstarter": 6
+   "countries": 34,
+   "icecubes": 264,
+   "kickstarter": 26
   },
   "swift.main-entry": {
    "countries": 1,
@@ -739,27 +749,30 @@
    "kickstarter": 1
   },
   "swift.method": {
-   "countries": 422,
-   "icecubes": 1179,
-   "kickstarter": 10243
+   "countries": 424,
+   "icecubes": 1182,
+   "kickstarter": 10269
+  },
+  "swift.nonisolated": {
+   "icecubes": 22
   },
   "swift.objc-exposed": {
    "countries": 1,
-   "icecubes": 23,
-   "kickstarter": 500
+   "icecubes": 24,
+   "kickstarter": 1066
   },
   "swift.property": {
-   "countries": 372,
-   "icecubes": 4021,
-   "kickstarter": 18290
+   "countries": 373,
+   "icecubes": 4022,
+   "kickstarter": 18305
   },
   "swift.property-wrapper-type": {
    "kickstarter": 1
   },
   "swift.property.computed": {
-   "countries": 60,
-   "icecubes": 764,
-   "kickstarter": 7644
+   "countries": 61,
+   "icecubes": 765,
+   "kickstarter": 7659
   },
   "swift.property.static": {
    "countries": 16,
@@ -785,6 +798,11 @@
    "countries": 4,
    "icecubes": 205,
    "kickstarter": 15
+  },
+  "swift.sendable.unchecked": {
+   "countries": 1,
+   "icecubes": 8,
+   "kickstarter": 2
   },
   "swift.struct": {
    "countries": 65,
@@ -832,7 +850,7 @@
   },
   "build.principal-class": {
    "icecubes": 3,
-   "kickstarter": 5
+   "kickstarter": 3
   },
   "build.produces": {
    "countries": 4,
@@ -852,11 +870,11 @@
   "ios.arch.calls": {
    "countries": 120,
    "icecubes": 363,
-   "kickstarter": 2022
+   "kickstarter": 1914
   },
   "ios.arch.navigates-via-call": {
    "icecubes": 58,
-   "kickstarter": 29
+   "kickstarter": 31
   },
   "ios.arch.specializes": {
    "countries": 16,
@@ -866,7 +884,7 @@
   "ios.arch.uses": {
    "countries": 84,
    "icecubes": 543,
-   "kickstarter": 6979
+   "kickstarter": 6371
   },
   "ios.ib.action": {
    "kickstarter": 40
@@ -906,9 +924,12 @@
    "icecubes": 17,
    "kickstarter": 52
   },
+  "ios.kvo.observes": {
+   "kickstarter": 1
+  },
   "ios.manifest.root": {
    "icecubes": 3,
-   "kickstarter": 5
+   "kickstarter": 3
   },
   "ios.notification.observes": {
    "icecubes": 7,
@@ -929,7 +950,7 @@
   },
   "ios.swiftui.dismiss": {
    "icecubes": 33,
-   "kickstarter": 3
+   "kickstarter": 4
   },
   "ios.swiftui.environment-type": {
    "icecubes": 362
@@ -995,7 +1016,7 @@
    "kickstarter": 2
   },
   "ios.uikit.add-child": {
-   "kickstarter": 5
+   "kickstarter": 7
   },
   "ios.uikit.add-subview": {
    "icecubes": 1,
@@ -1007,10 +1028,10 @@
   "ios.uikit.delegate-wired": {
    "countries": 1,
    "icecubes": 4,
-   "kickstarter": 99
+   "kickstarter": 130
   },
   "ios.uikit.dismiss": {
-   "kickstarter": 28
+   "kickstarter": 39
   },
   "ios.uikit.holds-view-model": {
    "kickstarter": 160
@@ -1021,19 +1042,19 @@
   },
   "ios.uikit.present": {
    "icecubes": 1,
-   "kickstarter": 61
+   "kickstarter": 70
   },
   "ios.uikit.present-dialog": {
-   "kickstarter": 27
+   "kickstarter": 29
   },
   "ios.uikit.push": {
-   "kickstarter": 37
+   "kickstarter": 47
   },
   "ios.uikit.registers-cell": {
    "kickstarter": 7
   },
   "ios.uikit.root": {
-   "kickstarter": 36
+   "kickstarter": 40
   },
   "ios.uikit.target-action": {
    "icecubes": 1,
@@ -1044,8 +1065,8 @@
   },
   "lang.calls": {
    "countries": 355,
-   "icecubes": 1497,
-   "kickstarter": 18404
+   "icecubes": 1499,
+   "kickstarter": 18414
   },
   "lang.conforms": {
    "countries": 124,
@@ -1055,21 +1076,26 @@
   "lang.declares": {
    "countries": 174,
    "icecubes": 891,
-   "kickstarter": 6328
+   "kickstarter": 6332
   },
   "lang.exports": {
-   "icecubes": 348,
-   "kickstarter": 3239
+   "icecubes": 2274,
+   "kickstarter": 23658
   },
   "lang.has-member": {
-   "countries": 868,
-   "icecubes": 6169,
-   "kickstarter": 34339
+   "countries": 871,
+   "icecubes": 6173,
+   "kickstarter": 34377
   },
   "lang.has-type": {
-   "countries": 90,
+   "countries": 91,
    "icecubes": 865,
    "kickstarter": 4312
+  },
+  "lang.implements-requirement": {
+   "countries": 74,
+   "icecubes": 257,
+   "kickstarter": 3149
   },
   "lang.imports": {
    "countries": 147,
@@ -1083,7 +1109,7 @@
   },
   "lang.instantiates": {
    "countries": 244,
-   "icecubes": 968,
+   "icecubes": 969,
    "kickstarter": 6576
   },
   "lang.loads-resource": {
@@ -1092,14 +1118,18 @@
    "kickstarter": 28
   },
   "lang.overrides": {
-   "countries": 72,
-   "icecubes": 269,
-   "kickstarter": 3772
+   "icecubes": 13,
+   "kickstarter": 654
   },
   "lang.references": {
-   "countries": 612,
-   "icecubes": 4063,
-   "kickstarter": 35133
+   "countries": 613,
+   "icecubes": 4071,
+   "kickstarter": 35156
+  },
+  "swift.awaits": {
+   "countries": 56,
+   "icecubes": 560,
+   "kickstarter": 70
   },
   "swift.expands-to": {
    "countries": 326,

@@ -18,7 +18,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.project.kind`](#iosprojectkind) | L0 | node | manifest | manifest | implemented | 4 labels, 0 relationships |
 | [`swift.syntax.decls`](#swiftsyntaxdecls) | L1 | both | syntax | syntax | implemented | 27 labels, 6 relationships |
 | [`swift.index.symbols`](#swiftindexsymbols) | L1 | node | index | compiler | implemented | 15 labels, 0 relationships |
-| [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 5 relationships |
+| [`swift.index.relations`](#swiftindexrelations) | L1 | edge | index | compiler | implemented | 0 labels, 6 relationships |
 | [`swift.index.references`](#swiftindexreferences) | L1 | edge | index | compiler | implemented | 0 labels, 7 relationships |
 | [`swift.syntax.supertypes`](#swiftsyntaxsupertypes) | L1 | edge | resolution | syntax | implemented | 0 labels, 4 relationships |
 | [`swift.syntax.references`](#swiftsyntaxreferences) | L1 | edge | resolution | syntax | implemented | 0 labels, 5 relationships |
@@ -29,7 +29,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`swift.index.macros`](#swiftindexmacros) | L1 | both | index | compiler | implemented | 1 labels, 3 relationships |
 | [`objc.text.decls`](#objctextdecls) | L1 | both | text | objc-text | implemented | 6 labels, 8 relationships |
 | [`objc.text.references`](#objctextreferences) | L1 | edge | text | objc-text | implemented | 0 labels, 4 relationships |
-| [`objc.index.references`](#objcindexreferences) | L1 | both | index | compiler | implemented | 4 labels, 13 relationships |
+| [`objc.index.references`](#objcindexreferences) | L1 | both | index | compiler | implemented | 4 labels, 15 relationships |
 | [`ios.rule.framework-supertypes`](#iosruleframework-supertypes) | L2 | node | rule | rules | implemented | 55 labels, 0 relationships |
 | [`ios.rule.framework-attributes`](#iosruleframework-attributes) | L2 | node | syntax | syntax | implemented | 24 labels, 0 relationships |
 | [`ios.rule.framework-members`](#iosruleframework-members) | L2 | node | rule | syntax | implemented | 4 labels, 0 relationships |
@@ -196,7 +196,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: swift-syntax tree; labels: —; relationships: —
 - Strategy: AST. Alternatives: AST (tree-sitter-swift: rejected, failed on up to 18% of modern Swift files (round 1)); index (index definitions (kinds only, no attributes))
 - Limitations: #if branches are all read (inactive configurations included). Exports follow written modifiers: an open class's overrides of SDK members without a modifier, and @usableFromInline, are not listed; `public` in an app target is listed as written.
-- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.global-actor`°, `swift.main-actor`, `swift.global-actor-type`°, `swift.nonisolated`°, `swift.async`°, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`, `swift.sendable.unchecked`°
+- Emits labels: `swift.type`°, `swift.class`, `swift.struct`, `swift.enum`, `swift.protocol`, `swift.actor`, `swift.typealias`, `swift.function`, `swift.method`, `swift.initializer`, `swift.property`, `swift.property.stored`, `swift.property.computed`, `swift.property.static`, `swift.enum-case`, `swift.property.wrapped`, `swift.main-entry`, `swift.global-actor`°, `swift.main-actor`, `swift.global-actor-type`°, `swift.nonisolated`, `swift.async`, `swift.objc-exposed`, `swift.property-wrapper-type`, `swift.result-builder`°, `swift.macro-expanded`, `swift.sendable.unchecked`
 - Emits relationships: `lang.depends-on`°, `lang.declares`, `lang.has-member`, `swift.extends-type`, `lang.exports`, `lang.imports`
 
 ## swift.index.symbols
@@ -215,11 +215,11 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Index supertypes and overrides** — Inheritance, conformance and override relations from the compiler index (type-checked, cross-module, macro conformances included when the build ran the macro).
 
 - Layers: L1.language; scope ios; target edge; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: supertypes of types defined in indexed files (checked: `lang.inherits`, `lang.conforms`, `lang.overrides`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: supertypes of types defined in indexed files (checked: `lang.inherits`, `lang.conforms`, `lang.overrides`, `lang.implements-requirement`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
 - Inputs — facts: index store; labels: —; relationships: `lang.specializes`
 - Strategy: index. Alternatives: AST (syntax supertypes + name resolution (swift.syntax.supertypes))
 - Limitations: Conformances added by macros are missing if the macro never ran.
-- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.inherits`, `lang.conforms`, `lang.overrides`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.inherits`, `lang.conforms`, `lang.overrides`, `lang.implements-requirement`
 
 ## swift.index.references
 
@@ -275,8 +275,8 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Inputs — facts: calls inside await (swift-syntax), async declarations, isolation attributes and modifiers, Task call sites; labels: —; relationships: `lang.calls`
 - Strategy: AST. Alternatives: index (the index does not record await or isolation)
 - Limitations: Isolation inherited through protocols or superclasses, and the build's default actor isolation, are not followed: `crosses` is stated only where both sides declare theirs. async let and implicitly awaited calls are not recorded.
-- Emits labels: `swift.creates-task`°, `swift.creates-detached-task`°
-- Emits relationships: `swift.awaits`°
+- Emits labels: `swift.creates-task`, `swift.creates-detached-task`°
+- Emits relationships: `swift.awaits`
 
 ## swift.rule.conformance
 
@@ -338,7 +338,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## objc.index.references
 
-**Objective-C index** — Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes and supertypes from clang's index in the same index store, attributed to the containing method; members a Public header of a framework or library target declares are exported (lang.exports).
+**Objective-C index** — Objective-C members, message sends, class references, constructions ([X alloc] / [X new]), property reads / writes, supertypes, overrides and protocol implementations from clang's index in the same index store, attributed to the containing method; members a Public header of a framework or library target declares are exported (lang.exports).
 
 - Layers: L1.language; scope ios; target both; status **implemented**
 - Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references in indexed Objective-C files (checked: `lang.specializes`, `lang.depends-on`, `lang.declares`, `lang.has-member`, `objc.function`, `objc.enum-case`, `objc.method`, `objc.property`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
@@ -346,7 +346,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: index. Alternatives: text (objc.text.decls and the lexical readers (declarations, navigation, delegates) work without a build); AST (libclang (needs header search paths))
 - Limitations: Messages to id or through performSelector: are not resolved to a class. C functions and enums declared in the project have no nodes yet.
 - Emits labels: `objc.method`°, `objc.enum-case`°, `objc.function`°, `objc.property`°
-- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`, `lang.exports`
+- Emits relationships: `lang.depends-on`°, `lang.specializes`°, `lang.declares`, `lang.has-member`, `lang.inherits`, `lang.conforms`, `lang.overrides`, `lang.implements-requirement`, `lang.references`, `lang.instantiates`, `lang.calls`, `lang.reads`°, `lang.writes`°, `lang.has-type`, `lang.exports`
 
 ## ios.rule.framework-supertypes
 
@@ -502,7 +502,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: AST. Alternatives: —
 - Limitations: A name computed at run time or passed in as a parameter is unknown and recorded as such (swift:DynamicReference). Notifications posted by the system (UIApplication.didBecomeActiveNotification) have no poster in the workspace.
 - Emits labels: `swift.dynamic-reference`
-- Emits relationships: `ios.notification.posts`, `ios.notification.observes`, `ios.kvo.observes`°
+- Emits relationships: `ios.notification.posts`, `ios.notification.observes`, `ios.kvo.observes`
 
 ## ios.di.injection
 
