@@ -517,6 +517,14 @@ describe("end to end on a fixture app (syntax only)", () => {
     expect(r.store.hasLabel("f:MiniApp/GalleryModel#refresh(_:)", "swift.creates-detached-task")).toBe(true);
     expect(r.store.hasLabel("f:MiniApp/GalleryModel#load(_:)", "swift.creates-task")).toBe(false);
   });
+  it("PG-076 Swift language labels stay on Swift declarations: no Objective-C class is swift:ObjcExposed", () => {
+    const objc = r.graph.nodes().filter((n) => n.kind === "type" && n.language === "objc");
+    expect(objc.length).toBeGreaterThan(0);
+    for (const n of objc) expect(n.labels.some((l) => l.label === "swift.objc-exposed" && l.status !== "denied"), n.id).toBe(false);
+  });
+  it("no classifier failed on the fixture (a failure is skipped in a build, so it must not pass silently here)", () => {
+    expect(r.header.stats.classifiersFailed).toBeUndefined();
+  });
   it("every finding is declared in the ontology and the graph materialises", () => {
     expect(r.graph.order).toBeGreaterThan(20);
     expect(r.graph.withLabel("app.screen").items.length).toBeGreaterThanOrEqual(6);

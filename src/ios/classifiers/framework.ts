@@ -77,6 +77,9 @@ function labelByClosure(ctx: Ctx, layer: "L1.language" | "L2.framework") {
         // a type only macOS targets compile is AppKit code: a UIKit name it reaches is a shared macro's iOS branch
         if (c.startsWith("ios.uikit.") && macOnly) continue;
         if (layer === "L1.language" && t.declKind === "protocol") continue;
+        // Swift language facts are about Swift declarations: an Objective-C class inheriting NSObject is not "a Swift
+        // declaration exposed to Objective-C" (precision audit: 4 of 5 new swift.objc-exposed labels were @interfaces)
+        if (c.startsWith("swift.") && t.language && t.language !== "swift") continue;
         const prev = best.get(c);
         if (!prev || prev.confidence < r.confidence) best.set(c, r);
       }
