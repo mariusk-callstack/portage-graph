@@ -9,6 +9,7 @@ import type { IosFacts } from "../extract.js";
 import type { GeneratedSource } from "../generated.js";
 import { ensureExternal } from "../extract.js";
 import { isAppleModule } from "../frameworks.js";
+import { fileTargetIds } from "../project/project.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 /** Evidence at a line, or at a syntax position (a reference or call site: line and column, so a site inside a partly conditional line is placed exactly). */
@@ -163,18 +164,31 @@ export const manifestPlist: Classifier<IosFacts> = {
   after: ["swift.syntax.decls"],
   run(ctx: Ctx) {
     const { project, sym } = ctx.facts;
+    // which targets compile anything at all (a target the project reader saw no files for may still name its classes)
+    const withFiles = new Set<string>();
+    for (const ts of project.fileTargets.values()) for (const id of ts) withFiles.add(id);
     for (const t of project.targets) {
       const e = [ev(t.infoPlist, undefined, "Info.plist")];
+      // a test bundle sharing its app's Info.plist does not start with the app's scene delegate or storyboard
+      const testBundle = /unit-test|ui-testing/.test(t.productType);
       for (const [cls, construct] of [[t.principalClass, "NSExtensionPrincipalClass"], [t.sceneDelegateClass, "UISceneDelegateClassName"]] as const) {
-        if (!cls) continue;
-        const ty = sym.types.filter((x) => x.name === cls && (project.fileTargets.get(x.file) ?? []).includes(t.id))[0] ?? sym.types.find((x) => x.name === cls);
+        if (!cls || testBundle) continue;
+        // the class the target itself compiles; another target's same-named class only when the reader knows none of this
+        // target's files (precision audit: two TCA demo apps resolved $(PRODUCT_MODULE_NAME).SceneDelegate to a third app's)
+        const own = sym.types.filter((x) => x.name === cls && fileTargetIds(project, x.file).includes(t.id))[0];
+        const ty = own ?? (withFiles.has(t.id) ? undefined : sym.types.find((x) => x.name === cls));
         if (!ty) continue;
         ctx.edge(t.id, "build.principal-class", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
         ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)], { conditional: false });
         if (construct === "NSExtensionPrincipalClass") ctx.label(ty.id, "ios.extension.principal", 1, [ev(t.infoPlist, undefined, construct, `named by ${t.name}`)]);
       }
-      if (t.mainStoryboard) {
-        const sb = ctx.facts.ib.find((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
+      if (t.mainStoryboard && !testBundle) {
+        // the storyboard of that name the target bundles; by name alone only when it is the only one (a tvOS demo and an
+        // iOS demo both have a Main.storyboard)
+        const named = ctx.facts.ib.filter((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
+        const res = new Set(t.resources);
+        const bundled = named.filter((d) => res.has(d.file));
+        const sb = bundled.length === 1 ? bundled[0] : !bundled.length && named.length === 1 ? named[0] : undefined;
         const init = sb?.scenes.find((s) => s.initial);
         if (sb && init) { ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); ctx.edge(t.id, "ios.manifest.root", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)], { conditional: false }); }
       }
