@@ -315,7 +315,11 @@ export class SymbolTable {
     for (const t of pending) (groups.get(key(t)) ?? groups.set(key(t), []).get(key(t))!).push(t);
     for (const [, g] of groups) {
       const swift = g.filter((t) => t.language === "swift");
-      const objcs = g.filter((t) => t.language === "objc");
+      // a C struct or enum defined in a source file (.c, .m, .cpp) belongs to that translation unit: two such definitions
+      // in different files are two types (Damus vendors ccan's tal.c twice), not one declared twice (PG-102)
+      const unit = (t: TypeSym) => (t.declKind === "struct" || t.declKind === "enum") && !/\.(h|hh|hpp|hxx)$/.test(t.file);
+      const local = g.filter((t) => t.language === "objc" && unit(t));
+      const objcs = g.filter((t) => t.language === "objc" && !unit(t));
       if (objcs.length > 1) {
         // the header, preferring one a target compiles for a platform other than macOS (a macOS-only declaration of the
         // same name is AppKit code), then one outside test folders
@@ -324,7 +328,7 @@ export class SymbolTable {
         for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); }
         objcs.splice(0, objcs.length, keep);
       }
-      const all = [...swift, ...objcs];
+      const all = [...swift, ...objcs, ...local.filter((t, i) => local.findIndex((x) => x.file === t.file) === i)];
       const files = new Set(all.map((t) => t.file));
       for (const t of all) {
         t.id = ids.type(t.module, t.q) + (files.size > 1 && all.length > 1 ? `@${t.file}` : "");
@@ -675,14 +679,16 @@ export class SymbolTable {
       if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit)) continue;
       const ok = (o.kind === "enumConstant" && /^c:(?:@N@\w+)*@EA?@\w+@\w+$/.test(o.usr)) || (o.kind === "function" && /^c:(?:[^@]*)(?:@N@\w+)*@F@\w+(?:#.*)?$/.test(o.usr))
         || (CPP_MEMBER_KINDS.has(o.kind) && CPP_MEMBER_USR.test(o.usr));
-      if (ok && !cDefs.has(o.usr)) cDefs.set(o.usr, { o, file });
+      const k = o.kind === "enumConstant" ? `${o.usr}\u0000${file}` : o.usr;
+      if (ok && !cDefs.has(k)) cDefs.set(k, { o, file });
     }
-    for (const [usr, { o, file }] of cDefs) {
+    for (const [, { o, file }] of cDefs) {
+      const usr = o.usr;
       let id: string, sym: ObjcMemberSym;
       if (CPP_MEMBER_KINDS.has(o.kind)) {
         // C++ member function: c:@N@ns@S@Owner@F@name#…
         const m = CPP_MEMBER_USR.exec(usr)!;
-        const owner = this.cTypeOfUsr(`c:@S@${m[1]}`);
+        const owner = this.cTypeOfUsr(`c:@S@${m[1]}`, file);
         const ot = owner ? this.typeById.get(owner) : undefined;
         if (!ot) continue;
         id = ids.func(ot.module, ot.q, o.name);
@@ -690,10 +696,10 @@ export class SymbolTable {
         sym = { id, kind: "func", name: o.name, static: o.kind === "staticMethod", owner: ot.id, ownerQ: ot.q, module: ot.module, file, line: o.line, endLine: Math.max(o.line, extent.get(`${file}|${usr}`) ?? o.line), usr };
       } else if (o.kind === "enumConstant") {
         const m = /^c:(?:@N@\w+)*@(EA?)@(\w+)@\w+$/.exec(usr)!;
-        const owner = this.cTypeOfUsr(`c:@${m[1]}@${m[2]}`);
+        const owner = this.cTypeOfUsr(`c:@${m[1]}@${m[2]}`, file);
         const ot = owner ? this.typeById.get(owner) : undefined;
         if (!ot) continue;
-        id = ids.enumCase(ot.module, ot.q, o.name);
+        id = ids.enumCase(ot.module, ot.q, o.name) + (ot.id.includes("@") ? `@${ot.file}` : "");
         sym = { id, kind: "case", name: o.name, static: true, owner: ot.id, ownerQ: ot.q, module: ot.module, file, line: o.line, endLine: o.line, usr };
       } else {
         const module = this.moduleOf(file);
@@ -707,6 +713,7 @@ export class SymbolTable {
         this.nodeUsr.set(id, usrKey(usr));
       }
       if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
+      this.usrNodeInFile.set(`${usr}\u0000${file}`, id);
     }
     // Objective-C / C types: the class, protocol, enum or struct of that name (@interface, @protocol, typedef)
     for (const [, occs] of byFile) for (const o of occs) {
@@ -759,7 +766,13 @@ export class SymbolTable {
   private byUsrWithoutModule?: Map<string, Set<string>>;
   private byUsrWithoutModuleSize = -1;
   /** The workspace node of a USR, also under another target's module spelling. */
-  nodeOfUsr(usr: string): string | undefined { return this.usrNode.get(usr) ?? this.usrInOtherModule(usr) ?? this.objcRuntimeType(usr); }
+  /** `file`: where the USR occurs. Clang gives same-named C types of two translation units one USR (`c:@S@tal_hdr`):
+   *  the file's own declaration is the one meant (PG-102). */
+  nodeOfUsr(usr: string, file?: string): string | undefined {
+    return (file ? this.usrNodeInFile.get(`${usr}\u0000${file}`) : undefined) ?? this.usrNode.get(usr) ?? this.usrInOtherModule(usr) ?? this.objcRuntimeType(usr, file);
+  }
+  /** C members (enum constants, functions) by USR and the file defining them. */
+  private usrNodeInFile = new Map<string, string>();
 
   private objcByName?: Map<string, string[]>;
   /**
@@ -767,9 +780,9 @@ export class SymbolTable {
    * runtime, so its USR is the project type of that name (declared in a header the index of Swift files does not
    * cover), when exactly one project type has it.
    */
-  objcRuntimeType(usr: string): string | undefined {
+  objcRuntimeType(usr: string, file?: string): string | undefined {
     const m = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)$/.exec(usr);
-    if (!m) return this.cTypeOfUsr(usr);
+    if (!m) return this.cTypeOfUsr(usr, file);
     if (!this.objcByName) {
       this.objcByName = new Map();
       for (const t of this.types) if ((t.language === "objc" || t.generatedBy === "intentdefinition") && (t.declKind === "class" || t.declKind === "protocol")) (this.objcByName.get(t.name) ?? this.objcByName.set(t.name, []).get(t.name)!).push(t.id);
@@ -780,7 +793,7 @@ export class SymbolTable {
   private cByName?: Map<string, string[]>;
   /** `c:@E@Name` / `c:@EA@Name` (enum), `c:@S@Name` / `c:@SA@Name` (struct), `c:Foo.h@T@Name` (typedef): the project
    *  Objective-C / C enum or struct of that name, when exactly one has it. */
-  cTypeOfUsr(usr: string): string | undefined {
+  cTypeOfUsr(usr: string, file?: string): string | undefined {
     const m = /^c:.*?@(E|EA|S|SA|T)@([A-Za-z_]\w*)$/.exec(usr);
     if (!m) return undefined;
     if (!this.cByName) {
@@ -788,7 +801,10 @@ export class SymbolTable {
       for (const t of this.types) if (t.language === "objc" && (t.declKind === "enum" || t.declKind === "struct")) (this.cByName.get(t.name) ?? this.cByName.set(t.name, []).get(t.name)!).push(t.id);
     }
     const xs = (this.cByName.get(m[2]!) ?? []).filter((id) => m[1] === "T" || this.typeById.get(id)!.declKind === (m[1]!.startsWith("E") ? "enum" : "struct"));
-    return xs.length === 1 ? xs[0] : undefined;
+    if (xs.length === 1) return xs[0];
+    // same-named C types defined in two source files: the one of the file where the USR occurs (PG-102)
+    const own = file ? xs.filter((id) => this.typeById.get(id)!.file === file) : [];
+    return own.length === 1 ? own[0] : undefined;
   }
   /** The node of a project declaration referenced under another target's module spelling of its USR, when unique. */
   usrInOtherModule(usr: string): string | undefined {

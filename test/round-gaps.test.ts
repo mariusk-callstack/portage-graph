@@ -135,3 +135,19 @@ describe("PG-101 the iOS SDK's own type hierarchy (generated from the compiler's
     expect(labels("Failure")).toContain("swift.sendable");
   }, 300_000);
 });
+
+describe("PG-102 a C struct or enum defined in a source file belongs to that translation unit", () => {
+  it("two .c files each defining `struct tal_hdr` give two types; a header struct used by a .m stays one", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/a/tal.c": "struct tal_hdr { int n; };\nenum prop_type { CHILDREN, NAME };\n",
+      "Sources/Kit/b/tal.c": "struct tal_hdr { long n; };\nenum prop_type { CHILDREN, NAME };\n",
+      "Sources/Kit/include/Point.h": "typedef struct { double x; } KitPoint;\n",
+      "Sources/Kit/Point.m": "#import \"Point.h\"\n",
+      "Sources/Kit/K.swift": "struct K {}\n",
+    });
+    // (SwiftPM targets are single-language: the C files are the workspace's unclaimed module)
+    const types = r.graph.nodes().filter((n) => n.kind === "type" && n.language === "objc").map((n) => n.id.replace(/^t:[^/]+\//, "")).sort();
+    expect(types).toEqual(["KitPoint", "prop_type@Sources/Kit/a/tal.c", "prop_type@Sources/Kit/b/tal.c", "tal_hdr@Sources/Kit/a/tal.c", "tal_hdr@Sources/Kit/b/tal.c"]);
+  }, 300_000);
+});

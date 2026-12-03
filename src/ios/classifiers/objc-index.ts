@@ -101,8 +101,8 @@ export const objcIndexReferences: Classifier<IosFacts> = {
       if (!KEEP_EXTERNAL(n)) return undefined;
       return ensureExternal(ctx.nodes, sym, sym.externalId(n, externalType(n)?.module, kind === "protocol" ? "protocol" : "class"));
     };
-    const typeTarget = (o: IOcc) => {
-      const n = sym.nodeOfUsr(o.usr);
+    const typeTarget = (o: IOcc, file?: string) => {
+      const n = sym.nodeOfUsr(o.usr, file);
       if (n && sym.typeById.has(n)) return n;
       if (n) return undefined;
       return external(o.name, o.kind);
@@ -142,7 +142,7 @@ export const objcIndexReferences: Classifier<IosFacts> = {
         const at = [ev(file, { l: o.line, c: o.col }, "index occurrence", o.name)];
         const srcNode = ctx.nodes.get(src);
         if (TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension") {
-          const target = typeTarget(o);
+          const target = typeTarget(o, file);
           if (!target || target === src) continue;
           ctx.edge(src, srcNode?.kind === "property" ? "lang.has-type" : "lang.references", target, 1, at, { complete: true });
         } else if (o.kind === "constructor" && has(o.roles, ROLE.call)) {
@@ -173,7 +173,7 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           if (node && node !== src && ctx.nodes.get(node)?.kind === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true });
           else if (!node && IO_FUNCTIONS[o.name]) ctx.edge(src, "lang.calls", ensureExternal(ctx.nodes, sym, sym.externalId(o.name, IO_FUNCTIONS[o.name], "function")), 1, at, { complete: true });
         } else if (o.kind === "enumConstant") {
-          const node = sym.nodeOfUsr(o.usr);
+          const node = sym.nodeOfUsr(o.usr, file);
           if (node && ctx.nodes.get(node)?.kind === "enum-case") ctx.edge(src, "lang.reads", node, 1, at, { complete: true });
         }
       }
