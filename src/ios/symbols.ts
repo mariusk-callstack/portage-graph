@@ -10,7 +10,7 @@
 // nothing stays external. When a compiler index is present, a reference is resolved by the index occurrence at the
 // same line:col first; syntax resolution answers only where the index has nothing (it never denies).
 import { ids } from "../model/nodes.js";
-import { externalType, guessModule, objcRuntimeAlias } from "./frameworks.js";
+import { externalType, guessModule, knownExternal, objcRuntimeAlias } from "./frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, usrKey, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
 import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
@@ -546,7 +546,7 @@ export class SymbolTable {
     // NSObjectProtocol): one node for the class and the protocol made `: NSObject <NSObject>` both inherit from and
     // conform to it, and the disjointness axiom disputed the superclass (PG-092)
     if (kind === "protocol" && externalType(name)?.kind === "class") name = `${name}Protocol`;
-    const tableMod = externalType(name)?.module;
+    const tableMod = knownExternal(name)?.module;
     const id = ids.external(tableMod ?? "ext", name);
     if (!this.externals.has(id)) this.externals.set(id, { module: tableMod ?? module ?? guessModule(name), name, ...(kind ? { kind } : {}) });
     return id;

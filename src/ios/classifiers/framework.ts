@@ -6,7 +6,7 @@ import type { EdgeFact } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import { concept } from "../../ontology/index.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
-import { APPLE_MODULES, externalType } from "../frameworks.js";
+import { APPLE_MODULES, externalType, knownExternal } from "../frameworks.js";
 import { macOnlyFile } from "../project/project.js";
 import { attrNames, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
@@ -41,7 +41,7 @@ export function closure(ctx: Ctx, typeId: string, without?: ReadonlySet<string>)
           if (depth > 6) return;
           const prev = out.get(name);
           if (!prev || prev.confidence < c) out.set(name, { name, confidence: c, path, via, edges, ...(module && module !== "_" ? { module } : {}) });
-          for (const s of externalType(name)?.supers ?? []) visitExt(s, c, [...path, s], depth + 1);
+          for (const s of knownExternal(name)?.supers ?? []) visitExt(s, c, [...path, s], depth + 1);
         };
         visitExt(n.name, conf, [...cur.path, n.name], 0, n.module);
       } else queue.push({ id: obj, conf, path: [...cur.path, n.name], via, edges });

@@ -141,6 +141,8 @@ src/reconcile/    claim store, reconciliation policy, calibration, ontology cons
 src/platform/     platform pack interface, registry, detection, pack composition (extends)
 src/unify/        shared unification engine (rules → unified labels; platforms supply rule conditions)
 src/ios/          the iOS pack: project reader, framework table, symbol table + resolver, extraction, prepare, iOS classifiers
+src/ios/sdk/      the iOS SDK's own types (module, kind, direct supertypes of 13,630 names), generated from the compiler's symbol
+                  graphs by `npx tsx src/ios/sdk/generate.ts` and committed: a graph does not depend on the Xcode installed
 src/graph/        Graphology-backed WorkspaceGraph with label/kind indexes, typed traversal, NDJSON snapshots
 src/viewer/       `view`: read-only HTTP API over the graph, claims and sources; browser app in web/ (plain JS, no build); HTML export
 src/build.ts      pipeline;  src/cli/main.ts  CLI;  src/docs/render.ts  catalog generator

@@ -9,7 +9,7 @@ import { ev } from "./structure.js";
 import { findMember, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
 import { parseSelector } from "./events.js";
 import { objcSites, swiftNameOf } from "./objc-index.js";
-import { externalType, guessModule } from "../frameworks.js";
+import { externalType, guessModule, knownExternal } from "../frameworks.js";
 import type { TypeSym } from "../symbols.js";
 import type { SArg, SSite } from "../syntax/types.js";
 
@@ -31,7 +31,7 @@ function swizzling(ctx: Ctx, objc: ReturnType<typeof objcSites>) {
   const { sym } = facts;
   const external = (cls: string, sel: string, classSide: boolean) => {
     const name = `${swiftNameOf(cls)}.${classSide ? "+" : ""}${sel}`;
-    const mod = externalType(cls)?.module ?? externalType(swiftNameOf(cls))?.module ?? guessModule(cls);
+    const mod = knownExternal(cls)?.module ?? knownExternal(swiftNameOf(cls))?.module ?? guessModule(cls);
     const id = ids.external(mod, name);
     if (!ctx.nodes.has(id)) ctx.nodes.add({ id, kind: "external", name, module: mod, declKind: "func" });
     return id;

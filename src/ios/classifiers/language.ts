@@ -5,7 +5,7 @@ import type { Classifier, ClassifierContext } from "../../classifiers/contract.j
 import { factKey } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
-import { DATA_API, externalType } from "../frameworks.js";
+import { DATA_API, externalType, knownExternal } from "../frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
 import { parseTypeText, type MemberSym, type Resolution, type TypeSym } from "../symbols.js";
 import type { SBinding, SDecl, SFile, SRef } from "../syntax/types.js";
@@ -147,7 +147,7 @@ export const objcDecls: Classifier<IosFacts> = {
         const r = sym.resolveName(s.text, undefined, s.file, -1);
         if (!r) return;
         const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-        const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(externalType(s.text)?.kind === "protocol");
+        const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(knownExternal(s.text)?.kind === "protocol");
         ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")]);
       });
     }
@@ -171,7 +171,7 @@ function supertypeKind(owner: TypeSym, idx: number, s: { viaExtension: boolean }
     if (t.declKind === "typealias") return "lang.conforms";
     return undefined;
   }
-  const ext = externalType(parseTypeText(text)?.base ?? text);
+  const ext = knownExternal(parseTypeText(text)?.base ?? text);
   if (ext) return ext.kind === "class" ? (owner.declKind === "class" ? "lang.inherits" : undefined) : "lang.conforms";
   if (owner.declKind !== "class" || s.viaExtension || idx > 0) return "lang.conforms";
   return PROTOCOLISH.test(text) ? "lang.conforms" : "lang.inherits";
@@ -198,7 +198,7 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
             const kind = supertypeKind(target, 1, s, r, sym, text);
             if (!kind) continue;
             const to = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-            const known = !r.external || !!externalType(parseTypeText(text)?.base ?? text);
+            const known = !r.external || !!knownExternal(parseTypeText(text)?.base ?? text);
             ctx.edge(target.id, kind, to, known ? Math.min(r.confidence, tr.confidence) : 0.7, [ev(s.file, s.line, "extension inheritance clause", `extension ${a.name} (= ${a.aliasOf}): ${text}`)]);
           }
         }
@@ -219,7 +219,7 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
           const kind = supertypeKind(t, idx, s, r, sym, text);
           if (!kind) continue;
           const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-          const known = !r.external || !!externalType(parseTypeText(text)?.base ?? text);
+          const known = !r.external || !!knownExternal(parseTypeText(text)?.base ?? text);
           const written = text === s.text ? s.text : `${s.text} = ${text}`;
           ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", written)]);
         }
@@ -271,7 +271,7 @@ export const indexRelations: Classifier<IosFacts> = {
         // baseOf relation (an empty extension of an @objc enum)
         const named = t.inherits.some((s) => (index.byFile.get(s.file) ?? []).some((o) => o.line >= s.line && o.line <= s.line + 6 && o.name === parseTypeText(s.text)?.base && sym.nodeForUsr(o.usr, o.name, o.kind)?.id === fact.object));
         if (named) continue;
-        if (!sym.isProjectType(fact.object) && !externalType(ctx.nodes.get(fact.object)?.name ?? "")) continue;
+        if (!sym.isProjectType(fact.object) && !knownExternal(ctx.nodes.get(fact.object)?.name ?? "")) continue;
         ctx.edge(t.id, fact.type, fact.object, 0.95, [ev(t.file, t.line, "compiler index: no such supertype")], { polarity: "deny", complete: true });
       }
     }

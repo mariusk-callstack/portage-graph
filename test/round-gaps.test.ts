@@ -112,3 +112,26 @@ describe("PG-100 C-family imports: C++ headers and sources, and a module named l
     } finally { rmSync(parent, { recursive: true, force: true }); }
   }, 300_000);
 });
+
+describe("PG-101 the iOS SDK's own type hierarchy (generated from the compiler's symbol graphs)", () => {
+  it("knows module, kind and supertypes of SDK types the hand table lacks", async () => {
+    const { sdkType, knownExternal, externalType } = await import("../src/ios/frameworks.js");
+    expect(externalType("ASCredentialProviderViewController")).toBeUndefined();
+    expect(sdkType("ASCredentialProviderViewController")).toMatchObject({ module: "AuthenticationServices", kind: "class", supers: ["UIViewController"] });
+    expect(sdkType("URLProtocol")).toMatchObject({ module: "Foundation", kind: "class" });
+    expect(sdkType("CodingKey")?.supers).toContain("Sendable");
+    expect(knownExternal("UIResponder")?.supers).toEqual(["NSObject"]);
+    expect(sdkType("Transaction")).toBeUndefined(); // FinanceKit, StoreKit and SwiftUI each declare one
+    expect(sdkType("Transaction", new Set(["StoreKit"]))?.module).toBe("StoreKit");
+  });
+  it("a credential provider is a view controller; a URLProtocol subclass inherits it; an error is Sendable", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/A.swift": "import AuthenticationServices\nfinal class CredentialProviderViewController: ASCredentialProviderViewController {}\nfinal class MockURLProtocol: URLProtocol {}\nenum Failure: Error { case x }\n",
+    });
+    const labels = (n: string) => r.graph.node(`t:Kit/${n}`)!.labels.filter((l) => l.status !== "denied").map((l) => l.label);
+    expect(labels("CredentialProviderViewController")).toEqual(expect.arrayContaining(["ios.uikit.view-controller", "swift.objc-exposed"]));
+    expect(r.graph.edges().some((e) => e.source === "t:Kit/MockURLProtocol" && e.type === "lang.inherits" && e.target === "x:Foundation/URLProtocol")).toBe(true);
+    expect(labels("Failure")).toContain("swift.sendable");
+  }, 300_000);
+});

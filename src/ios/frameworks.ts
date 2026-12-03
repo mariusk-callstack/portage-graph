@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import sdkTypes from "./sdk/sdk-types.json" with { type: "json" };
 // Framework knowledge as data: external (SDK and third-party) types, their module, whether they are classes or
 // protocols, and the ontology concepts a project type gets by reaching them in its supertype closure. The compiler
 // index does not contain the SDK's own hierarchy, so the table carries the parts that matter (UITableView is a
@@ -162,6 +163,29 @@ export function externalType(name: string, imports?: ReadonlySet<string>): Exter
   if (/Delegate$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.framework.delegate"] };
   if (/DataSource(Prefetching)?$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.uikit.data-source"] };
   return undefined;
+}
+
+const SDK = (sdkTypes as { types: Record<string, string[][]> }).types;
+const SDK_KIND: Record<string, ExternalType["kind"]> = { c: "class", p: "protocol", s: "struct", e: "struct" };
+/**
+ * What the iOS SDK itself declares under a name (generated from the compiler's symbol graphs, src/ios/sdk/): its module,
+ * kind and direct supertypes. A name several modules declare is decided by the file's imports, or not at all. It adds
+ * no concepts: those stay in the table above, and the closure reaches them through the SDK's own hierarchy
+ * (ASCredentialProviderViewController → UIViewController). PG-101.
+ */
+export function sdkType(name: string, imports?: ReadonlySet<string>): ExternalType | undefined {
+  const xs = SDK[name];
+  if (!xs?.length) return undefined;
+  const pick = xs.length === 1 ? xs[0] : imports ? (xs.filter((x) => imports.has(x[0]!)).length === 1 ? xs.find((x) => imports.has(x[0]!)) : undefined) : undefined;
+  if (!pick) return undefined;
+  const [module, k, ...supers] = pick as [string, string, ...string[]];
+  return { module, kind: SDK_KIND[k] ?? "struct", concepts: [], ...(supers.length ? { supers } : {}) };
+}
+/** The table's entry, else what the SDK declares: for facts about an external type (module, kind, supertypes), not for whether to keep it. */
+export function knownExternal(name: string, imports?: ReadonlySet<string>): ExternalType | undefined {
+  const t = externalType(name, imports);
+  if (t) { if (t.supers) return t; const s = sdkType(name, imports); return s?.supers && s.module === t.module ? { ...t, supers: s.supers } : t; }
+  return sdkType(name, imports);
 }
 
 export function guessModule(name: string): string {

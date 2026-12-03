@@ -7,7 +7,7 @@ import type { IosFacts } from "../extract.js";
 import type { MemberSym, TypeSym } from "../symbols.js";
 import type { SArg, SSite } from "../syntax/types.js";
 import { attrNames, findMember, localBinding, ownerTypeOf, sourceOf, typeOfIdent } from "./language.js";
-import { externalType, guessModule } from "../frameworks.js";
+import { externalType, guessModule, knownExternal } from "../frameworks.js";
 import { has, ROLE } from "../index/indexstore.js";
 import { objcSites, swiftNameOf } from "./objc-index.js";
 import { ev } from "./structure.js";
@@ -278,7 +278,7 @@ export const notifications: Classifier<IosFacts> = {
 
 /** An SDK class's property as an external node (`x:UIKit/UIScrollView.contentSize`). */
 function externalProperty(ctx: Ctx, cls: string, name: string): string {
-  const mod = externalType(cls)?.module ?? externalType(swiftNameOf(cls))?.module ?? guessModule(cls);
+  const mod = knownExternal(cls)?.module ?? knownExternal(swiftNameOf(cls))?.module ?? guessModule(cls);
   const id = ids.external(mod, `${swiftNameOf(cls)}.${name}`);
   if (!ctx.nodes.has(id)) ctx.nodes.add({ id, kind: "external", name: `${swiftNameOf(cls)}.${name}`, module: mod, declKind: "var" });
   return id;
