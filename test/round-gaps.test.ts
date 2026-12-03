@@ -267,3 +267,63 @@ final class Picker: UIViewController, UIViewControllerTransitioningDelegate {
     expect(r.graph.edges().filter((e) => e.type === "ios.uikit.delegate-wired" && e.source === "t:Kit/Picker")[0]!.evidence.length).toBe(2);
   }, 300_000);
 });
+
+describe("PG-109 a route enum that builds its own views", () => {
+  it("Damus: `navigationDestination(for: Route.self) { $0.view() }` in two stacks; links and pushes by `Route.Case`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Route.swift": `import SwiftUI
+enum Route: Hashable {
+  case ProfileByKey(pubkey: String)
+  case Thread(id: Int)
+  case settings
+  @ViewBuilder func view(nav: Nav) -> some View {
+    switch self {
+    case .ProfileByKey(let pubkey):
+      ProfileView(pubkey: pubkey)
+    case .Thread(let id):
+      ThreadView(id: id)
+    case .settings:
+      SettingsView()
+    }
+  }
+}
+@Observable final class Nav {
+  var path: [Route] = []
+  func push(route: Route) { path.append(route) }
+}
+struct ProfileView: View { let pubkey: String; var body: some View { Text(pubkey) } }
+struct ThreadView: View { let id: Int; var body: some View { Text("t") } }
+struct SettingsView: View { var body: some View { Text("s") } }
+`,
+      "Sources/Kit/Root.swift": `import SwiftUI
+struct RootView: View {
+  @State var nav = Nav()
+  var body: some View {
+    NavigationStack(path: $nav.path) {
+      HomeView(nav: nav).navigationDestination(for: Route.self) { route in route.view(nav: nav) }
+    }
+  }
+}
+struct SetupView: View {
+  @State var nav = Nav()
+  var body: some View {
+    NavigationStack { Text("x").navigationDestination(for: Route.self) { route in route.view(nav: nav) } }
+  }
+}
+struct HomeView: View {
+  let nav: Nav
+  var body: some View {
+    VStack {
+      NavigationLink(value: Route.ProfileByKey(pubkey: "k")) { Text("p") }
+      Button("t") { nav.push(route: Route.Thread(id: 1)) }
+      Button("s") { nav.push(route: .settings) }
+    }
+  }
+}
+`,
+    });
+    const nav = r.graph.edges().filter((e) => e.source === "t:Kit/HomeView" && /navigation-link|route-push/.test(e.type)).map((e) => `${e.type} ${e.target}`).sort();
+    expect(nav).toEqual(["ios.swiftui.navigation-link t:Kit/ProfileView", "ios.swiftui.route-push t:Kit/SettingsView", "ios.swiftui.route-push t:Kit/ThreadView"]);
+  }, 300_000);
+});

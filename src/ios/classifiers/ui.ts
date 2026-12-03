@@ -72,25 +72,29 @@ export function resolveProp(facts: IosFacts, file: string, r: SRef): MemberSym |
 }
 
 /** Project view types constructed (rendered) inside a builder function / property, minimal depth only. */
-function builderOutputs(ctx: Ctx, m: MemberSym, depth = 0): { type: TypeSym; conf: number }[] {
+/** Where a builder builds a view: the construction's line, or the line of the nested builder call (a route enum's
+ *  `case .settings(let page): page.view()`), in the builder's file, for matching route cases (PG-109). */
+export interface BuiltAt { file: string; line: number }
+function builderOutputs(ctx: Ctx, m: MemberSym, depth = 0): { type: TypeSym; conf: number; at: BuiltAt[] }[] {
   if (depth > 2) return [];
   const facts = ctx.facts;
   const f = facts.files.get(m.file)!;
-  const out: { type: TypeSym; conf: number; depth: number }[] = [];
+  const out: { type: TypeSym; conf: number; depth: number; at: BuiltAt[] }[] = [];
   for (const r of f.refs) {
     if (r.d !== m.decl.i || r.k !== "construct" || (r.r && r.r !== "render")) continue;
     const t = resolveConstruct(facts, m.file, r);
-    if (t && isView(ctx, t.id)) out.push({ type: t, conf: 0.85, depth: r.path?.length ?? 0 });
+    if (t && isView(ctx, t.id)) out.push({ type: t, conf: 0.85, depth: r.path?.length ?? 0, at: [{ file: m.file, line: r.l }] });
   }
   if (!out.length) {
     for (const r of f.refs) {
       if (r.d !== m.decl.i || (r.r && r.r !== "render")) continue;
       const callee = r.k === "prop" ? resolveProp(facts, m.file, r) : r.k === "call" || r.k === "mcall" || r.k === "static" ? resolveCall(facts, m.file, r) : undefined;
-      if (callee && callee.id !== m.id) for (const o of builderOutputs(ctx, callee, depth + 1)) out.push({ ...o, conf: o.conf * 0.95, depth: r.path?.length ?? 0 });
+      if (callee && callee.id !== m.id) for (const o of builderOutputs(ctx, callee, depth + 1)) out.push({ ...o, conf: o.conf * 0.95, depth: r.path?.length ?? 0, at: [{ file: m.file, line: r.l }] });
     }
   }
   const min = Math.min(...out.map((o) => o.depth));
-  return dedupe(out.filter((o) => o.depth === min)).map(({ type, conf }) => ({ type, conf }));
+  const kept = out.filter((o) => o.depth === min);
+  return dedupe(kept).map(({ type, conf }) => ({ type, conf, at: kept.filter((o) => o.type.id === type.id).flatMap((o) => o.at) }));
 }
 function dedupe<T extends { type: TypeSym }>(xs: T[]): T[] { const seen = new Set<string>(); return xs.filter((x) => (seen.has(x.type.id) ? false : (seen.add(x.type.id), true))); }
 
@@ -225,6 +229,13 @@ const NAV_TYPE: Record<string, string> = {
 function argValueType(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym | undefined {
   const text = a.callBase && a.callBase !== "." && /^[A-Z][\w.]*$/.test(a.callBase) ? a.callBase : a.ctors?.[0];
   if (text) { const r = facts.sym.resolveTypeText(text, file, s.d); if (r && !r.external) return facts.sym.typeById.get(r.id); }
+  // `Route.ProfileByKey(pubkey: k)`: a case of the enum Route, written like a construction (PG-109)
+  const qc = /^([A-Z][\w.]*)\.([A-Za-z_]\w*)\s*(\(|$)/.exec(a.text.trim());
+  if (qc) {
+    const r = facts.sym.resolveTypeText(qc[1]!, file, s.d);
+    const t = r && !r.external ? facts.sym.typeById.get(r.id) : undefined;
+    if (t?.declKind === "enum" && t.members.some((m) => m.kind === "case" && m.name === qc[2])) return t;
+  }
   if (a.ident && a.ident !== "self") return typeOfIdent(facts, file, s.d, a.ident, s.l);
   return undefined;
 }
@@ -263,18 +274,19 @@ function routeTypeOf(facts: IosFacts, file: string, d: number, text: string): Ty
 
 /** For views constructed inside a `switch`, the enum case each one is built under: the nearest `case .name` line above it. */
 const sourceLines = new WeakMap<IosFacts, Map<string, string[]>>();
-export function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSym; line?: number }[]): Map<string, TypeSym[]> {
+export function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSym; line?: number; file?: string }[]): Map<string, TypeSym[]> {
   const cache = sourceLines.get(facts) ?? sourceLines.set(facts, new Map()).get(facts)!;
-  let lines = cache.get(file);
-  if (!lines) { try { lines = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { lines = []; } cache.set(file, lines); }
+  const read = (f: string) => { let ls = cache.get(f); if (!ls) { try { ls = readFileSync(join(facts.root, f), "utf8").split("\n"); } catch { ls = []; } cache.set(f, ls); } return ls; };
   const out = new Map<string, TypeSym[]>();
-  for (const { t, line } of targets) {
+  for (const { t, line, file: at } of targets) {
     if (!line) continue;
+    const lines = read(at ?? file);
     for (let i = line - 1; i >= 0 && i >= line - 40; i--) {
       const m = /^\s*case\s+(.*):/.exec(lines[i] ?? "");
       if (!m) continue;
       // `case .a, .b(let x):` — every case named on the line
-      for (const c of m[1]!.matchAll(/(?:^|,)\s*(?:let\s+)?\.([a-z_]\w*)/g)) (out.get(c[1]!) ?? out.set(c[1]!, []).get(c[1]!)!).push(t);
+      // (Swift case names may start in upper case: Damus' `case .ProfileByKey(let pubkey):`)
+      for (const c of m[1]!.matchAll(/(?:^|,)\s*(?:let\s+)?\.([A-Za-z_]\w*)/g)) (out.get(c[1]!) ?? out.set(c[1]!, []).get(c[1]!)!).push(t);
       break;
     }
   }
@@ -336,11 +348,11 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
       if (isView(ctx, subject)) (viewsOfReducer.get(object) ?? viewsOfReducer.set(object, []).get(object)!).push(subject);
     }
     // value links wait until every navigationDestination(for:) registration is known
-    const registered = new Map<string, { src: string; file: string; targets: { t: TypeSym; line?: number }[] }[]>();
+    const registered = new Map<string, { src: string; file: string; targets: { t: TypeSym; line?: number; file?: string }[] }[]>();
     const valueLinks: { file: string; s: SSite; src: string; t: TypeSym }[] = [];
     // presentations driven by a route value, by route type: `.sheet(item: $router.sheet) { switch $0 { case .a: A() } }`,
     // `.navigationDestination(for: Route.self)`; matched below with the code that sets or pushes a value of that type
-    const routeRegs = new Map<string, { type: string; fn: string; file: string; targets: { t: TypeSym; line?: number }[] }[]>();
+    const routeRegs = new Map<string, { type: string; fn: string; file: string; targets: { t: TypeSym; line?: number; file?: string }[] }[]>();
     // views shown inside a presenting slot wrapper (`.sheet2 { modalDetailsView() }`, `.modifier(InspectableSheet(popupBuilder: { X() }))`)
     for (const [file, f] of facts.files) for (const r of f.refs) {
       if (r.k !== "construct" && r.k !== "call" && r.k !== "prop") continue;
@@ -391,7 +403,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           const t = resolveConstruct(facts, file, r);
           if (t && isView(ctx, t.id)) cands.push({ t, depth: r.path?.length ?? 0, line: r.l, r });
         }
-        let targets: { t: TypeSym; conf: number; how: string; line?: number }[] = [];
+        let targets: { t: TypeSym; conf: number; how: string; line?: number; at?: BuiltAt[] }[] = [];
         // every construction line of a target (one view built under several `case`s), for matching route values to cases
         const lined: { t: TypeSym; line: number }[] = [];
         if (cands.length) {
@@ -419,7 +431,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           // 2. destination built by a function / builder member it calls, or passed as a function reference
           for (const r of refs) {
             const callee = r.k === "prop" ? resolveProp(facts, file, r) : r.k === "call" || r.k === "mcall" || r.k === "static" ? resolveCall(facts, file, r) : undefined;
-            if (callee) for (const o of builderOutputs(ctx, callee)) targets.push({ t: o.type, conf: Math.min(0.85, o.conf), how: `builder ${callee.name}` });
+            if (callee) for (const o of builderOutputs(ctx, callee)) targets.push({ t: o.type, conf: Math.min(0.85, o.conf), how: `builder ${callee.name}`, at: o.at });
           }
           // the closure's parameter is the item / route value (`.sheet(item: $state.route) { $0.makeSheet() }`,
           // `.navigationDestination(for: Route.self) { route in route.view }`): its builder member builds the destination
@@ -429,7 +441,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
             for (const r of refs) {
               if ((r.k !== "mcall" && r.k !== "prop") || (r.q !== "$0" && r.q !== pname)) continue;
               const m = findMember(facts, pt, r.n, undefined, ["func", "var"]);
-              if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: Math.min(0.8, o.conf), how: `builder ${pt.name}.${m.name}` });
+              if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: Math.min(0.8, o.conf), how: `builder ${pt.name}.${m.name}`, at: o.at });
             }
           }
           for (const a of s.args) {
@@ -446,7 +458,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
             if (!(s.callee === "NavigationStack" ? ["destination"] : ["content", "destination"]).includes(a.label ?? "")) continue;
             const owner = ownerTypeOf(facts, file, s.d);
             const m = owner ? findMember(facts, owner, a.ident, undefined, ["func", "var"]) : undefined;
-            if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: 0.8, how: `builder ${m.name}` });
+            if (m) for (const o of builderOutputs(ctx, m)) targets.push({ t: o.type, conf: 0.8, how: `builder ${m.name}`, at: o.at });
           }
         }
         if (s.callee === "NavigationStack") attrs.via = "stack destination";
@@ -467,7 +479,9 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         }
         const kept = dedupe(targets.map((x) => ({ ...x, type: x.t })));
         const strong = new Set(kept.filter((x) => x.conf >= 0.6).map((x) => x.t.id));
-        const caseLines = lined.length ? lined.filter((x) => strong.has(x.t.id)) : kept.filter((x) => x.conf >= 0.6).map((x) => ({ t: x.t, line: x.line }));
+        // (a builder's views carry where the builder builds them, in its own file)
+        const caseLines: { t: TypeSym; line?: number; file?: string }[] = lined.length ? lined.filter((x) => strong.has(x.t.id))
+          : kept.filter((x) => x.conf >= 0.6).flatMap((x) => x.at?.length ? x.at.map((a) => ({ t: x.t, line: a.line, file: a.file })) : [{ t: x.t, line: x.line }]);
         if (s.callee === ".navigationDestination" && forType) {
           const rt = facts.sym.resolveTypeText(forType, file, s.d);
           if (rt && !rt.external) (registered.get(rt.id) ?? registered.set(rt.id, []).get(rt.id)!).push({ src, file, targets: caseLines });
@@ -490,7 +504,9 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
     // value links: the destinations registered for the value's type; one registering view only, so a type used by two
     // unrelated stacks does not cross-link them
     for (const { file, s, src, t } of valueLinks) {
-      const regs = (registered.get(t.id) ?? []).filter((r) => r.targets.length);
+      // (two stacks registering the type through one builder, `route.view(...)`, register the same destinations: one)
+      const sig = (r: { targets: { t: TypeSym; line?: number; file?: string }[] }) => r.targets.map((x) => `${x.t.id}@${x.file ?? ""}:${x.line ?? ""}`).sort().join("|");
+      const regs = (registered.get(t.id) ?? []).filter((r) => r.targets.length).filter((r, i, all) => all.findIndex((x) => sig(x) === sig(r)) === i);
       if (regs.length !== 1) continue;
       const reg = regs[0]!;
       let ds = dedupe(reg.targets.map((x) => ({ type: x.t }))).map((x) => x.type);
@@ -498,7 +514,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
         // a route enum switched over in the destination: keep the views built under the link's case (`case .detail:`);
         // a link whose case cannot be read, or matches no branch, gets no edge rather than every destination
         const va = s.args.find((a) => a.label === "value")!;
-        const kase = /^(?:[A-Z][\w.]*)?\.([a-z_]\w*)/.exec(va.text.trim())?.[1];
+        const kase = /^(?:[A-Z][\w.]*)?\.([A-Za-z_]\w*)/.exec(va.text.trim())?.[1];
         const byCase = kase ? caseBranches(facts, reg.file, reg.targets) : undefined;
         ds = dedupe(((kase && byCase?.get(kase)) || []).map((t) => ({ type: t }))).map((x) => x.type);
       }
@@ -511,11 +527,14 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
     // the registration builds under `case .name:`. A case that matches no branch gets no edge.
     if (routeRegs.size) for (const [file, f] of facts.files) for (const s of f.sites) {
       for (const a of s.args) {
-        const kase = /^\.([a-z_]\w*)/.exec(a.text.trim())?.[1];
-        if (!kase) continue;
+        // `.detail(x)`, or qualified by the route type: `Route.Thread(thread: t)` (PG-109)
+        const cm = /^(?:([A-Z][\w.]*))?\.([A-Za-z_]\w*)/.exec(a.text.trim());
+        const kase = cm?.[2];
+        if (!kase || (!cm![1] && !/^[a-z_]/.test(kase))) continue;
         const rt = routeValueType(facts, file, s, a);
         const regs = rt ? routeRegs.get(rt.id) : undefined;
         if (!rt || !regs) continue;
+        if (cm![1] && cm![1].split(".").pop() !== rt.name) continue;
         const src = uiSource(ctx, file, s.d);
         for (const reg of regs) {
           const ds = (caseBranches(facts, reg.file, reg.targets).get(kase) ?? []).filter((d) => d.id !== src);
