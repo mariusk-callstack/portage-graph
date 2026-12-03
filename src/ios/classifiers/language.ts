@@ -358,6 +358,18 @@ export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: str
   if (b) {
     const text = b.cast ?? b.t ?? (b.ctor ? (b.ctorQ ? `${b.ctorQ}.${b.ctor}` : b.ctor) : undefined);
     if (text) { const r = sym.resolveTypeText(text, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
+    // `let vc = Factory.make(...)`: the static member's declared return type (`Self` is the type itself) (PG-108)
+    if (!text && b.ch?.length === 2 && b.ch[0]!.k === "type" && b.ch[0]!.n && b.ch[1]!.k === "call" && b.ch[1]!.n) {
+      const r = sym.resolveName(b.ch[0]!.n, undefined, file, d);
+      const t = r && !r.external ? sym.typeById.get(r.id) : undefined;
+      const m = t ? findMember(facts, t, b.ch[1]!.n, b.ch[1]!.lb ? b.ch[1]!.lb.map((x) => `${x || "_"}:`).join("") : undefined, ["func"], file) : undefined;
+      const ret = m?.decl.ret?.trim();
+      if (t && m && ret) {
+        if (/^Self[?!]?$/.test(ret)) return t;
+        const rt = sym.resolveTypeText(ret, m.file, m.decl.i);
+        if (rt && !rt.external) return sym.typeById.get(rt.id);
+      }
+    }
     // `let x = y` / `if let x = self.y`: the type of what it aliases (looked up where the binding is made)
     if (!text && b.callBase?.startsWith("=") && b.callBase.slice(1) !== name && depth < 4) { const t = typeOfIdent(facts, file, d, b.callBase.slice(1), b.l - 1 >= 0 ? b.l - 1 : b.l, depth + 1); if (t) return t; }
     if (!text && b.callBase === `=${name}` && depth < 4) { const owner = ownerTypeOf(facts, file, d); const m = owner ? findMember(facts, owner, name, undefined, ["var"], file) : undefined; if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); } }

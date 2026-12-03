@@ -245,3 +245,25 @@ describe("PG-107 a private member is the calling file's own", () => {
     expect(calls.filter((x) => x.startsWith("f:Kit/dec() f:Kit/"))).toEqual([]);
   }, 300_000);
 });
+
+describe("PG-108 a local made by a static factory has the factory's return type", () => {
+  it("`let vc = FancyAlert.alertForError(e, tag: t)`; `vc.transitioningDelegate = self` wires the presenter", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Fancy.swift": "import UIKit\nfinal class FancyAlert: UIViewController {\n  static func alertForError(_ e: Error, tag: String) -> FancyAlert { FancyAlert() }\n  static func make() -> Self { fatalError() }\n}\n",
+      "Sources/Kit/Picker.swift": `import UIKit
+final class Picker: UIViewController, UIViewControllerTransitioningDelegate {
+  func show(_ e: Error) {
+    let controller = FancyAlert.alertForError(e, tag: "x")
+    controller.transitioningDelegate = self
+    present(controller, animated: true)
+  }
+  func other() { let c = FancyAlert.make(); c.transitioningDelegate = self }
+}
+`,
+    });
+    const wired = r.graph.edges().filter((e) => e.type === "ios.uikit.delegate-wired").map((e) => `${e.source} ${e.target}`);
+    expect(wired).toContain("t:Kit/Picker t:Kit/FancyAlert");
+    expect(r.graph.edges().filter((e) => e.type === "ios.uikit.delegate-wired" && e.source === "t:Kit/Picker")[0]!.evidence.length).toBe(2);
+  }, 300_000);
+});
