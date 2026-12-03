@@ -8,6 +8,37 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Model role votes: Apex fills role gaps from a cache (2026-12-03, PG-094)
+
+**Gap.** The rules leave most project types without a role: 22,049 of 43,219 in Discovery 7 (51%). On the three evaluation apps, 1,181 types are open (no role, not test, preview, vendored or macro-generated code).
+
+**What runs.** `portage-graph votes` asks Apex (`reasoning_effort: none`: thinking off, 0 reasoning tokens in every call) three blind votes per type and caches them in `.portage/model-votes.json`. The build reads only that file and emits a role when all three votes agree on an unchanged excerpt. Cost on the three apps: 357 calls, about 1.1M input tokens, a few minutes.
+
+**Roles against truth** (right / all; truth sets as in §4):
+
+| App | Rules only | With votes |
+|---|---|---|
+| Countries (hand) | 32 / 44 | 34 / 44 |
+| IceCubes (Apex-made, older prompt) | 22 / 28 | 23 / 28 |
+| Kickstarter (Apex-made, older prompt) | 21 / 29 | 22 / 29 |
+
+Precision on labelled truth types stays at 1.00 on Countries and IceCubes. On Kickstarter one more label disagrees with the truth: `AppEnvironment` is a DI container in the votes and a store in the older truth. Its code fits the ontology's definition of a DI container (an environment struct that hands out dependencies). No other score in `score.py` changed.
+
+**Precision of the 230 added roles.** Two model judges (Opus, Sonnet) rated a seeded sample of 80 against the ontology's definitions.
+
+| Prompt | Roles added | Both judges right | Main error |
+|---|---|---|---|
+| roles@1 | 256 | 63 / 80 (79%) | endpoint enums and GraphQL operations called API clients (8); tab descriptors called components (3) |
+| roles@2 | 151 | (sample reused) | over-corrected: GraphQL operations, which are DTOs, became "no role" |
+| **roles@3** | **230** | **73 / 80 (91%, CI 0.83–0.96)**, fresh sample, κ 0.57 | none systematic: 2 adapter structs called DTOs, an AppIntent called a service, a ButtonStyle called a component |
+
+The 0.91 replaces the research value 0.9 in the `model.roles` calibration cell. The fix was general: the API-client definition in the ontology now says that endpoint descriptions and operations are not clients, and the prompt adds "judge what the type is, not what it builds". roles@3 was measured on items never judged before, so the tuning does not inflate the number.
+
+**Reproducibility.**
+- A second build with the same cache gives byte-identical `graph.ndjson` and `claims.ndjson` (IceCubes); only the revision and timings in the header differ.
+- Without the cache file, the build is unchanged: on the 45-project corpus, 0 edges were lost and 0 gained against the previous round's graphs.
+- An edited declaration makes its votes stale; they are ignored until `votes` asks again.
+
 ## Ontology-consistency round (2026-12-02, PG-084 … PG-093)
 
 An audit of the graphs' consistency with their own ontology: every declared axiom, endpoint and `appliesTo` checked
