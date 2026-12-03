@@ -141,7 +141,8 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const objcRuntime = project.files.filter((f) => /\.(m|mm)$/.test(f)).flatMap((f) => readObjcRuntime(root, f));
   const objcStrings = new Map<string, string | undefined>();
   for (const f of project.files.filter((x) => /\.(h|m|mm)$/.test(x))) for (const [k, v] of readObjcStringConstants(root, f)) if (objcStrings.get(k) === undefined) objcStrings.set(k, v);
-  const objcImports = new Map(project.files.filter((f) => /\.(h|m|mm)$/.test(f)).map((f) => [f, readObjcImports(root, f)] as const).filter(([, v]) => v.length));
+  // every C-family file: C++ headers and sources import modules too (Realm's .hpp / .mm import its C++ core, PG-100)
+  const objcImports = new Map(project.files.filter((f) => C_FAMILY.test(f)).map((f) => [f, readObjcImports(root, f)] as const).filter(([, v]) => v.length));
   const ib = project.files.filter((f) => /\.(storyboard|xib)$/.test(f)).map((f) => readIb(root, f)).filter((x): x is IbDoc => !!x);
   const resources = readResourceContents(root, project.files);
   timings.objcIb = Math.round(performance.now() - t0);
@@ -302,7 +303,9 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   const imported = new Set<string>();
   for (const [, s] of f.files) for (const i of s.imports) imported.add(i.m.split(".")[0]!);
   for (const [, list] of f.objcImports) for (const i of list) imported.add(i.m);
-  for (const m of imported) if (!sym.projectModules.has(m)) nodes.add({ id: ids.externalModule(m), kind: "external", name: m, module: m, attrs: { "build.apple": isAppleModule(m) } });
+  // a project module has a module node (its target's); the module of files no target claims is named after the root
+  // folder and is not importable, so an import of that name is external (Realm's C++ core `<realm/…>`, PG-100)
+  for (const m of imported) if (!nodes.has(ids.module(m))) nodes.add({ id: ids.externalModule(m), kind: "external", name: m, module: m, attrs: { "build.apple": isAppleModule(m) } });
   return nodes;
 }
 

@@ -94,3 +94,21 @@ describe("PG-099 a USR under another target's module spelling resolves when same
     } finally { rmSync(root, { recursive: true, force: true }); }
   });
 });
+
+describe("PG-100 C-family imports: C++ headers and sources, and a module named like the root folder", () => {
+  it("Realm: `#import <realm/…>` in .mm and .hpp files, in a workspace whose root folder is `realm`", async () => {
+    const parent = mkdtempSync(join(tmpdir(), "pg-imp-"));
+    const root = join(parent, "realm");
+    try {
+      const files: Record<string, string> = {
+        "Realm.xcodeproj/project.pbxproj": PBX([{ id: "TR", name: "Realm", type: "framework", settings: "PRODUCT_NAME = Realm;", files: ["Realm/RLMAccessor.mm"] }]),
+        "Realm/RLMAccessor.mm": "#import \"RLMAccessor.hpp\"\n#import <realm/object-store/object.hpp>\n",
+        "Realm/RLMAccessor.hpp": "#import <Foundation/Foundation.h>\n#import <realm/table.hpp>\n",
+      };
+      for (const [p, text] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), text); }
+      const r = await build(root, { out: false, cache: false, useRecordedIndex: false });
+      const imports = r.graph.edges().filter((e) => e.type === "lang.imports").map((e) => `${e.source} → ${e.target}`).sort();
+      expect(imports).toEqual(expect.arrayContaining(["file:Realm/RLMAccessor.hpp → xm:Foundation", "file:Realm/RLMAccessor.hpp → xm:realm", "file:Realm/RLMAccessor.mm → xm:realm"]));
+    } finally { rmSync(parent, { recursive: true, force: true }); }
+  }, 300_000);
+});
