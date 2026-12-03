@@ -87,6 +87,15 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
   return { base, ...(qualifier ? { qualifier } : {}), args };
 }
 
+/** `A & B & C` → its sides, split at the top level only (generic arguments keep their own `&`). */
+export function splitComposition(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0, cur = "";
+  for (const ch of text) { if ("<[(".includes(ch)) depth++; if (">])".includes(ch)) depth--; if (ch === "&" && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch; }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
 /** An Objective-C method or property, from the compiler index (clang records .m / .mm / .h in the same store). */
 export interface ObjcMemberSym { id: string; kind: "func" | "var" | "case"; name: string; static: boolean; /** a C function (no class) */ c?: boolean; owner?: string; ownerQ: string; module: string; file: string; line: number; endLine: number; usr: string }
 const OBJC_MEMBER_USR = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)\((im|cm|py|cpy)\)(.+)$/;
@@ -538,10 +547,7 @@ export class SymbolTable {
     const ctx = this.ctx(file, decl);
     if (qualifier && MODULE_QUALIFIERS.has(qualifier)) return { id: this.externalId(name, qualifier), external: true, confidence: 0.99, via: "table" };
     const t = this.findType(qualifier ? `${qualifier}.${name}` : name, ctx);
-    if (t) {
-      // a typealias to another type resolves through to it (one level) for supertype purposes; the alias node stays
-      return { id: t.id, external: false, confidence: 0.95, via: "syntax" };
-    }
+    if (t) return { id: t.id, external: false, confidence: 0.95, via: "syntax" }; // a typealias stays itself here: see throughAlias
     if (!qualifier) {
       const ext = externalType(name, ctx.imports);
       if (ext) return { id: this.externalId(name, ext.module, ext.kind), external: true, confidence: 0.95, via: "table" };
@@ -550,6 +556,42 @@ export class SymbolTable {
       return { id: this.externalId(name), external: true, confidence: 0.6, via: "syntax" };
     }
     return undefined;
+  }
+
+  /**
+   * What a resolved name stands for when it is a project typealias: the aliased types, each side of a composition
+   * (`A & B`), resolved from the alias's own declaration, through up to four aliases. A supertype written through an
+   * alias (`typealias Error = Swift.Error`, Realm's `typealias Object = RealmSwiftObject`) is the aliased type, as the
+   * compiler records it (PG-097). Anything else, or an alias whose target does not resolve, comes back as itself.
+   */
+  throughAlias(r: Resolution, text: string, depth = 0): { r: Resolution; text: string }[] {
+    const t = r.external ? undefined : this.typeById.get(r.id);
+    if (!t || t.declKind !== "typealias" || !t.aliasOf || depth > 3) return [{ r, text }];
+    const at = t.parts[0];
+    const out: { r: Resolution; text: string }[] = [];
+    for (const side of splitComposition(t.aliasOf)) {
+      const p = parseTypeText(side);
+      const r2 = p && at ? this.resolveName(p.base, p.qualifier, at.file, at.decl) : undefined;
+      if (!r2 || r2.id === t.id) return [{ r, text }];
+      for (const x of this.throughAlias(r2, side, depth + 1)) out.push({ r: { ...x.r, confidence: Math.min(r.confidence, x.r.confidence) }, text: x.text });
+    }
+    return out.length ? out : [{ r, text }];
+  }
+
+  private aliasIndex?: Map<string, TypeSym[]>;
+  /** Project typealiases that stand for a project type (directly or through other aliases): their extensions extend it. */
+  aliasesOf(id: string): TypeSym[] {
+    if (!this.aliasIndex) {
+      this.aliasIndex = new Map();
+      for (const a of this.types) {
+        if (a.declKind !== "typealias" || !a.aliasOf) continue;
+        for (const { r } of this.throughAlias({ id: a.id, external: false, confidence: 1, via: "syntax" }, a.name)) {
+          if (r.external || r.id === a.id) continue;
+          (this.aliasIndex.get(r.id) ?? this.aliasIndex.set(r.id, []).get(r.id)!).push(a);
+        }
+      }
+    }
+    return this.aliasIndex.get(id) ?? [];
   }
 
   // ---------------------------------------------------------------- index join

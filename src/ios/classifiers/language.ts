@@ -182,6 +182,28 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
   after: ["swift.syntax.decls"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
+    // `extension Alias: P` conforms the aliased project type, as the compiler records it (Realm's `extension Object:
+    // ObservableObject` on `typealias Object = RealmSwiftObject`): PG-097
+    for (const a of sym.types) {
+      if (a.declKind !== "typealias" || !a.inherits.length) continue;
+      for (const { r: tr } of sym.throughAlias({ id: a.id, external: false, confidence: 0.95, via: "syntax" }, a.name)) {
+        const target = tr.external || tr.id === a.id ? undefined : sym.typeById.get(tr.id);
+        if (!target || target.declKind === "typealias") continue;
+        for (const s of a.inherits) {
+          const p = parseTypeText(s.text);
+          const r0 = p && sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
+          if (!r0) continue;
+          for (const { r, text } of sym.throughAlias(r0, s.text)) {
+            if (r.id === target.id || r.id === a.id) continue;
+            const kind = supertypeKind(target, 1, s, r, sym, text);
+            if (!kind) continue;
+            const to = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
+            const known = !r.external || !!externalType(parseTypeText(text)?.base ?? text);
+            ctx.edge(target.id, kind, to, known ? Math.min(r.confidence, tr.confidence) : 0.7, [ev(s.file, s.line, "extension inheritance clause", `extension ${a.name} (= ${a.aliasOf}): ${text}`)]);
+          }
+        }
+      }
+    }
     for (const t of sym.types) {
       if (t.language !== "swift") continue;
       let ownIdx = 0;
@@ -189,13 +211,18 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
         const idx = s.viaExtension ? 1 : ownIdx++;
         const p = parseTypeText(s.text);
         if (!p) continue;
-        const r = sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
-        if (!r || r.id === t.id) continue;
-        const kind = supertypeKind(t, idx, s, r, sym, s.text);
-        if (!kind) continue;
-        const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-        const known = !r.external || !!externalType(p.base);
-        ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", s.text)]);
+        const r0 = sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
+        if (!r0 || r0.id === t.id) continue;
+        // a supertype written through a project typealias is the aliased type (each side of a composition): PG-097
+        for (const { r, text } of sym.throughAlias(r0, s.text)) {
+          if (r.id === t.id) continue;
+          const kind = supertypeKind(t, idx, s, r, sym, text);
+          if (!kind) continue;
+          const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
+          const known = !r.external || !!externalType(parseTypeText(text)?.base ?? text);
+          const written = text === s.text ? s.text : `${s.text} = ${text}`;
+          ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", written)]);
+        }
       }
     }
   },
@@ -277,16 +304,22 @@ export function ownerTypeOf(facts: IosFacts, file: string, d: number): TypeSym |
 /** Project supertypes (syntax-resolved), transitively, for inherited member lookup. */
 export function projectSupers(facts: IosFacts, t: TypeSym, depth = 0, out: TypeSym[] = []): TypeSym[] {
   if (depth > 8) return out;
-  for (const s of t.inherits) {
-    const r = facts.sym.resolveTypeText(s.text, s.file, s.decl ?? -1);
-    if (r && !r.external) { const st = facts.sym.typeById.get(r.id); if (st && !out.includes(st)) { out.push(st); projectSupers(facts, st, depth + 1, out); } }
+  // conformances written on an alias's extensions are the aliased type's (PG-097)
+  for (const s of [...t.inherits, ...facts.sym.aliasesOf(t.id).flatMap((a) => a.inherits)]) {
+    const r0 = facts.sym.resolveTypeText(s.text, s.file, s.decl ?? -1);
+    for (const { r } of r0 ? facts.sym.throughAlias(r0, s.text) : []) {
+      if (!r.external) { const st = facts.sym.typeById.get(r.id); if (st && st !== t && !out.includes(st)) { out.push(st); projectSupers(facts, st, depth + 1, out); } }
+    }
   }
   return out;
 }
 
 /** Find a member by name (and argument labels when given) on a type and its project supertypes. */
 export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: string, kinds?: MemberSym["kind"][]): MemberSym | undefined {
-  for (const ty of [t, ...projectSupers(facts, t)]) {
+  // members of `extension Alias` belong to the aliased type: each type is searched with its aliases (PG-097)
+  for (const ty of [t, ...projectSupers(facts, t)].flatMap((x) => [x, ...facts.sym.aliasesOf(x.id)])) {
+    // a private or fileprivate supertype declared in another file is not visible where the receiver's type lives
+    if (ty !== t && ty.file !== t.file && ty.mods.some((m) => m === "private" || m === "fileprivate")) continue;
     let ms = facts.sym.membersNamed(ty.id, name);
     if (kinds) ms = ms.filter((m) => kinds.includes(m.kind));
     if (lbl !== undefined && ms.length > 1) { const sig = `${name}(${lbl})`; const exact = ms.filter((m) => m.sig === sig); if (exact.length) ms = exact; }

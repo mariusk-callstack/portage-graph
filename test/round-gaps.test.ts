@@ -1,0 +1,37 @@
+// Gaps found in the 2026-12-03 completeness round (PG-097 …), each case taken from a corpus project.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { build } from "../src/build.js";
+
+async function buildFiles(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), "pg-gaps-"));
+  for (const [p, text] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), text); }
+  try { return await build(root, { out: false, cache: false, useRecordedIndex: false }); } finally { rmSync(root, { recursive: true, force: true }); }
+}
+const PKG = `// swift-tools-version:5.9
+import PackageDescription
+let package = Package(name: "Kit", targets: [.target(name: "Kit", path: "Sources/Kit")])
+`;
+
+describe("PG-097 a supertype written through a project typealias is the aliased type", () => {
+  it("Bitwarden's `typealias Error = Swift.Error`, Realm's `typealias Object = Base`, and a composition", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Error.swift": "public typealias Error = Swift.Error\n",
+      "Sources/Kit/Base.swift": "import Foundation\nopen class Base: NSObject {}\npublic typealias Object = Base\npublic protocol A {}\npublic protocol B {}\npublic typealias AB = A & B\n",
+      "Sources/Kit/Ext.swift": "import Combine\nextension Object: ObservableObject { public func className() -> String { \"x\" } }\n",
+      "Sources/Kit/Use.swift": "enum CameraError: Error { case denied }\nfinal class Dog: Object { func f() -> String { className() } }\nstruct Both: AB {}\n",
+    });
+    const sup = (from: string) => r.graph.edges().filter((e) => e.source === `t:Kit/${from}` && (e.type === "lang.inherits" || e.type === "lang.conforms") && e.status !== "denied").map((e) => `${e.type} ${e.target}`);
+    expect(sup("CameraError")).toEqual(["lang.conforms x:Swift/Error"]);
+    expect(r.graph.node("t:Kit/CameraError")!.labels.map((l) => l.label)).toContain("swift.error");
+    expect(sup("Dog")).toEqual(["lang.inherits t:Kit/Base"]);
+    // `extension Object: ObservableObject` conforms Base; Dog reaches it and calls a member of that extension
+    expect(sup("Base")).toContain("lang.conforms x:Combine/ObservableObject");
+    expect(r.graph.node("t:Kit/Dog")!.labels.map((l) => l.label)).toContain("ios.combine.observable-object");
+    expect(r.graph.edges().some((e) => e.type === "lang.calls" && e.source === "f:Kit/Dog#f()" && e.target === "f:Kit/Object#className()")).toBe(true);
+    expect(sup("Both").sort()).toEqual(["lang.conforms t:Kit/A", "lang.conforms t:Kit/B"]);
+  }, 300_000);
+});
