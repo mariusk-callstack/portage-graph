@@ -599,6 +599,35 @@ export class SymbolTable {
     return out.length ? out : [{ r, text }];
   }
 
+  private bundledBy?: Map<string, Set<string>>;
+  /**
+   * The project class an Interface Builder document names (`customClass`), as the nib loader finds it: in the module the
+   * document records (`customModule`), else in the modules of the targets that bundle the document, else the nearest by
+   * folder; a class before another kind. Several test apps each with a `ViewController` (Sentry) each get their own (PG-103).
+   */
+  ibClass(name: string, docFile: string, customModule?: string): TypeSym | undefined {
+    let xs = this.types.filter((t) => t.name === name);
+    if (xs.length > 1) { const cls = xs.filter((t) => t.declKind === "class"); if (cls.length) xs = cls; }
+    if (xs.length <= 1) return xs[0];
+    const inMods = (mods: ReadonlySet<string>) => xs.filter((t) => mods.has(t.module) || [...this.compiledInto(t.file)].some((m) => mods.has(m)));
+    if (customModule) { const m = inMods(new Set([customModule])); if (m.length) xs = m; }
+    if (xs.length > 1) {
+      if (!this.bundledBy) {
+        this.bundledBy = new Map();
+        for (const tg of this.project.targets) for (const r of tg.resources) (this.bundledBy.get(r) ?? this.bundledBy.set(r, new Set()).get(r)!).add(tg.moduleName);
+      }
+      // a storyboard inside a .lproj folder is listed by its variant group: the target bundles the folder's parent path
+      const mods = this.bundledBy.get(docFile) ?? [...this.bundledBy].find(([r]) => docFile.startsWith(`${r}/`) || r === docFile.replace(/\/[^/]+\.lproj\//, "/"))?.[1];
+      if (mods) { const m = inMods(mods); if (m.length) xs = m; }
+    }
+    if (xs.length > 1) {
+      const common = (a: string, b: string) => { const x = a.split("/"), y = b.split("/"); let i = 0; while (i < x.length - 1 && i < y.length - 1 && x[i] === y[i]) i++; return i; };
+      const best = Math.max(...xs.map((t) => common(t.file, docFile)));
+      xs = xs.filter((t) => common(t.file, docFile) === best);
+    }
+    return xs[0];
+  }
+
   private aliasIndex?: Map<string, TypeSym[]>;
   /** Project typealiases that stand for a project type (directly or through other aliases): their extensions extend it. */
   aliasesOf(id: string): TypeSym[] {

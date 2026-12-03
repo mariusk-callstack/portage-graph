@@ -44,9 +44,9 @@ export const uiEvents: Classifier<IosFacts> = {
       return undefined;
     };
     // storyboard / xib actions: the control that sends the event, the method that receives it
-    const findClass = (name: string | undefined) => (name ? sym.types.find((t) => t.name === name && t.declKind === "class") ?? sym.types.find((t) => t.name === name) : undefined);
     const wired = new Set<string>();
     for (const doc of facts.ib) {
+      const findClass = (name: string | undefined) => (name ? sym.ibClass(name, doc.file) : undefined);
       const classOf = new Map<string, string>(); // IB object id → its custom class
       for (const s of doc.scenes) if (s.customClass) classOf.set(s.id, s.customClass);
       for (const v of doc.customViews) classOf.set(v.id, v.customClass);

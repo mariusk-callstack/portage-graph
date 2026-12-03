@@ -151,3 +151,29 @@ describe("PG-102 a C struct or enum defined in a source file belongs to that tra
     expect(types).toEqual(["KitPoint", "prop_type@Sources/Kit/a/tal.c", "prop_type@Sources/Kit/b/tal.c", "tal_hdr@Sources/Kit/a/tal.c", "tal_hdr@Sources/Kit/b/tal.c"]);
   }, 300_000);
 });
+
+describe("PG-103 an Interface Builder class is looked up where the nib loader finds it", () => {
+  const SB = (cls: string, mod?: string) => `<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" initialViewController="A1">
+<scenes><scene sceneID="S1"><objects><viewController id="A1" customClass="${cls}"${mod ? ` customModule="${mod}"` : ""} sceneMemberID="viewController"/></objects></scene></scenes></document>`;
+  it("customModule first, then the module of the target that bundles the storyboard", async () => {
+    const r = await buildFiles({
+      "App.xcodeproj/project.pbxproj": PBX([
+        { id: "TA", name: "AppA", type: "application", settings: "PRODUCT_NAME = AppA;", files: ["A/ViewController.swift"] },
+        { id: "TB", name: "AppB", type: "application", settings: "PRODUCT_NAME = AppB;", files: ["B/ViewController.swift", "B/LoginViewController.swift"] },
+        { id: "TC", name: "Auth", type: "framework", settings: "PRODUCT_NAME = Auth;", files: ["Auth/LoginViewController.swift"] },
+      ]),
+      "A/ViewController.swift": "import UIKit\nclass ViewController: UIViewController {}\n",
+      "B/ViewController.swift": "import UIKit\nclass ViewController: UIViewController {}\n",
+      "Auth/LoginViewController.swift": "import UIKit\nclass LoginViewController: UIViewController {}\n",
+      "B/LoginViewController.swift": "import UIKit\nclass LoginViewController: UIViewController {}\n",
+      "B/Main.storyboard": SB("ViewController"),
+      "B/Login.storyboard": SB("LoginViewController", "Auth"),
+    });
+    const cls = (sb: string) => r.graph.edges().find((e) => e.type === "ios.ib.custom-class" && e.source.startsWith(`r:B/${sb}.storyboard#`))?.target;
+    // nothing bundles B/Main.storyboard in this fixture: the nearest folder decides
+    expect(cls("Main")).toBe("t:AppB/ViewController");
+    // the nearest folder would say AppB's; the storyboard names the Auth module
+    expect(cls("Login")).toBe("t:Auth/LoginViewController");
+  }, 300_000);
+});

@@ -178,7 +178,6 @@ export const interfaceBuilder: Classifier<IosFacts> = {
   after: ["swift.syntax.decls", "ios.rule.framework-attributes"],
   run(ctx: Ctx) {
     const { ib, sym } = ctx.facts;
-    const findClass = (name: string) => sym.types.find((t) => t.name === name && t.declKind === "class") ?? sym.types.find((t) => t.name === name);
     const sceneById = new Map<string, { file: string; id: string; cls?: string }>();
     const idByStoryboardId = new Map<string, string>();
     for (const doc of ib) for (const s of doc.scenes) {
@@ -188,7 +187,7 @@ export const interfaceBuilder: Classifier<IosFacts> = {
       if (doc.kind === "storyboard") ctx.label(rid, s.initial ? "ios.ib.initial-scene" : "ios.ib.scene", 1, [ev(doc.file, undefined, `<${s.element}>`, s.customClass)]);
       else ctx.label(rid, "ios.ib.nib-view", 1, [ev(doc.file, undefined, `<${s.element}>`, s.customClass)]);
       if (s.customClass) {
-        const t = findClass(s.customClass);
+        const t = sym.ibClass(s.customClass, doc.file, s.customModule);
         const target = t ? t.id : ensureExternal(ctx.nodes, sym, sym.externalId(s.customClass));
         ctx.edge(rid, "ios.ib.custom-class", target, t ? 1 : 0.9, [ev(doc.file, undefined, "customClass", s.customClass)]);
       }
