@@ -801,7 +801,11 @@ export class SymbolTable {
     }
     const k = usrWithoutModule(usr);
     const nodes = k ? this.byUsrWithoutModule.get(k) : undefined;
-    return nodes?.size === 1 ? [...nodes][0] : undefined;
+    if (!nodes) return undefined;
+    if (nodes.size === 1) return [...nodes][0];
+    // same-named declarations of different targets (RxSwift's two test `RxTest` classes): the USR's module compiles one of them (PG-099)
+    const inMod = [...nodes].filter((n) => { const f = this.typeById.get(n)?.file ?? this.memberById.get(n)?.file; return !!f && (this.moduleOf(f) === mod || this.compiledInto(f).has(mod)); });
+    return inMod.length === 1 ? inMod[0] : undefined;
   }
 
   /**

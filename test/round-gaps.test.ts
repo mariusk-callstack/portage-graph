@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { build } from "../src/build.js";
+import { ROLE, type IOcc } from "../src/ios/index/indexstore.js";
+import { readProject } from "../src/ios/project/project.js";
+import { SymbolTable } from "../src/ios/symbols.js";
+import { parseSwift } from "../src/ios/syntax/run.js";
 import { PBX } from "./pbx.js";
 
 async function buildFiles(files: Record<string, string>) {
@@ -60,4 +64,33 @@ describe("PG-098 a file several targets compile is declared in each of their mod
     }
     expect(r.graph.nodes().some((n) => n.id === "x:ext/BaseTestCase")).toBe(false);
   }, 300_000);
+});
+
+describe("PG-099 a USR under another target's module spelling resolves when same-named declarations exist elsewhere", () => {
+  it("RxSwift: c:@M@AllTests_iOS@objc(cs)RxTest is the RxTest that AllTests_iOS compiles, not RxExample's", async () => {
+    const root = mkdtempSync(join(tmpdir(), "pg-usr2-"));
+    try {
+      const files: Record<string, string> = {
+        "App.xcodeproj/project.pbxproj": PBX([
+          { id: "TI", name: "AllTests_iOS", type: "bundle.unit-test", settings: "PRODUCT_NAME = AllTests_iOS;", files: ["Tests/RxTest.swift"] },
+          { id: "TM", name: "AllTests_macOS", type: "bundle.unit-test", settings: "PRODUCT_NAME = AllTests_macOS;", files: ["Tests/RxTest.swift"] },
+          { id: "TE", name: "ExampleTests", type: "bundle.unit-test", settings: "PRODUCT_NAME = ExampleTests;", files: ["Example/RxTest.swift"] },
+        ]),
+        "Tests/RxTest.swift": "import XCTest\nclass RxTest: XCTestCase {}\n",
+        "Example/RxTest.swift": "import XCTest\nclass RxTest: XCTestCase {}\n",
+      };
+      for (const [p, text] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), text); }
+      const project = readProject(root);
+      const parsed = await parseSwift(root, ["Tests/RxTest.swift", "Example/RxTest.swift"]);
+      // the index returns one unit per file: the macOS one for the shared file
+      const def = (usr: string, module: string): IOcc => ({ usr, name: "RxTest", kind: "class", roles: ROLE.definition, line: 2, col: 7, module, system: false, rels: [] });
+      const index = new Map([["Tests/RxTest.swift", [def("c:@M@AllTests_macOS@objc(cs)RxTest", "AllTests_macOS")]], ["Example/RxTest.swift", [def("c:@M@ExampleTests@objc(cs)RxTest", "ExampleTests")]]]);
+      const sym = new SymbolTable(project, parsed, [], index);
+      sym.attachIndex(index);
+      const shared = sym.types.find((t) => t.file === "Tests/RxTest.swift")!.id;
+      const example = sym.types.find((t) => t.file === "Example/RxTest.swift")!.id;
+      expect(sym.nodeOfUsr("c:@M@AllTests_iOS@objc(cs)RxTest")).toBe(shared);
+      expect(sym.nodeOfUsr("c:@M@ExampleTests@objc(cs)RxTest")).toBe(example);
+    } finally { rmSync(root, { recursive: true, force: true }); }
+  });
 });
