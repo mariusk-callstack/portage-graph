@@ -40,6 +40,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`ios.uikit.composition`](#iosuikitcomposition) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.delegate.wiring`](#iosdelegatewiring) | L2 | edge | syntax | syntax | implemented | 0 labels, 2 relationships |
 | [`ios.io.facilities`](#iosiofacilities) | L2 | edge | index | compiler | implemented | 0 labels, 5 relationships |
+| [`ios.model.navigation`](#iosmodelnavigation) | L2 | edge | model | llm | implemented | 0 labels, 9 relationships |
 | [`ios.navigation.back`](#iosnavigationback) | L2 | edge | rule | rules | implemented | 0 labels, 3 relationships |
 | [`ios.uikit.navigation`](#iosuikitnavigation) | L2 | edge | syntax | syntax | implemented | 0 labels, 6 relationships |
 | [`ios.ui.events`](#iosuievents) | L2 | edge | syntax | syntax | implemented | 0 labels, 3 relationships |
@@ -458,6 +459,17 @@ A **classifier** assigns labels or identifies typed relationships and states the
 - Strategy: index. Alternatives: AST (names of the API types in the source)
 - Limitations: Objective-C code is not indexed: its I/O is not linked. Read / write is from the method names the type calls, not per call site.
 - Emits relationships: `ios.io.network`, `ios.io.database`, `ios.io.key-value`, `ios.io.keychain`, `ios.io.file`
+
+## ios.model.navigation
+
+**Model navigation votes** — Where a navigation call (push, present, show, sheet, cover, popover, NavigationLink, navigationDestination) the rules left unresolved goes: a language model (Apex, thinking off) reads the enclosing code and picks the target from a closed list of candidate screens the graph offers (screens of the required kind the enclosing type names), 3 blind votes, asked offline by `portage-graph votes --navigation` and cached in .portage/model-nav-votes.json. The build reads only the cache: a unanimous answer on an unchanged excerpt is an edge, nothing else.
+
+- Layers: L2.framework; scope ios; target edge; status **implemented**
+- Method: model; correlation group: `llm`; expected reliability: medium
+- Inputs — facts: .portage/model-nav-votes.json, source excerpt; labels: `ios.swiftui.view`, `ios.uikit.view-controller`; relationships: —
+- Strategy: LLM. Alternatives: human (an engineer's decision (.portage/decisions.json) records an edge the votes leave open)
+- Limitations: Only call sites with at least one candidate are asked: a target the enclosing type never names (a parameter, a factory elsewhere) stays unresolved. Test, preview and vendored code is not asked. Back calls are not asked: the back classifier, which runs after this one, derives them from the forward edges (including these). Votes are one correlation group, however many samples. Containers (navigation, tab, split, hosting controllers) and the bare UIViewController are never candidates: the screen shown is the root, and when the root is not named the answer is unknown. NavigationLink value forms (`value:`, a route value first) are not asked: their closure is the label, the destination is decided by navigationDestination.
+- Emits relationships: `ios.swiftui.navigation-link`, `ios.swiftui.navigation-destination`, `ios.swiftui.sheet`, `ios.swiftui.full-screen-cover`, `ios.swiftui.popover`, `ios.uikit.push`, `ios.uikit.present`, `ios.uikit.show-detail`°, `ios.uikit.present-dialog`
 
 ## ios.navigation.back
 

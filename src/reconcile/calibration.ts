@@ -42,6 +42,7 @@ registerCalibration([
   // the 230 roles added on the three evaluation apps, two model judges (kappa 0.57), 73/80 right by both [0.83, 0.96];
   // research measured 91–95% for unanimous votes (discovery-2 §6, n=512).
   { classifier: "model.roles", fact: "*", accuracy: 0.91, n: 80, source: "PG-094 precision audit 2026-12-03: 73/80 judged right by both judges, 95% CI [0.83, 0.96]; discovery-2 §6: unanimous votes right 91–95% (majority 39–51%, never emitted)" },
+  { classifier: "ios.model.navigation", fact: "*", accuracy: 0.95, n: 59, source: "PG-096 precision audit 2026-12-03: every unanimous answer the Discovery 7 build emits (59) judged by two judges (Opus, Sonnet): 58/59 right by both (95% Wilson CI [0.91, 1.0]; 0.95 used); the one miss names a storyboard sibling when the container's root is not a candidate. nav@2 had 68/80 before the container, value-link and dialog rules" },
 ]);
 
 /** The calibrated confidence for a claim, and whether it is calibrated. */

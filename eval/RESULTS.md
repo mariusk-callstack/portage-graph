@@ -8,6 +8,66 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Discovery 7 gaps: targets and navigation (2026-12-03, PG-095, PG-096)
+
+Discovery 7's three largest gaps after PG-094 were targets 335/415 (81%), navigation 624/784 (80%) and back navigation
+248/519 (48%). Baseline: the library before PG-095 on the 20 projects (run `d7-pg090`; `d7-pg095` for PG-096), scored with
+`research/Discovery 7/scripts/regress.py` against the same truth for both graphs.
+
+| Category | Before | After PG-095 | After PG-096 |
+|---|---|---|---|
+| targets | 335 / 415 | **403 / 415** | 403 / 415 |
+| navigation | 624 / 784 | 624 / 784 | **633 / 784** |
+| back navigation | 248 / 519 | 248 / 519 | **252 / 519** |
+| I/O, delegate wiring | 1,280 / 1,289; 388 / 398 | unchanged | unchanged |
+
+Regressions in any scored category: 0 for both steps.
+
+**PG-095: manifest targets.** Two Package.swift manifests declared most of the targets through expressions: woocommerce
+(`targets += [...]` on variables, ternaries) and sentry (`path: "Sources"` with `exclude:` lists, nested target
+folders). The manifest reader now evaluates concatenation, ternaries (both branches), `+=` and `append` on top-level
+variables, and file ownership follows `exclude:` and the most specific target folder.
+- woocommerce targets went from 12/60 to 59/60, and sentry from 48/77 to 69/77.
+- The first attempt ignored `exclude:` and moved 1,276 sentry Swift sites into the ObjC target. That was caught by the
+  edge diff before commit.
+- On the 45-project Discovery 6 corpus, every truth score is unchanged. The only lost edges are 15 `build.bundles`
+  edges to files the manifests exclude, such as Alamofire's `Info.plist` and `Test Plans`.
+
+**PG-096: model navigation votes.** These cover navigation calls the rules could not resolve, such as a controller
+taken from a dictionary or a closure, or one handed through a signal.
+- `portage-graph votes --navigation` asks Apex (thinking off) three blind votes per call, using the same contract as
+  role votes.
+- The model picks the screen shown from the screens the enclosing type names, or answers unknown. A unanimous answer
+  on an unchanged excerpt becomes an edge with `via: model`.
+- Back navigation is not asked. It gains presenters from these edges.
+
+Precision was measured with two model judges (Opus, Sonnet):
+
+| Version | Asked sites | Edges | Judged right by both | Main error |
+|---|---|---|---|---|
+| nav@2 | 527 | 296 | 68 / 80 | the container (`UINavigationController`) named instead of its root (3); the label of a value `NavigationLink` (2); a route enum that is itself a View, judged right on review (5) |
+| nav@3 + candidate rules | 426 | 268 | 80 / 80 | about 60 of 80 were alerts the rules already record as `present-dialog`; they were re-made as `present` edges |
+| **final** | **211** | **59** | **58 / 59 (census, both judges agree)** | a storyboard sibling named when the container's root is not a candidate |
+
+The rules that made the difference are general, not tuned to items:
+- Containers and the bare `UIViewController` are never candidates.
+- NavigationLink value forms (`value:`, a leading route value) are not asked.
+- A site the rules already resolved as a dialog is covered.
+- An alert answer becomes `present-dialog`, as the rules record it.
+
+The calibration cell is 0.95, the lower Wilson bound of the census. Cost: 225 calls for the first full pass and
+0 reasoning tokens. Re-asks after the rule changes reused every unchanged entry.
+
+Why navigation moves only +9 and back navigation +4:
+- 139 of the 211 asked sites are unanimously unknown. The target is a parameter or a route value whose destination
+  lies elsewhere, and the model correctly declines to guess.
+- Most of the remaining navigation misses are in types with no navigation call of their own: coordinators,
+  modifiers and helpers that the truth attributes navigation to.
+- Most back-navigation misses are dismiss / pop calls whose presenter no forward edge names.
+
+The 296 nav@2 edges counted +25 navigation types, but the scoring credits an edge from the right type whatever its
+target is. The extra gains were container or label targets, and those are now gone.
+
 ## Model role votes: Apex fills role gaps from a cache (2026-12-03, PG-094)
 
 **Gap.** The rules leave most project types without a role: 22,049 of 43,219 in Discovery 7 (51%). On the three evaluation apps, 1,181 types are open (no role, not test, preview, vendored or macro-generated code).

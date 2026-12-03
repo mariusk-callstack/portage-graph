@@ -7,6 +7,7 @@ import { VIEW_LAYERS, type GraphView } from "../graph/workspace-graph.js";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { LlmClient, llmConfig } from "../llm/apex.js";
 import { candidates, loadVotes, runVotes, unanimous, VOTES, VOTES_FILE } from "../llm/role-votes.js";
+import { coveredSites, NAV_VOTES, NAV_VOTES_FILE, navSites, navUnanimous, runNavVotes } from "../llm/nav-votes.js";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
@@ -59,10 +60,12 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
                                                        claims and evidence, relationships by type, paths, unknowns, source snippets
   view --html <file> [--start <id|name>] [--depth 2] [--max-nodes 400] [--view v]
                                                        a self-contained HTML explorer of one subgraph (no server)
-  votes [--root <dir>] [--max 400] [--batch 10] [--parallel 4] [--dry-run]
+  votes [--root <dir>] [--roles | --navigation] [--max 400] [--max-sites 2000] [--batch 10] [--parallel 4] [--dry-run]
                                                        ask a language model (Apex, thinking off; PORTAGE_LLM_* or the keychain item
                                                        portage-apex) for the roles of types the rules left open, 3 blind votes each;
-                                                       answers go to <root>/.portage/model-votes.json, which builds read (never the model)
+                                                       answers go to <root>/.portage/model-votes.json, which builds read (never the model);
+                                                       --navigation: unresolved forward navigation calls, the screen shown picked from the
+                                                       candidate screens the graph offers (.portage/model-nav-votes.json)
   mcp [--root <dir>] [--index <store>]                  MCP server on stdio: builds once, answers from memory, rebuilds incrementally after changes
   build ... [--no-cache]                                incremental by default: unchanged files and an unchanged index store are reused (<root>/.portage/cache)
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
@@ -144,6 +147,29 @@ async function main() {
       const root = header.root;
       const reviewFile = join(flag("graph") ? resolve(flag("graph")!, "..") : join(resolve(flag("root") ?? "."), ".portage", "graph"), "review.json");
       const review = existsSync(reviewFile) ? JSON.parse(readFileSync(reviewFile, "utf8")) : [];
+      const graphDir = flag("graph") ? resolve(flag("graph")!, "..") : join(resolve(flag("root") ?? "."), ".portage", "graph");
+      // what to ask: --roles, --navigation, or both (neither flag)
+      const doRoles = bool("roles") || !bool("navigation"), doNav = bool("navigation") || !bool("roles");
+      if (doNav) {
+        const covered = await coveredSites(join(graphDir, "claims.ndjson"));
+        const sites = navSites(root, graph, covered);
+        const nmax = Number(flag("max-sites") ?? 2000);
+        if (bool("dry-run")) out({ navigationSites: Math.min(sites.length, nmax), byKind: Object.fromEntries([...new Set(sites.map((x) => x.kind.id))].map((k) => [k, sites.filter((x) => x.kind.id === k).length])), maxCalls: Math.ceil(Math.min(sites.length, nmax) / 8) * NAV_VOTES },
+          () => `${Math.min(sites.length, nmax)} unresolved navigation site(s) with candidates, at most ${Math.ceil(Math.min(sites.length, nmax) / 8) * NAV_VOTES} model calls`);
+        else {
+          let client: LlmClient;
+          try { client = new LlmClient(llmConfig()); } catch (e) { return fail(2, (e as Error).message); }
+          const log = (m: string) => process.stderr.write(m + "\n");
+          log(`navigation: asking ${client.cfg.model} (reasoning ${client.cfg.reasoningEffort ?? "default"}) about ${Math.min(sites.length, nmax)} site(s), ${NAV_VOTES} votes each`);
+          const r = await runNavVotes(root, graph, join(graphDir, "claims.ndjson"), client, { max: nmax, parallel: Number(flag("parallel") ?? 4), log });
+          const tally = { unanimousTarget: 0, unanimousUnknown: 0, split: 0 };
+          for (const e of r.cache.entries) { if (navUnanimous(e)) tally.unanimousTarget++; else if (e.votes.every((v) => v === "unknown")) tally.unanimousUnknown++; else tally.split++; }
+          const { cache: _c, ...run } = r; void _c;
+          out({ navigation: { ...run, ...tally, usage: client.usage, file: NAV_VOTES_FILE(root) } }, () => `navigation: ${r.sites} site(s); asked ${r.asked}, reused ${r.reused}; ${r.calls} calls, ${r.failedCalls} failed\n` +
+            `cache: ${tally.unanimousTarget} unanimous target(s), ${tally.unanimousUnknown} unanimous "unknown", ${tally.split} split (not used)\n→ ${NAV_VOTES_FILE(root)}`);
+        }
+        if (!doRoles) return;
+      }
       const max = Number(flag("max") ?? 400), batch = Number(flag("batch") ?? 10);
       if (bool("dry-run")) {
         const cs = candidates(graph, review).slice(0, max);

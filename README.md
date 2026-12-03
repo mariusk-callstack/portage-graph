@@ -15,7 +15,7 @@ The three deliverables of this round:
 | Document | What it is |
 |---|---|
 | [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog (version 1.1.0): 283 concepts, 119 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
-| [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 63 classifiers (60 implemented, 3 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
+| [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 64 classifiers (61 implemented, 3 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
 
 Measured accuracy on three apps is in [eval/RESULTS.md](eval/RESULTS.md). Highlights:
@@ -44,6 +44,7 @@ npx tsx src/cli/main.ts path MainApp CountryDetails
 npx tsx src/cli/main.ts disputes
 npx tsx src/cli/main.ts votes --root path/to/App                 # optional, offline: Apex (thinking off) votes on the roles of types the rules
                                                                    # left open; cached in .portage/model-votes.json, which the next build reads
+npx tsx src/cli/main.ts votes --root path/to/App --navigation    # the same for navigation calls the rules left unresolved (.portage/model-nav-votes.json)
 npx tsx src/cli/main.ts view --root path/to/App --open                 # explore the built graph in a browser (see Viewer)
 npx tsx src/cli/main.ts ontology --check
 npx tsx src/cli/main.ts docs --out docs                          # regenerate the catalogs (status from eval/emission.json)
@@ -57,7 +58,7 @@ The graph is written to `<root>/.portage/graph/` (or `--out`):
 
 Engineer decisions go in `<root>/.portage/decisions.json` and win reconciliation.
 
-Model role votes (`model.roles`) go in `<root>/.portage/model-votes.json`, written by `votes`. A build never calls a model: it reads that file, and uses a type's votes only when all three agree and the type's source is unchanged since. Same code and same file give the same graph; without the file the graph is the rules' alone. The key comes from `PORTAGE_LLM_API_KEY` or, on macOS, the keychain item `portage-apex`; `PORTAGE_LLM_BASE_URL`, `PORTAGE_LLM_MODEL` and `PORTAGE_LLM_REASONING_EFFORT` (default `none`: thinking off) override the endpoint.
+Model role votes (`model.roles`) go in `<root>/.portage/model-votes.json`, written by `votes`. A build never calls a model: it reads that file, and uses a type's votes only when all three agree and the type's source is unchanged since. Same code and same file give the same graph; without the file the graph is the rules' alone. Model navigation votes (`ios.model.navigation`) work the same way for push / present / sheet / NavigationLink calls the rules could not resolve: the model picks the screen shown from the candidate screens the enclosing type names, or answers unknown; a unanimous answer on an unchanged excerpt becomes an edge (`attrs.via: "model"`), and back navigation derives presenters from it. The key comes from `PORTAGE_LLM_API_KEY` or, on macOS, the keychain item `portage-apex`; `PORTAGE_LLM_BASE_URL`, `PORTAGE_LLM_MODEL` and `PORTAGE_LLM_REASONING_EFFORT` (default `none`: thinking off) override the endpoint.
 
 As a library:
 
