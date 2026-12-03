@@ -315,18 +315,30 @@ export function projectSupers(facts: IosFacts, t: TypeSym, depth = 0, out: TypeS
 }
 
 /** Find a member by name (and argument labels when given) on a type and its project supertypes. */
-export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: string, kinds?: MemberSym["kind"][]): MemberSym | undefined {
+/** `from`: the file the name is used in; a `private` / `fileprivate` member of another file is not visible there, and
+ *  of same-named members the one declared in that file is meant (two extensions each with a private `setup()`, PG-107). */
+export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: string, kinds?: MemberSym["kind"][], from?: string): MemberSym | undefined {
   // members of `extension Alias` belong to the aliased type: each type is searched with its aliases (PG-097)
   for (const ty of [t, ...projectSupers(facts, t)].flatMap((x) => [x, ...facts.sym.aliasesOf(x.id)])) {
     // a private or fileprivate supertype declared in another file is not visible where the receiver's type lives
     if (ty !== t && ty.file !== t.file && ty.mods.some((m) => m === "private" || m === "fileprivate")) continue;
     let ms = facts.sym.membersNamed(ty.id, name);
     if (kinds) ms = ms.filter((m) => kinds.includes(m.kind));
+    if (from) ms = visibleFrom(ms, from);
     if (lbl !== undefined && ms.length > 1) { const sig = `${name}(${lbl})`; const exact = ms.filter((m) => m.sig === sig); if (exact.length) ms = exact; }
     if (ms.length === 1) return ms[0];
     if (ms.length > 1) return lbl !== undefined ? ms.find((m) => m.sig === `${name}(${lbl})`) : undefined;
   }
   return undefined;
+}
+
+/** Members as a file sees them: none private to another file; the file's own first. */
+export function visibleFrom(ms: MemberSym[], from: string): MemberSym[] {
+  if (!ms.length) return ms;
+  const v = ms.filter((m) => m.file === from || !(m.decl.mods ?? []).some((x) => x === "private" || x === "fileprivate"));
+  if (v.length < 2) return v;
+  const own = v.filter((m) => m.file === from);
+  return own.length ? own : v;
 }
 
 /** The local binding a name means at a line: the latest one before it whose scope still holds the line. */
@@ -348,7 +360,7 @@ export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: str
     if (text) { const r = sym.resolveTypeText(text, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
     // `let x = y` / `if let x = self.y`: the type of what it aliases (looked up where the binding is made)
     if (!text && b.callBase?.startsWith("=") && b.callBase.slice(1) !== name && depth < 4) { const t = typeOfIdent(facts, file, d, b.callBase.slice(1), b.l - 1 >= 0 ? b.l - 1 : b.l, depth + 1); if (t) return t; }
-    if (!text && b.callBase === `=${name}` && depth < 4) { const owner = ownerTypeOf(facts, file, d); const m = owner ? findMember(facts, owner, name, undefined, ["var"]) : undefined; if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); } }
+    if (!text && b.callBase === `=${name}` && depth < 4) { const owner = ownerTypeOf(facts, file, d); const m = owner ? findMember(facts, owner, name, undefined, ["var"], file) : undefined; if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); } }
   }
   // parameter of the member
   const decl = d >= 0 ? f.decls[d] : undefined;
@@ -357,7 +369,7 @@ export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: str
   // property of the enclosing type (or its supertypes)
   const owner = ownerTypeOf(facts, file, d);
   if (owner) {
-    const m = findMember(facts, owner, name, undefined, ["var"]);
+    const m = findMember(facts, owner, name, undefined, ["var"], file);
     if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); }
   }
   return undefined;
@@ -368,11 +380,11 @@ export function resolveCall(facts: IosFacts, file: string, r: SRef): MemberSym |
   const { sym } = facts;
   if (r.k === "call") {
     const owner = ownerTypeOf(facts, file, r.d);
-    if (r.q === "super" && owner) { for (const st of projectSupers(facts, owner)) { const m = findMember(facts, st, r.n, r.lbl ?? "", ["func"]); if (m) return m; } return undefined; }
-    if (owner) { const m = findMember(facts, owner, r.n, r.lbl ?? "", ["func"]); if (m) return m; }
+    if (r.q === "super" && owner) { for (const st of projectSupers(facts, owner)) { const m = findMember(facts, st, r.n, r.lbl ?? "", ["func"], file); if (m) return m; } return undefined; }
+    if (owner) { const m = findMember(facts, owner, r.n, r.lbl ?? "", ["func"], file); if (m) return m; }
     if (r.q === "self") return undefined;
     const ctx = sym.ctx(file, r.d);
-    const cands = [...ctx.visible].flatMap((mod) => sym.topLevelFunc(mod, r.n));
+    const cands = visibleFrom([...ctx.visible].flatMap((mod) => sym.topLevelFunc(mod, r.n)), file);
     const exact = cands.filter((m) => m.sig === `${r.n}(${r.lbl ?? ""})`);
     if (exact.length === 1) return exact[0];
     if (cands.length === 1) return cands[0];
@@ -380,12 +392,12 @@ export function resolveCall(facts: IosFacts, file: string, r: SRef): MemberSym |
   }
   if (r.k === "mcall" && r.q && /^[a-z_$][\w]*$/.test(r.q)) {
     const t = typeOfIdent(facts, file, r.d, r.q, r.l);
-    if (t) return findMember(facts, t, r.n, r.lbl ?? "", ["func"]);
+    if (t) return findMember(facts, t, r.n, r.lbl ?? "", ["func"], file);
     return undefined;
   }
   if (r.k === "static" && r.q) {
     const res = sym.resolveName(r.q, undefined, file, r.d);
-    if (res && !res.external) { const t = sym.typeById.get(res.id)!; return findMember(facts, t, r.n, r.lbl ?? "", ["func"]); }
+    if (res && !res.external) { const t = sym.typeById.get(res.id)!; return findMember(facts, t, r.n, r.lbl ?? "", ["func"], file); }
   }
   return undefined;
 }

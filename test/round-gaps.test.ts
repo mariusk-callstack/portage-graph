@@ -228,3 +228,20 @@ describe("PG-106 a private or fileprivate type is visible only in its own file",
     expect(refs.some((x) => x.startsWith("f:Kit/Factory#f()") && x.endsWith("t:Kit/Error"))).toBe(true);
   }, 300_000);
 });
+
+describe("PG-107 a private member is the calling file's own", () => {
+  it("two extensions each with a private `setup()`; a fileprivate helper is not called from another file", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/T.swift": "final class T { func a() { setup() } }\nextension T { private func setup() {} }\n",
+      "Sources/Kit/T+B.swift": "extension T { private func setup() {}\n  func b() { setup() } }\n",
+      "Sources/Kit/Enc.swift": "private func pow(_ b: Int, _ e: Int) -> Int { b }\nfunc enc() -> Int { pow(2, 3) }\n",
+      "Sources/Kit/Dec.swift": "import Foundation\nfunc dec() -> Float { Foundation.powf(2, 3) + Float(pow(2.0, 3.0)) }\n",
+    });
+    const calls = r.graph.edges().filter((e) => e.type === "lang.calls").map((e) => `${e.source} ${e.target}`);
+    expect(calls).toContain("f:Kit/T#a() f:Kit/T#setup()@Sources/Kit/T.swift");
+    expect(calls).toContain("f:Kit/T#b() f:Kit/T#setup()");
+    expect(calls).toContain("f:Kit/enc() f:Kit/pow(_:_:)");
+    expect(calls.filter((x) => x.startsWith("f:Kit/dec() f:Kit/"))).toEqual([]);
+  }, 300_000);
+});

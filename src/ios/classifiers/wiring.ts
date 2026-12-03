@@ -36,7 +36,7 @@ export function exprType(ctx: Ctx, file: string, d: number, expr: string, line: 
   if (!cur && !b) { const p = f.decls[d]?.params?.find((x) => x.n === first); if (p?.t) cur = sym.resolveTypeText(p.t, file, d); }
   if (!cur && !b) {
     const o = ownerTypeOf(facts, file, d);
-    const m = o ? findMember(facts, o, first, undefined, ["var"]) : undefined;
+    const m = o ? findMember(facts, o, first, undefined, ["var"], file) : undefined;
     if (m) cur = sym.propertyType(m);
     else if (o && INHERITED[first] && ctx.hasLabel(o.id, "ios.uikit.view-controller")) cur = sym.resolveTypeText(INHERITED[first]!, file, d);
   }
