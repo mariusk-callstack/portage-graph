@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { build } from "../src/build.js";
+import { PBX } from "./pbx.js";
 
 async function buildFiles(files: Record<string, string>) {
   const root = mkdtempSync(join(tmpdir(), "pg-gaps-"));
@@ -33,5 +34,30 @@ describe("PG-097 a supertype written through a project typealias is the aliased 
     expect(r.graph.node("t:Kit/Dog")!.labels.map((l) => l.label)).toContain("ios.combine.observable-object");
     expect(r.graph.edges().some((e) => e.type === "lang.calls" && e.source === "f:Kit/Dog#f()" && e.target === "f:Kit/Object#className()")).toBe(true);
     expect(sup("Both").sort()).toEqual(["lang.conforms t:Kit/A", "lang.conforms t:Kit/B"]);
+  }, 300_000);
+});
+
+describe("PG-098 a file several targets compile is declared in each of their modules", () => {
+  it("Bitwarden's test base class, listed by every test target, is the superclass of each target's tests", async () => {
+    const r = await buildFiles({
+      "App.xcodeproj/project.pbxproj": PBX([
+        { id: "TA", name: "App", type: "application", settings: "PRODUCT_NAME = App;", files: ["App/AppMain.swift"] },
+        { id: "TU", name: "AppTests", type: "bundle.unit-test", settings: "PRODUCT_NAME = AppTests;", files: ["Helpers/BaseTestCase.swift", "Tests/UnitTests.swift"] },
+        { id: "TV", name: "AppViewTests", type: "bundle.unit-test", settings: "PRODUCT_NAME = AppViewTests;", files: ["Helpers/BaseTestCase.swift", "Tests/ViewTests.swift"] },
+        { id: "TK", name: "KitTests", type: "bundle.unit-test", settings: "PRODUCT_NAME = KitTests;", files: ["KitHelpers/BaseTestCase.swift"] },
+      ]),
+      "KitHelpers/BaseTestCase.swift": "import XCTest\nopen class BaseTestCase: XCTestCase {}\n",
+      "App/AppMain.swift": "import SwiftUI\n@main struct AppMain: App { var body: some Scene { WindowGroup { Text(\"x\") } } }\n",
+      "Helpers/BaseTestCase.swift": "import XCTest\nopen class BaseTestCase: XCTestCase { func waitFor() {} }\n",
+      "Tests/UnitTests.swift": "import XCTest\nfinal class UnitTests: BaseTestCase { func testA() { waitFor() } }\n",
+      "Tests/ViewTests.swift": "import XCTest\nfinal class ViewTests: BaseTestCase { func testB() { waitFor() } }\n",
+    });
+    const tests = r.graph.nodes().filter((n) => n.kind === "type" && /Tests$/.test(n.name));
+    expect(tests.map((n) => n.name).sort()).toEqual(["UnitTests", "ViewTests"]);
+    for (const n of tests) {
+      expect(n.labels.map((l) => l.label)).toContain("ios.xctest.case");
+      expect(r.graph.edges().some((e) => e.source === n.id && e.type === "lang.inherits" && e.target === "t:AppTests/BaseTestCase")).toBe(true);
+    }
+    expect(r.graph.nodes().some((n) => n.id === "x:ext/BaseTestCase")).toBe(false);
   }, 300_000);
 });

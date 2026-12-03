@@ -63,6 +63,7 @@ export interface Resolution { id: string; external: boolean; confidence: number;
 
 interface Ctx { file: string; module: string; typeChain: string[]; visible: Set<string>; imports: Set<string>; claimed: boolean }
 
+const EMPTY_SET: ReadonlySet<string> = new Set();
 const MODULE_QUALIFIERS = new Set(["Swift", "SwiftUI", "UIKit", "Foundation", "Combine", "SwiftData", "CoreData", "MapKit", "WidgetKit", "AppIntents", "Observation"]);
 
 /** `UIHostingController<SettingsView>` → base + generic args; `[Foo]` → Foo; strips ?, !, some, any, attributes. */
@@ -487,6 +488,9 @@ export class SymbolTable {
     }
     const same = this.uniq(this.inScope(this.byModuleQ.get(ctx.module)?.get(name), ctx));
     if (same) return same;
+    // a type whose file the current module also compiles (a test helper several test targets list) is the module's own (PG-098)
+    const shared = this.uniq(this.inScope(this.byQ.get(name)?.filter((x) => x.module !== ctx.module && this.compiledInto(x.file).has(ctx.module)), ctx));
+    if (shared) return shared;
     const vis = this.uniqVisible(this.byQ.get(name), ctx);
     if (vis) return vis;
     // unclaimed files (no target) see every module
@@ -509,7 +513,20 @@ export class SymbolTable {
     if (!xs) return undefined;
     const v = xs.filter((x) => ctx.visible.has(x.module));
     if (v.length) return this.uniq(v);
+    // a file several targets compile is declared in each of their modules: visible through any of them (PG-098)
+    const w = xs.filter((x) => [...this.compiledInto(x.file)].some((m) => ctx.visible.has(m)));
+    if (w.length) return this.uniq(w);
     return undefined;
+  }
+  private compiledIntoCache?: Map<string, ReadonlySet<string>>;
+  /** The modules of every target that compiles a file (its node's module is one of them). */
+  compiledInto(file: string): ReadonlySet<string> {
+    if (!this.compiledIntoCache) {
+      this.compiledIntoCache = new Map();
+      const mod = new Map(this.project.targets.map((t) => [t.id, t.moduleName]));
+      for (const [f, ts] of this.project.fileTargets) if (ts.length > 1) this.compiledIntoCache.set(f, new Set(ts.map((t) => mod.get(t)!).filter(Boolean)));
+    }
+    return this.compiledIntoCache.get(file) ?? EMPTY_SET;
   }
 
   /** A project type's global fallback when the import graph is incomplete: unique name across project modules, and not a framework name. */

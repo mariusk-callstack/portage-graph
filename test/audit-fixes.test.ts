@@ -7,6 +7,7 @@ import { build } from "../src/build.js";
 import { readObjcRuntime } from "../src/ios/objc/runtime.js";
 import { otherPlatformOnlyFile, type ProjectFacts } from "../src/ios/project/project.js";
 import { usrNesting } from "../src/ios/symbols.js";
+import { PBX } from "./pbx.js";
 
 describe("PG-075 index macro members are owned where their USR nests them", () => {
   it("reads the nesting of a Swift USR, private discriminators and the module skipped", () => {
@@ -56,23 +57,6 @@ describe("PG-077 a C function inside an @implementation ends the method before i
   });
 });
 
-const PBX = (targets: { id: string; name: string; type: string; settings: string; files?: string[] }[]) => `// !$*UTF8*$!
-{
-  archiveVersion = 1; objectVersion = 56;
-  objects = {
-    P1 = { isa = PBXProject; buildConfigurationList = L0; mainGroup = G1; targets = ( ${targets.map((t) => t.id).join(", ")} ); };
-    G1 = { isa = PBXGroup; children = ( ${targets.flatMap((t) => (t.files ?? []).map((_, i) => `FR${t.id}${i}`)).join(", ")} ); sourceTree = "<group>"; };
-    L0 = { isa = XCConfigurationList; buildConfigurations = ( C0 ); };
-    C0 = { isa = XCBuildConfiguration; name = Debug; buildSettings = { SDKROOT = iphoneos; }; };
-${targets.map((t) => `    ${t.id} = { isa = PBXNativeTarget; name = ${t.name}; productType = "com.apple.product-type.${t.type}"; buildConfigurationList = L${t.id}; buildPhases = ( S${t.id} ); dependencies = ( ); };
-    S${t.id} = { isa = PBXSourcesBuildPhase; files = ( ${(t.files ?? []).map((_, i) => `BF${t.id}${i}`).join(", ")} ); };
-${(t.files ?? []).map((f, i) => `    BF${t.id}${i} = { isa = PBXBuildFile; fileRef = FR${t.id}${i}; };\n    FR${t.id}${i} = { isa = PBXFileReference; path = ${f}; sourceTree = "<group>"; };`).join("\n")}
-    L${t.id} = { isa = XCConfigurationList; buildConfigurations = ( C${t.id} ); };
-    C${t.id} = { isa = XCBuildConfiguration; name = Debug; buildSettings = { ${t.settings} }; };`).join("\n")}
-  };
-  rootObject = P1;
-}
-`;
 const PLIST = `<?xml version="1.0" encoding="UTF-8"?>
 <plist version="1.0"><dict>
 <key>UIApplicationSceneManifest</key><dict><key>UISceneConfigurations</key><dict><key>UIWindowSceneSessionRoleApplication</key><array><dict>
