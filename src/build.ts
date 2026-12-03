@@ -18,6 +18,7 @@ import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/
 import { ClaimStore } from "./reconcile/store.js";
 import { checkShapes } from "./ontology/shapes.js";
 import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
+import { loadVotes, modelRolesClassifier, type VoteApplication } from "./llm/role-votes.js";
 
 /** Incremental caches by platform pack (each pack's own shape and version). */
 export type BuildCache = Partial<Record<PlatformId, unknown>>;
@@ -144,9 +145,12 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
       }
     },
   };
+  // model role votes (model.roles): cached answers only, never a model call (src/llm/role-votes.ts)
+  const votes = opts.disable?.includes("model.roles") ? undefined : loadVotes(root);
+  const voteStats: VoteApplication = { applied: 0, confirmed: 0, noRole: 0, disagreed: 0, split: 0, stale: 0, unknown: 0 };
   const disabled = new Set(opts.disable ?? []);
   const own = packs.flatMap((p) => p.classifiers.filter((c) => !disabled.has(c.id)).map((c) => bindFacts(c, facts.get(p.id)))) as Classifier<PackFacts>[];
-  const classifiers = [...own, ...unifyClassifiers(packs).filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : [])];
+  const classifiers = [...own, ...unifyClassifiers(packs).filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : []), ...(votes?.entries.length ? [modelRolesClassifier<PackFacts>(root, votes, nodes, voteStats, log)] : [])];
   const t1 = performance.now();
   const lookups = packs.flatMap((p) => (p.occurrence ? [p.occurrence(facts.get(p.id))] : [])) as OccurrenceLookup[];
   const occurrence: OccurrenceLookup = (file, line, col) => { for (const l of lookups) { const o = l(file, line, col); if (o) return o; } return undefined; };
@@ -193,7 +197,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, ontologyDigest: ontologyDigest(), createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
-    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
+    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(votes?.entries.length ? { modelVotes: { ...voteStats } } : {}), ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));

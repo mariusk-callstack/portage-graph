@@ -1898,7 +1898,7 @@ pg:ios_arch_data_source_api a owl:Class ;
   pg:id "ios.arch.data.source.api" ;
   rdfs:subClassOf pg:ios_arch_data_source ;
   skos:prefLabel "API client (iOS evidence)"@en ;
-  skos:definition "A data source that performs network requests."@en ;
+  skos:definition "A data source that performs network requests itself (through URLSession, an HTTP or GraphQL client). The endpoint descriptions and request / GraphQL operation values it sends are not API clients (an operation with its payload types is a DTO)."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
@@ -2154,7 +2154,7 @@ pg:app_data_source_api a owl:Class ;
   pg:id "app.data.source.api" ;
   rdfs:subClassOf pg:app_data_source ;
   skos:prefLabel "API client"@en ;
-  skos:definition "A data source that performs network requests."@en ;
+  skos:definition "A data source that performs network requests itself (through URLSession, an HTTP or GraphQL client). The endpoint descriptions and request / GraphQL operation values it sends are not API clients (an operation with its payload types is a DTO)."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" .

@@ -278,7 +278,8 @@ export function validateOntology(): OntologyIssue[] {
     if (c.scope !== "unified" && c.id.startsWith("app.")) err(c.id, "app.* is reserved for unified concepts");
     for (const p of c.parents) { const ps = conceptById.get(p)?.scope; if (ps && !sees(c.scope, ps)) err(c.id, `parent ${p} is ${ps} vocabulary, which ${c.scope} concepts cannot refine`); }
     if (c.scope === "unified" && c.layer !== "L4.application") err(c.id, "unified concepts are L4");
-    if (c.layer === "L4.application" && dimensionOf(c.id) === "architectural" && c.classifiers.some((k) => !k.startsWith("unify."))) err(c.id, "unified architectural concepts are only derived (unify.* classifiers)");
+    // a model or an engineer judges a role directly (no platform evidence to unify): those are the only other sources
+    if (c.layer === "L4.application" && dimensionOf(c.id) === "architectural" && c.classifiers.some((k) => !k.startsWith("unify.") && !["human", "model"].includes(classifierById.get(k)?.method ?? ""))) err(c.id, "unified architectural concepts are only derived (unify.* classifiers) or judged (model, human classifiers)");
     if (!c.definition || c.definition.length < 10) err(c.id, "missing definition");
     if (!c.appliesTo.length) err(c.id, "appliesTo is empty");
     for (const k of c.appliesTo) if (!kinds.has(k)) err(c.id, `unknown artifact kind ${k}`);

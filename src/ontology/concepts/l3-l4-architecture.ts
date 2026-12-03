@@ -207,7 +207,7 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.service.use-case", name: "Use case / interactor", definition: "A service that implements one business operation (Clean Architecture interactor / use case).", parents: ["app.service"], detection: [N("name ends Interactor / UseCase"), S("called by a state holder, calls a repository")], classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["RealCountriesInteractor"] }),
   app({ id: "app.data.repository", name: "Repository", definition: "A service that wraps one or more data sources behind a domain-facing interface.", parents: ["app.service"], detection: [S("wraps a data source (holds or calls a data.source type)"), N("name ends Repository")], classifiers: ["ios.arch.data", "ios.naming.roles"], examples: ["RealCountriesDBRepository"] }),
   app({ id: "app.data.source", name: "Data source", definition: "A service that talks to a storage or transport directly.", parents: ["app.service"], detection: [S("uses a transport / storage API directly")], classifiers: ["ios.arch.data"], examples: [] }),
-  app({ id: "app.data.source.api", name: "API client", definition: "A data source that performs network requests.", parents: ["app.data.source"], detection: [S("calls URLSession / Alamofire / Apollo / a generated API client directly")], classifiers: ["ios.arch.data"], examples: ["Service (KsApi)"] }),
+  app({ id: "app.data.source.api", name: "API client", definition: "A data source that performs network requests itself (through URLSession, an HTTP or GraphQL client). The endpoint descriptions and request / GraphQL operation values it sends are not API clients (an operation with its payload types is a DTO).", parents: ["app.data.source"], detection: [S("calls URLSession / Alamofire / Apollo / a generated API client directly")], classifiers: ["ios.arch.data"], examples: ["Service (KsApi)"] }),
   app({ id: "app.data.source.database", name: "Database", definition: "A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite).", parents: ["app.data.source"], detection: [D("from ios.arch.persistence-stack"), S("fetches / saves through a context")], classifiers: ["ios.arch.data", "unify.labels"], examples: [] }),
   app({ id: "app.data.source.key-value", name: "Key-value store", definition: "A data source over UserDefaults, Keychain or iCloud KVS.", parents: ["app.data.source"], detection: [S("wraps UserDefaults / Keychain (SecItem*) / NSUbiquitousKeyValueStore")], classifiers: ["ios.arch.data"], examples: [] }),
   app({ id: "app.data.source.file", name: "File store", definition: "A data source over files (FileManager, Data(contentsOf:), write(to:)).", parents: ["app.data.source"], detection: [S("reads / writes files through FileManager")], classifiers: ["ios.arch.data"], examples: [] }),
@@ -273,6 +273,23 @@ for (const id of TWINS) {
   u.detection = [D(`from the platform twin (<platform>.arch.${id.slice(4)})`), ...u.detection.filter((d) => d.method === "derived")];
 }
 for (const c of L4_CONCEPTS) c.classifiers = c.classifiers.filter((k) => k.startsWith("unify."));
+
+/**
+ * The unified roles a language model may vote for (classifier model.roles, src/llm/role-votes.ts): a separate
+ * correlation group whose cached, unanimous answers fill types the rules left without a role and confirm single-group
+ * role findings.
+ */
+export const MODEL_ROLE_CHOICES = [
+  "app.screen", "app.component", "app.navigator", "app.dialog", "app.navigation.coordinator", "app.route",
+  "app.state.holder.view-model", "app.state.holder.store", "app.service", "app.service.use-case", "app.data.repository",
+  "app.data.source.api", "app.data.source.database", "app.data.source.key-value", "app.data.source.file",
+  "app.data.model", "app.data.model.dto", "app.data.model.entity", "app.data.model.error", "app.di.container",
+] as const;
+for (const id of MODEL_ROLE_CHOICES) {
+  const u = L4_CONCEPTS.find((c) => c.id === id)!;
+  u.classifiers = [...u.classifiers, "model.roles"];
+  u.detection = [...u.detection, { method: "model", reliability: "medium", how: "unanimous cached votes of a language model (Apex) on the type's source; only where the rules gave no role, or naming the role they gave" }];
+}
 
 /** Domain dimension: the business feature an artifact belongs to. The written form of an instance is domain:<name>. */
 L4_CONCEPTS.push({

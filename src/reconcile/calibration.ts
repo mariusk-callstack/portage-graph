@@ -35,14 +35,18 @@ registerCalibration([
   // kappa 0.79 over 211 items; the only (classifier, fact) cell with n >= 50. Stated confidence averaged 0.80 against
   // 0.92 observed (ECE 0.17): the unified screen label was under-confident.
   { classifier: "unify.labels", fact: "app.screen", accuracy: 0.917, n: 60, source: "precision audit 2026-12-01: 55/60 judged right, 95% CI [0.82, 0.96]" },
-  // Round 2 votes (proposed model classifier, shared by every platform).
-  { classifier: "model.roles", fact: "*unanimous", accuracy: 0.9, n: 512, source: "discovery-2 §6: unanimous votes right 91–95%" },
-  { classifier: "model.roles", fact: "*majority", accuracy: 0.45, n: 512, source: "discovery-2 §6: majority votes right 39–51%" },
+  // Round 2 votes (model.roles, shared by every platform).
+  // Model role votes: only unanimous votes are emitted (majority votes were right 39–51% and stay in the cache), so one
+  // cell covers every role the classifier emits ("*" = any fact of that classifier).
+  // Measured on this pipeline (PG-094, prompt roles@3, Apex with reasoning_effort none): a fresh seeded sample of 80 of
+  // the 230 roles added on the three evaluation apps, two model judges (kappa 0.57), 73/80 right by both [0.83, 0.96];
+  // research measured 91–95% for unanimous votes (discovery-2 §6, n=512).
+  { classifier: "model.roles", fact: "*", accuracy: 0.91, n: 80, source: "PG-094 precision audit 2026-12-03: 73/80 judged right by both judges, 95% CI [0.83, 0.96]; discovery-2 §6: unanimous votes right 91–95% (majority 39–51%, never emitted)" },
 ]);
 
 /** The calibrated confidence for a claim, and whether it is calibrated. */
 export function calibrate(classifier: string, fact: string, stated: number): { p: number; calibrated: boolean } {
-  const cell = byKey.get(`${classifier}|${fact}`);
+  const cell = byKey.get(`${classifier}|${fact}`) ?? byKey.get(`${classifier}|*`);
   if (cell) return { p: Math.min(cell.accuracy, 0.99), calibrated: true };
   return { p: stated, calibrated: false };
 }

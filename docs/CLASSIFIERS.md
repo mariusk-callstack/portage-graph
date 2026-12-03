@@ -63,7 +63,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 | [`unify.labels`](#unifylabels) | L4 | node | derived | derived | implemented | 36 labels, 0 relationships |
 | [`unify.reach`](#unifyreach) | L4 | node | structure | derived | implemented | 8 labels, 0 relationships |
 | [`unify.relationships`](#unifyrelationships) | L4 | edge | derived | derived | implemented | 0 labels, 21 relationships |
-| [`model.roles`](#modelroles) | L3, L4 | node | model | llm | proposed | 0 labels, 0 relationships |
+| [`model.roles`](#modelroles) | L4 | node | model | llm | implemented | 20 labels, 0 relationships |
 | [`model.domain`](#modeldomain) | L4 | node | model | llm | implemented | 1 labels, 0 relationships |
 | [`human.assert`](#humanassert) | L0, L1, L2, L3, L4 | both | human | human | implemented | 0 labels, 2 relationships |
 | [`swift.buildfree.index`](#swiftbuildfreeindex) | L1 | edge | index | compiler | proposed | 0 labels, 0 relationships |
@@ -716,13 +716,14 @@ A **classifier** assigns labels or identifies typed relationships and states the
 
 ## model.roles
 
-**Model role votes** — A language model (Apex) votes on roles for open or disputed types, 3 blind votes with a source excerpt; answers cached, never called by a build.
+**Model role votes** — A language model (Apex, thinking off) names the role of project types the rules left without one, and confirms role findings in the review queue: 3 blind votes per type on its source and compiler facts, asked offline by `portage-graph votes` and cached in .portage/model-votes.json. The build reads only the cache: unanimous votes on an unchanged excerpt are emitted, nothing else.
 
-- Layers: L3.architecture, L4.application; scope unified; target node; status **proposed**
+- Layers: L4.application; scope unified; target node; status **implemented**
 - Method: model; correlation group: `llm`; expected reliability: medium
-- Inputs — facts: source excerpt; labels: `(open or disputed role findings)`; relationships: —
-- Strategy: LLM. Alternatives: —
-- Limitations: Votes are one correlation group, however many samples. Measured: unanimous right 91–95%, majority 39–51% (round 2).
+- Inputs — facts: .portage/model-votes.json, source excerpt; labels: `app.screen`, `app.component`, `app.navigator`, `app.dialog`, `app.navigation.coordinator`, `app.route`, `app.state.holder`, `app.service`, `app.data.model`, `app.di.container`; relationships: —
+- Strategy: LLM. Alternatives: human (an engineer's decision (.portage/decisions.json) settles a role the votes leave open)
+- Limitations: Votes are one correlation group, however many samples. Only unanimous votes are emitted; a type that already has a role is only confirmed, never given another. A changed declaration's votes are stale until `portage-graph votes` asks again. Measured on three apps (PG-094): 91% of added roles right (73/80, two judges); research: unanimous right 91–95%, majority 39–51%.
+- Emits labels: `app.screen`, `app.component`, `app.navigator`°, `app.dialog`°, `app.navigation.coordinator`, `app.route`, `app.state.holder.view-model`, `app.state.holder.store`, `app.service`, `app.service.use-case`, `app.data.repository`, `app.data.source.api`, `app.data.source.database`, `app.data.source.key-value`, `app.data.source.file`, `app.data.model`, `app.data.model.dto`, `app.data.model.entity`, `app.data.model.error`, `app.di.container`
 
 ## model.domain
 

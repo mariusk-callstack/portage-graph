@@ -382,11 +382,11 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     strategy: "framework-rules", alternatives: [], reliability: "exact", limitations: [], status: "implemented",
   },
 
-  // ======================= proposed =======================
   {
-    id: "model.roles", name: "Model role votes", purpose: "A language model (Apex) votes on roles for open or disputed types, 3 blind votes with a source excerpt; answers cached, never called by a build.",
-    layers: ["L3.architecture", "L4.application"], scope: "unified", target: "node", method: "model", group: "llm", inputs: { facts: ["source excerpt"], labels: ["(open or disputed role findings)"], relationships: [] },
-    strategy: "LLM", alternatives: [], reliability: "medium", limitations: ["Votes are one correlation group, however many samples.", "Measured: unanimous right 91–95%, majority 39–51% (round 2)."], status: "proposed",
+    id: "model.roles", name: "Model role votes", purpose: "A language model (Apex, thinking off) names the role of project types the rules left without one, and confirms role findings in the review queue: 3 blind votes per type on its source and compiler facts, asked offline by `portage-graph votes` and cached in .portage/model-votes.json. The build reads only the cache: unanimous votes on an unchanged excerpt are emitted, nothing else.",
+    layers: ["L4.application"], scope: "unified", target: "node", method: "model", group: "llm", inputs: { facts: [".portage/model-votes.json", "source excerpt"], labels: ["app.screen", "app.component", "app.navigator", "app.dialog", "app.navigation.coordinator", "app.route", "app.state.holder", "app.service", "app.data.model", "app.di.container"], relationships: [] },
+    strategy: "LLM", alternatives: [{ strategy: "human", note: "an engineer's decision (.portage/decisions.json) settles a role the votes leave open" }], reliability: "medium",
+    limitations: ["Votes are one correlation group, however many samples.", "Only unanimous votes are emitted; a type that already has a role is only confirmed, never given another.", "A changed declaration's votes are stale until `portage-graph votes` asks again.", "Measured on three apps (PG-094): 91% of added roles right (73/80, two judges); research: unanimous right 91–95%, majority 39–51%."], status: "implemented",
   },
   {
     id: "model.domain", name: "Domain classifications", purpose: "Apply domain classifications an agent (a language model) or an engineer recorded in .portage/domains.json: node, feature name, confidence, who.",
@@ -398,6 +398,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     layers: ["L0.filesystem", "L1.language", "L2.framework", "L3.architecture", "L4.application"], scope: "unified", target: "both", method: "human", group: "human", inputs: NONE,
     strategy: "human", alternatives: [], reliability: "exact", limitations: ["Goes stale when the code changes; stale assertions are flagged, not applied."], status: "implemented",
   },
+  // ======================= proposed =======================
   {
     id: "swift.buildfree.index", name: "Build-free index", purpose: "Compile all app files as one module with swiftc -c (errors tolerated, stub modules for non-SDK imports) to get an index without building the project.",
     layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { ...NONE, facts: ["Swift sources", "SDK"] },

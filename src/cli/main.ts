@@ -4,7 +4,9 @@
 import { dimensionOf } from "../ontology/index.js";
 import { serveStdio } from "../mcp/server.js";
 import { VIEW_LAYERS, type GraphView } from "../graph/workspace-graph.js";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { LlmClient, llmConfig } from "../llm/apex.js";
+import { candidates, loadVotes, runVotes, unanimous, VOTES, VOTES_FILE } from "../llm/role-votes.js";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
@@ -57,6 +59,10 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
                                                        claims and evidence, relationships by type, paths, unknowns, source snippets
   view --html <file> [--start <id|name>] [--depth 2] [--max-nodes 400] [--view v]
                                                        a self-contained HTML explorer of one subgraph (no server)
+  votes [--root <dir>] [--max 400] [--batch 10] [--parallel 4] [--dry-run]
+                                                       ask a language model (Apex, thinking off; PORTAGE_LLM_* or the keychain item
+                                                       portage-apex) for the roles of types the rules left open, 3 blind votes each;
+                                                       answers go to <root>/.portage/model-votes.json, which builds read (never the model)
   mcp [--root <dir>] [--index <store>]                  MCP server on stdio: builds once, answers from memory, rebuilds incrementally after changes
   build ... [--no-cache]                                incremental by default: unchanged files and an unchanged index store are reused (<root>/.portage/cache)
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
@@ -130,6 +136,34 @@ async function main() {
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "review.json"), JSON.stringify(r.review, null, 1));
+      return;
+    }
+    case "votes": {
+      // offline, explicit: asks the model (Apex, thinking off) and writes .portage/model-votes.json; the next build reads it
+      const { header, graph } = await loadGraph();
+      const root = header.root;
+      const reviewFile = join(flag("graph") ? resolve(flag("graph")!, "..") : join(resolve(flag("root") ?? "."), ".portage", "graph"), "review.json");
+      const review = existsSync(reviewFile) ? JSON.parse(readFileSync(reviewFile, "utf8")) : [];
+      const max = Number(flag("max") ?? 400), batch = Number(flag("batch") ?? 10);
+      if (bool("dry-run")) {
+        const cs = candidates(graph, review).slice(0, max);
+        const cached = loadVotes(root);
+        out({ candidates: cs.length, confirm: cs.filter((c) => c.reason === "confirm").length, cachedEntries: cached?.entries.length ?? 0, maxCalls: Math.ceil(cs.length / batch) * VOTES },
+          () => `${cs.length} type(s) to ask (${cs.filter((c) => c.reason === "confirm").length} confirmations), at most ${Math.ceil(cs.length / batch) * VOTES} model calls; ${cached?.entries.length ?? 0} cached answer(s)`);
+        return;
+      }
+      let client: LlmClient;
+      try { client = new LlmClient(llmConfig()); } catch (e) { return fail(2, (e as Error).message); }
+      const log = (m: string) => process.stderr.write(m + "\n");
+      log(`asking ${client.cfg.model} at ${new URL(client.cfg.baseUrl).host} (reasoning ${client.cfg.reasoningEffort ?? "default"}), ${VOTES} votes per type`);
+      const r = await runVotes(root, graph, review, client, { max, batch, parallel: Number(flag("parallel") ?? 4), log });
+      const tally = { unanimousRole: 0, unanimousNone: 0, split: 0 };
+      for (const e of r.cache.entries) { const u = unanimous(e.votes); if (u === "none") tally.unanimousNone++; else if (u) tally.unanimousRole++; else tally.split++; }
+      const { cache: _c, ...run } = r; void _c;
+      out({ ...run, ...tally, usage: client.usage, file: VOTES_FILE(root) }, () => `asked ${r.asked}, reused ${r.reused} cached (${r.stale} re-asked: code changed); ${r.calls} calls, ${r.failedCalls} failed\n` +
+        `cache: ${tally.unanimousRole} unanimous role(s), ${tally.unanimousNone} unanimous "no role", ${tally.split} split (not used)\n` +
+        `tokens: ${client.usage.inputTokens} in, ${client.usage.outputTokens} out, ${client.usage.reasoningTokens} reasoning; model ${client.usage.models.join(", ") || "?"}\n` +
+        `→ ${VOTES_FILE(root)}; rebuild (portage-graph build) to apply`);
       return;
     }
     case "view": {
