@@ -42,7 +42,7 @@ export interface Target {
 
 export type HeaderVisibility = "public" | "private" | "project";
 
-export interface PackageInfo { path: string; name: string; targets: { name: string; type: string; path?: string; dependencies: string[]; publicHeadersPath?: string }[]; products: { name: string; type: string; targets: string[] }[]; dependencies: { url?: string; path?: string; requirement?: string }[]; issues?: string[] }
+export interface PackageInfo { path: string; name: string; targets: { name: string; type: string; path?: string; exclude?: string[]; dependencies: string[]; publicHeadersPath?: string }[]; products: { name: string; type: string; targets: string[] }[]; dependencies: { url?: string; path?: string; requirement?: string }[]; issues?: string[] }
 
 export interface ProjectFacts {
   root: string;
@@ -262,13 +262,22 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
   });
   const packageDirs = swiftPackages.map((p) => p.path).filter(Boolean);
   for (const pkg of swiftPackages) {
+    // SwiftPM's predefined target folders, in its search order (test targets may live in Sources/: Kickstarter KsApiTests)
+    const dirOf = (pt: (typeof pkg.targets)[number]) => {
+      const candidates = pt.path ? [pt.path] : (pt.type === "test" ? ["Tests", "Sources", "Source", "src", "srcs"] : pt.type === "plugin" ? ["Plugins"] : ["Sources", "Source", "src", "srcs"]).map((d) => `${d}/${pt.name}`);
+      return join(pkg.path, candidates.find((c) => existsSync(join(root, pkg.path, c))) ?? candidates[0]!);
+    };
+    const dirs = pkg.targets.filter((pt) => pt.type !== "binary" && pt.type !== "system").map(dirOf);
     for (const pt of pkg.targets) {
       if (pt.type === "binary" || pt.type === "system") continue;
       const isTest = pt.type === "test";
-      // SwiftPM's predefined target folders, in its search order (test targets may live in Sources/: Kickstarter KsApiTests)
-      const candidates = pt.path ? [pt.path] : (isTest ? ["Tests", "Sources", "Source", "src", "srcs"] : pt.type === "plugin" ? ["Plugins"] : ["Sources", "Source", "src", "srcs"]).map((d) => `${d}/${pt.name}`);
-      const dir = join(pkg.path, candidates.find((c) => existsSync(join(root, pkg.path, c))) ?? candidates[0]!);
-      const inside = (f: string) => f.startsWith(dir + "/") && !packageDirs.some((pd) => pd !== pkg.path && pd.startsWith(pkg.path ? pkg.path + "/" : "") && pd.length > pkg.path.length && f.startsWith(pd + "/"));
+      const dir = dirOf(pt);
+      const excluded = (pt.exclude ?? []).map((x) => join(dir, x));
+      // a file belongs to the most specific target folder of its package (SwiftPM rejects overlaps unless the outer target
+      // excludes the inner one), never to a target folder whose `exclude:` names it, nor to a nested package
+      const inside = (f: string) => f.startsWith(dir + "/") && !excluded.some((x) => f === x || f.startsWith(x + "/"))
+        && !dirs.some((d) => d.length > dir.length && d.startsWith(dir + "/") && f.startsWith(d + "/"))
+        && !packageDirs.some((pd) => pd !== pkg.path && pd.startsWith(pkg.path ? pkg.path + "/" : "") && pd.length > pkg.path.length && f.startsWith(pd + "/"));
       const srcs = files.filter((f) => inside(f) && /\.(swift|m|mm|c|cpp)$/.test(f) && !isManifest(f));
       const res = files.filter((f) => inside(f) && !/\.(swift|m|mm|c|cpp|h)$/.test(f));
       // C-family headers: those under publicHeadersPath (default include/) are the module's public interface
