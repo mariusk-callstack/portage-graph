@@ -486,19 +486,19 @@ export class SymbolTable {
     if (parts.length > 1 && (this.projectModules.has(parts[0]!) || MODULE_QUALIFIERS.has(parts[0]!))) {
       const m = parts.shift()!;
       if (!this.projectModules.has(m)) return undefined;
-      return this.uniq(this.byModuleQ.get(m)?.get(parts.join(".")));
+      return this.uniq(this.seen(this.byModuleQ.get(m)?.get(parts.join(".")), ctx));
     }
     if (parts.length > 1) {
       // Outer.Inner: resolve the outermost, then descend by qualified name
       const outer = this.findType(parts[0]!, ctx);
       if (!outer) return undefined;
       const q = [outer.q, ...parts.slice(1)].join(".");
-      return this.uniq(this.byModuleQ.get(outer.module)?.get(q)) ?? this.uniq((this.byQ.get(q) ?? []));
+      return this.uniq(this.seen(this.byModuleQ.get(outer.module)?.get(q), ctx)) ?? this.uniq(this.seen(this.byQ.get(q), ctx));
     }
     // enclosing types, innermost first (nested types of the type and of its extensions in any module)
     for (let i = ctx.typeChain.length - 1; i >= 0; i--) {
       const q = `${ctx.typeChain[i]}.${name}`;
-      const hit = this.uniq(this.byModuleQ.get(ctx.module)?.get(q)) ?? this.uniqVisible(this.byQ.get(q), ctx);
+      const hit = this.uniq(this.seen(this.byModuleQ.get(ctx.module)?.get(q), ctx)) ?? this.uniqVisible(this.byQ.get(q), ctx);
       if (hit) return hit;
     }
     const same = this.uniq(this.inScope(this.byModuleQ.get(ctx.module)?.get(name), ctx));
@@ -509,7 +509,7 @@ export class SymbolTable {
     const vis = this.uniqVisible(this.byQ.get(name), ctx);
     if (vis) return vis;
     // unclaimed files (no target) see every module
-    if (!ctx.claimed) return this.uniq(this.byQ.get(name));
+    if (!ctx.claimed) return this.uniq(this.seen(this.byQ.get(name), ctx));
     return undefined;
   }
   /**
@@ -517,14 +517,29 @@ export class SymbolTable {
    * own file, and one declared in the current file wins (two files each with a private `ChildView`).
    */
   private inScope(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym[] | undefined {
+    xs = this.seen(xs, ctx);
     if (!xs || xs.length < 2) return xs;
     const local = xs.filter((x) => x.file === ctx.file);
-    if (local.length) return local;
-    const open = xs.filter((x) => !(x.mods ?? []).some((m) => m === "private" || m === "fileprivate"));
-    return open.length ? open : xs;
+    return local.length ? local : xs;
+  }
+  /** A `private` / `fileprivate` type (or one nested in such a type) is visible only in its own file: Sentry's
+   *  `private enum Error` in one file is not the `Error` of every signature in the module (PG-105). */
+  private seen(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym[] | undefined {
+    if (!xs || !ctx.file) return xs;
+    const v = xs.filter((x) => x.file === ctx.file || !this.filePrivate(x));
+    return v.length ? v : undefined;
+  }
+  private filePrivate(t: TypeSym): boolean {
+    for (let cur: TypeSym | undefined = t, i = 0; cur && i < 8; i++) {
+      if ((cur.mods ?? []).some((m) => m === "private" || m === "fileprivate")) return true;
+      const dot = cur.q.lastIndexOf(".");
+      cur = dot > 0 ? this.uniq(this.byModuleQ.get(cur.module)?.get(cur.q.slice(0, dot))?.filter((x) => x.file === cur!.file)) : undefined;
+    }
+    return false;
   }
   private uniq(xs: TypeSym[] | undefined): TypeSym | undefined { return xs && xs.length >= 1 ? (xs.length === 1 ? xs[0] : xs.find((x) => !x.id.includes("@")) ?? xs[0]) : undefined; }
   private uniqVisible(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym | undefined {
+    xs = this.seen(xs, ctx);
     if (!xs) return undefined;
     const v = xs.filter((x) => ctx.visible.has(x.module));
     if (v.length) return this.uniq(v);

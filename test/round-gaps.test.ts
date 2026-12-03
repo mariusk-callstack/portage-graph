@@ -215,3 +215,16 @@ final class WatchService: NSObject, WCSessionDelegate {
   }, 300_000);
 });
 
+describe("PG-106 a private or fileprivate type is visible only in its own file", () => {
+  it("Sentry's `private enum Error` is not the `Error` of another file; a private nested type neither", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Factory.swift": "private enum Error: Swift.Error { case bad }\nstruct Factory { func f() throws { throw Error.bad }\n  private enum Section { case a }\n  func g() -> Any { Section.a } }\n",
+      "Sources/Kit/Client.swift": "struct Client { func capture(error: Error) {} }\nenum Section { case b }\nstruct Booking { func s() -> Any { Section.b } }\n",
+    });
+    const refs = r.graph.edges().filter((e) => e.type === "lang.references" || e.type === "lang.has-type" || e.type === "lang.instantiates").map((e) => `${e.source} ${e.target}`);
+    expect(refs.filter((x) => x.startsWith("f:Kit/Client#") && x.includes("t:Kit/Error"))).toEqual([]);
+    expect(refs.filter((x) => x.startsWith("f:Kit/Booking#") && x.includes("Factory.Section"))).toEqual([]);
+    expect(refs.some((x) => x.startsWith("f:Kit/Factory#f()") && x.endsWith("t:Kit/Error"))).toBe(true);
+  }, 300_000);
+});
