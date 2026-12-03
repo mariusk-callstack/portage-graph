@@ -2,6 +2,7 @@
 // I/O facilities (the network, databases, key-value stores, the keychain, the file system) a type uses directly.
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { Finding } from "../../model/claims.js";
+import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType } from "../frameworks.js";
 import type { Resolution, SymbolTable } from "../symbols.js";
@@ -187,7 +188,9 @@ export const ioFacilities: Classifier<IosFacts> = {
     const facts = ctx.facts;
     const { sym } = facts;
     // code outside any project type (top-level Swift, an Objective-C category on a class the project does not declare) is its file
-    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? m.owner ?? (ctx.nodes.get(id)?.kind === "function" ? id : undefined) : sym.isProjectType(id) || id.startsWith("file:") ? id : undefined; };
+    // (a computed property of an extension on an SDK type, `extension URL { static var logsDirectory … }`, has no project
+    // owner either, and the relationship's domain has no property: its file is the source, PG-104)
+    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); const k = ctx.nodes.get(id)?.kind; return m ? m.owner ?? (k === "function" ? id : k === "property" && m.file ? ids.file(m.file) : undefined) : sym.isProjectType(id) || id.startsWith("file:") ? id : undefined; };
     const facility = (name: string): [string, string] | undefined =>
       DATA_API.api.has(name) ? ["ios.io.network", "network"] : DATA_API.database.has(name) ? ["ios.io.database", "database"] : KEYCHAIN.has(name) ? ["ios.io.keychain", "keychain"] : DATA_API.keyValue.has(name) ? ["ios.io.key-value", "key-value"] : DATA_API.file.has(name) ? ["ios.io.file", "file"] : undefined;
     // calls each source makes (for read / write), by method name

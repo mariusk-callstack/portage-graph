@@ -177,3 +177,13 @@ describe("PG-103 an Interface Builder class is looked up where the nib loader fi
     expect(cls("Login")).toBe("t:Auth/LoginViewController");
   }, 300_000);
 });
+
+describe("PG-104 I/O in a computed property of an extension on an SDK type", () => {
+  it("Element X's `extension URL { static var sessionsBaseDirectory … FileManager … }` performs file I/O from its file", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/URL+Dirs.swift": "import Foundation\nextension URL {\n  static var sessions: URL {\n    let u = URL.applicationSupportDirectory\n    try? FileManager.default.createDirectory(at: u, withIntermediateDirectories: true)\n    return u\n  }\n}\n",
+    });
+    expect(r.graph.edges().some((e) => e.type === "ios.io.file" && e.source === "file:Sources/Kit/URL+Dirs.swift" && e.target === "x:Foundation/FileManager")).toBe(true);
+  }, 300_000);
+});
