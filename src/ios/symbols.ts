@@ -71,7 +71,18 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
   let t = text.trim().replace(/^@\w+(\([^)]*\))?\s+/, "").replace(/^(some|any|inout|borrowing|consuming)\s+/, "").replace(/[?!]+$/, "").trim();
   if (t.startsWith("~")) return undefined;
   if (t.startsWith("[") && t.endsWith("]")) { const inner = t.slice(1, -1); if (inner.includes(":")) return undefined; return parseTypeText(inner); }
-  if (t.startsWith("(")) return undefined;
+  if (t.startsWith("(")) {
+    // `(any WatchSession)?`, `(some View)`: one parenthesised type is that type; a tuple or a function type is none (PG-105)
+    let depth = 0, end = -1, comma = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i]!;
+      if ("<[(".includes(ch)) depth++;
+      else if (">])".includes(ch)) { depth--; if (depth === 0) { end = i; break; } }
+      else if (ch === "," && depth === 1) comma = true;
+    }
+    if (end !== t.length - 1 || comma) return undefined;
+    return parseTypeText(t.slice(1, -1));
+  }
   let args: string[] = [];
   const lt = t.indexOf("<");
   if (lt > 0 && t.endsWith(">")) {

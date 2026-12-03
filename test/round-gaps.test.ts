@@ -187,3 +187,31 @@ describe("PG-104 I/O in a computed property of an extension on an SDK type", () 
     expect(r.graph.edges().some((e) => e.type === "ios.io.file" && e.source === "file:Sources/Kit/URL+Dirs.swift" && e.target === "x:Foundation/FileManager")).toBe(true);
   }, 300_000);
 });
+
+describe("PG-105 a parenthesised type is the type it encloses", () => {
+  it("`(any WatchSession)?` types a property: Bitwarden's `session?.delegate = self` wires the delegate", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/W.swift": `import Foundation
+import WatchConnectivity
+protocol WatchSession: AnyObject { var delegate: WCSessionDelegate? { get set } }
+protocol WatchSessionFactory { func makeSession() -> any WatchSession }
+final class WatchService: NSObject, WCSessionDelegate {
+  private var session: (any WatchSession)?
+  private var handler: ((Int) -> Void)?
+  let factory: WatchSessionFactory
+  init(factory: WatchSessionFactory) { self.factory = factory }
+  private func start() { session = factory.makeSession(); session?.delegate = self }
+  func session(_ s: WCSession, activationDidCompleteWith a: WCSessionActivationState, error: Error?) {}
+  func sessionDidBecomeInactive(_ s: WCSession) {}
+  func sessionDidDeactivate(_ s: WCSession) {}
+}
+`,
+    });
+    const e = (type: string) => r.graph.edges().filter((x) => x.type === type).map((x) => `${x.source} ${x.target}`);
+    expect(e("ios.uikit.delegate-wired")).toContain("t:Kit/WatchService t:Kit/WatchSession");
+    expect(e("lang.has-type")).toContain("p:Kit/WatchService#session t:Kit/WatchSession");
+    expect(e("lang.has-type").filter((x) => x.startsWith("p:Kit/WatchService#handler "))).toEqual([]);
+  }, 300_000);
+});
+
