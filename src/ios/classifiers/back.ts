@@ -20,7 +20,7 @@ const MODAL = new Set(["modal", "sheet", "full-screen", "popover", "detail"]);
 
 export const backNavigation: Classifier<IosFacts> = {
   id: "ios.navigation.back",
-  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.model.navigation", "ios.ib.storyboard", "ios.arch.flow", "swift.syntax.decls", "ios.rule.framework-supertypes", "ios.swiftui.composition"],
+  after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.model.navigation", "ios.ib.storyboard", "ios.arch.flow", "swift.syntax.decls", "ios.rule.framework-supertypes", "ios.swiftui.composition", "ios.uikit.composition", "ios.arch.screens", "ios.arch.containers"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
@@ -57,8 +57,33 @@ export const backNavigation: Classifier<IosFacts> = {
       }
       return undefined;
     };
+    // a part of a screen that shows another screen (a toolbar menu presenting a sheet) is not where the user returns: the
+    // screens it is part of are, found up the composition (PG-116). A UI type with no screen above it keeps itself.
+    const composers = new Map<string, string[]>();
+    for (const t of ["ios.swiftui.body-child", "ios.uikit.add-subview", "ios.uikit.add-child", "ios.uikit.registers-cell"]) for (const f of ctx.edges(t)) {
+      const { subject, object } = f.fact as { subject: string; object: string };
+      const s = typeOf(subject);
+      if (s && s !== object) (composers.get(object) ?? composers.set(object, []).get(object)!).push(s);
+    }
+    const isScreenType = (id: string) => ctx.hasLabel(id, "ios.arch.screen") || ["navigation-stack", "tabs", "split", "pager"].some((k) => ctx.hasLabel(id, `ios.arch.container.${k}`));
+    const screensAbove = (id: string): string[] => {
+      if (isScreenType(id)) return [id];
+      const out = new Set<string>(), seen = new Set([id]);
+      let level = [id];
+      for (let d = 0; d < 4 && level.length; d++) {
+        const next: string[] = [];
+        for (const x of level) for (const p of composers.get(x) ?? []) {
+          if (seen.has(p)) continue;
+          seen.add(p);
+          if (ctx.facts.testFiles.has(sym.typeById.get(p)?.file ?? "") || ctx.hasLabel(p, "ios.swiftui.preview-provider")) continue;
+          if (isScreenType(p)) out.add(p); else next.push(p);
+        }
+        level = next;
+      }
+      return out.size ? [...out] : [id];
+    };
     // screen → the types that show it, with how (push-like or modal-like)
-    const shownBy = new Map<string, { src: string; style: "stack" | "modal" | "other"; f: Finding }[]>();
+    const shownBy = new Map<string, { src: string; style: "stack" | "modal" | "other"; f: Finding; through?: string }[]>();
     // type → what its code shows (project types and SDK controllers such as UIImagePickerController)
     const shows = new Map<string, Finding>();
     for (const f of relationshipDescendants("app.navigates-to").flatMap((t) => ctx.edges(t))) {
@@ -76,7 +101,7 @@ export const backNavigation: Classifier<IosFacts> = {
       const p = String(f.attrs?.presentation ?? "");
       const kind = String(f.attrs?.kind ?? "");
       const style = STACK.has(p) && !(p === "segue" && /^(presentation|popoverPresentation|showDetail)$/.test(kind)) ? "stack" : MODAL.has(p) || (p === "segue" && kind) ? "modal" : "other";
-      (shownBy.get(to) ?? shownBy.set(to, []).get(to)!).push({ src: from, style, f });
+      for (const s of screensAbove(from)) if (s !== to) (shownBy.get(to) ?? shownBy.set(to, []).get(to)!).push({ src: s, style, f, ...(s !== from ? { through: from } : {}) });
     }
     // a view shown only inside another view's body (a sheet's wrapper view switching over what to show) returns with
     // that view: up to two levels of body-child parents that are themselves shown
@@ -86,7 +111,7 @@ export const backNavigation: Classifier<IosFacts> = {
       const { subject, object } = f.fact as { subject: string; object: string };
       (parents.get(object) ?? parents.set(object, []).get(object)!).push({ p: subject, f });
     }
-    const presentersOf = (screen: string, depth = 0): { src: string; style: "stack" | "modal" | "other"; f: Finding }[] => {
+    const presentersOf = (screen: string, depth = 0): { src: string; style: "stack" | "modal" | "other"; f: Finding; through?: string }[] => {
       const own = shownBy.get(screen);
       if (own?.length || depth >= 2) return own ?? [];
       return (parents.get(screen) ?? []).flatMap(({ p, f }) => {
@@ -101,7 +126,7 @@ export const backNavigation: Classifier<IosFacts> = {
     // the enum are where the view returns
     const lines = new Map<string, string[]>();
     const textOf = (file: string) => { let l = lines.get(file); if (!l) { try { l = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { l = []; } lines.set(file, l); } return l; };
-    const selecting = (dispatcher: string, child: Finding, presenters: { src: string; style: "stack" | "modal" | "other"; f: Finding }[]) => {
+    const selecting = (dispatcher: string, child: Finding, presenters: { src: string; style: "stack" | "modal" | "other"; f: Finding; through?: string }[]) => {
       const t = sym.typeById.get(dispatcher), v = sym.typeById.get((child.fact as { object: string }).object);
       if (!t || !v || presenters.length < 2) return [];
       // the enums the dispatcher switches over: nested in it, or the type of one of its properties
@@ -117,7 +142,7 @@ export const backNavigation: Classifier<IosFacts> = {
       if (!en) return [];
       const named = new RegExp(`(?<![\\w.])\\.(?:${names.join("|")})\\b`);
       return presenters.filter((x) => {
-        const pt = sym.typeById.get(x.src);
+        const pt = sym.typeById.get(x.through ?? x.src);
         if (!pt || !pt.members.some((m) => m.kind === "var" && new RegExp(`\\b${en.name}\\b`).test(m.decl.t ?? ""))) return false;
         return pt.parts.some((p) => { const d = facts.files.get(p.file)?.decls[p.decl]; return !!d && textOf(p.file).slice(d.l - 1, d.el).some((l) => named.test(l.replace(/\/\/.*$/, ""))); });
       });
@@ -129,14 +154,14 @@ export const backNavigation: Classifier<IosFacts> = {
       const all = presentersOf(screen);
       const want = how === "dismiss" ? "modal" : "stack";
       const pick = all.some((x) => x.style === want) ? all.filter((x) => x.style === want) : all;
-      const out = new Map<string, Finding>();
-      for (const x of pick) if (!out.has(x.src)) out.set(x.src, x.f);
-      return out.size > (inherited ? MAX_INHERITED : MAX_DIRECT) ? new Map<string, Finding>() : out;
+      const out = new Map<string, { f: Finding; through?: string }>();
+      for (const x of pick) if (!out.has(x.src)) out.set(x.src, { f: x.f, ...(x.through ? { through: x.through } : {}) });
+      return out.size > (inherited ? MAX_INHERITED : MAX_DIRECT) ? new Map<string, { f: Finding; through?: string }>() : out;
     };
     const emit = (type: string, src: string, screen: string, how: Back, evidence: ReturnType<typeof ev>[], fn?: string, extra: Record<string, string> = {}) => {
       const targets = returnTo(screen, how);
-      for (const [t, f] of targets) {
-        ctx.edge(src, type, t, targets.size > 1 ? 0.6 : 0.75, evidence, { basis: "inference", derivedFrom: [f.key], attrs: { how, via: "presenters", ...extra, ...(fn ? { fn } : {}) }, ...(targets.size > 1 ? { conditional: "one of several possible targets" } : {}) });
+      for (const [t, { f, through }] of targets) {
+        ctx.edge(src, type, t, targets.size > 1 ? 0.6 : 0.75, evidence, { basis: "inference", derivedFrom: [f.key], attrs: { how, via: "presenters", ...extra, ...(fn ? { fn } : {}), ...(through ? { through } : {}) }, ...(targets.size > 1 ? { conditional: "one of several possible targets" } : {}) });
       }
     };
     /** Back navigation on a receiver other than self: `x.dismiss(animated:)`, `x.navigationController?.popViewController`. */

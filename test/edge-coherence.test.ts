@@ -167,3 +167,26 @@ extension View {
     expect(labels(r, "p:Kit/HomeView#body")).not.toContain("app.ui.builder");
   }, 300_000);
 });
+
+describe("PG-116 going back from a sheet a component presented returns to the screen that component is part of", () => {
+  it("IceCubes: AccountDetailView's toolbar menu `CurrentUserMenuItems` presents EditAccountView, which calls `dismiss()`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+struct EditAccountView: View {
+  @Environment(\\.dismiss) private var dismiss
+  var body: some View { Button("Done") { dismiss() } }
+}
+struct CurrentUserMenuItems: View {
+  @State private var editing = false
+  var body: some View { Button("Edit") { editing = true }.sheet(isPresented: $editing) { EditAccountView() } }
+}
+struct AccountDetailView: View { var body: some View { VStack { Text("me"); CurrentUserMenuItems() } } }
+struct ProfileTab: View { var body: some View { NavigationStack { AccountDetailView() } } }
+`,
+    });
+    const back = r.graph.edges().filter((e) => e.type === "ios.swiftui.dismiss" && e.status !== "denied");
+    expect(back.map((e) => `${e.source.replace(/^.*\//, "")} -> ${e.target.replace(/^.*\//, "")}`)).toEqual(["EditAccountView -> AccountDetailView"]);
+    expect(back[0]!.attrs?.through).toBe("t:Kit/CurrentUserMenuItems");
+  }, 300_000);
+});

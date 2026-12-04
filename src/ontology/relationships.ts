@@ -76,7 +76,7 @@ export const RELATIONSHIPS: RelationshipType[] = [
     id: "app.navigates-back", family: "navigation", runtime: true, name: "navigates back to",
     definition: "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B.",
     parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui"), target: KL(["type", "resource", "external"], "app.screen"),
-    attrs: { how: "dismiss | pop | pop-to-root | unwind", via: "presenters: B is known to show A" },
+    attrs: { how: "dismiss | pop | pop-to-root | unwind", via: "presenters: B is known to show A", through: "the component of B that showed A (a toolbar menu, a row): the user returns to the screen it is part of" },
     classifiers: ["unify.relationships"], examples: [],
     notes: "Where A goes back to is decided at run time by who showed it; B lists the screens the graph knows show A (conditional when there are several).",
   }),
