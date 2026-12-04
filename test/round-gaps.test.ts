@@ -383,3 +383,32 @@ struct SettingsView: View {
     expect(nav).toEqual(["t:Kit/AboutView", "t:Kit/FeedView", "t:Kit/ProfileView"]);
   }, 300_000);
 });
+
+describe("PG-111 an unlabelled parameter is matched by an unlabelled argument", () => {
+  it("UIKit: `func showScreen(animated:, _ vc:)` pushing its parameter; callers `router.showScreen(animated: a, DetailViewController())` push that controller", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Screens.swift": `import UIKit
+class DetailViewController: UIViewController {}
+class OtherViewController: UIViewController {}
+final class Router {
+  let nav = UINavigationController()
+  func showScreen(animated: Bool, _ vc: UIViewController) { nav.pushViewController(vc, animated: animated) }
+}
+class HomeViewController: UIViewController {
+  let router = Router()
+  let flag = true
+  func open() { router.showScreen(animated: flag, DetailViewController()) }
+}
+class ListViewController: UIViewController {
+  let router = Router()
+  let flag = false
+  func open() { let other = OtherViewController(); router.showScreen(animated: flag, other) }
+}
+`,
+    });
+    const push = (src: string) => r.graph.edges().filter((e) => e.source === src && e.type === "ios.uikit.push").map((e) => e.target).sort();
+    expect(push("t:Kit/HomeViewController")).toEqual(["t:Kit/DetailViewController"]);
+    expect(push("t:Kit/ListViewController")).toEqual(["t:Kit/OtherViewController"]);
+  }, 300_000);
+});

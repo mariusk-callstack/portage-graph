@@ -380,7 +380,7 @@ function routeValueType(facts: IosFacts, file: string, s: SSite, a: SArg): TypeS
   if ((name === "append" || name === "insert") && decl) return /^\s*\[/.test(decl) ? routeTypeOf(facts, file, s.d, decl) : undefined;
   const m = recv ? findMember(facts, recv, name, undefined, ["func"]) : undefined;
   const label = a.label ?? "_";
-  const p = m?.decl.params?.find((x) => (x.l ?? x.n) === label) ?? (m?.decl.params?.length === 1 ? m.decl.params[0] : undefined);
+  const p = m?.decl.params?.find((x) => (x.l ?? "_") === label) ?? (m?.decl.params?.length === 1 ? m.decl.params[0] : undefined);
   return p?.t ? routeTypeOf(facts, m!.file, m!.decl.i, p.t) : undefined;
 }
 
@@ -1134,7 +1134,7 @@ function recordWrapper(ctx: Ctx, wrappers: Map<string, Wrapper>, file: string, s
   const member = ctx.facts.sym.memberById.get(id);
   if (!member || wrappers.has(id)) return;
   const p = d.params![param]!;
-  wrappers.set(id, { member, param, label: p.l === "_" ? undefined : (p.l ?? p.n), type, attrs, file, line: s.l });
+  wrappers.set(id, { member, param, label: p.l, type, attrs, file, line: s.l });
 }
 
 /**
@@ -1239,7 +1239,7 @@ function performSegue(ctx: Ctx, segues: ReturnType<typeof storyboardSegues>, fil
     const fn = f.decls[s.d];
     const p = a?.ident && fn?.k === "func" ? fn.params?.find((x) => x.n === a.ident) : undefined;
     if (!p) return;
-    const label = p.l ?? p.n;
+    const label = p.l ?? "_"; // an unlabelled parameter (`_ id: String`) is passed unlabelled
     const ids = new Set<string>();
     for (const c of f.sites) {
       if (c.callee !== `.${fn!.n}` && c.callee !== fn!.n) continue;
