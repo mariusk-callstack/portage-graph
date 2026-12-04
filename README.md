@@ -14,7 +14,7 @@ The three deliverables of this round:
 
 | Document | What it is |
 |---|---|
-| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog (version 1.1.0): 283 concepts, 119 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
+| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog (version 1.2.0): 285 concepts, 119 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
 | [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 64 classifiers (61 implemented, 3 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
 

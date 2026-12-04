@@ -6,7 +6,7 @@
 @prefix prov: <http://www.w3.org/ns/prov#> .
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
-<https://portage.dev/ontology> a owl:Ontology ; owl:versionInfo "1.1.0" ; rdfs:label "portage-graph ontology" .
+<https://portage.dev/ontology> a owl:Ontology ; owl:versionInfo "1.2.0" ; rdfs:label "portage-graph ontology" .
 
 pg:rigidity a owl:AnnotationProperty ; rdfs:comment "OntoClean rigidity: rigid kind, anti-rigid role, or a derived graph-query answer." .
 pg:acyclic a owl:AnnotationProperty ; rdfs:comment "No cycle through instances of the property (not expressible as an OWL 2 axiom)." .
@@ -1064,6 +1064,14 @@ pg:ios_swiftui_view-modifier a owl:Class ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
+pg:ios_swiftui_toolbar-content a owl:Class ;
+  pg:id "ios.swiftui.toolbar-content" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Toolbar content"@en ;
+  skos:definition "A type that conforms to ToolbarContent: toolbar items a view places in its toolbar (`.toolbar { ToolbarItems() }`)."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
 pg:ios_swiftui_style a owl:Class ;
   pg:id "ios.swiftui.style" ;
   rdfs:subClassOf pg:Artifact ;
@@ -1465,7 +1473,7 @@ pg:ios_swiftui_view-builder a owl:Class ;
   pg:id "ios.swiftui.view-builder" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "View builder"@en ;
-  skos:definition "A function or property that produces SwiftUI views: annotated @ViewBuilder or returning `some View`."@en ;
+  skos:definition "A function or property that produces SwiftUI views or toolbar content: annotated @ViewBuilder / @ToolbarContentBuilder, or returning `some View` / `some ToolbarContent`."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
@@ -1850,7 +1858,7 @@ pg:ios_arch_route a owl:Class ;
   pg:id "ios.arch.route" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "SwiftUI route value"@en ;
-  skos:definition "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination."@en ;
+  skos:definition "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination, or an enum whose values pick what an item-driven sheet, cover or popover shows."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
@@ -1995,7 +2003,7 @@ pg:app_ui a owl:Class ;
   pg:id "app.ui" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "UI element"@en ;
-  skos:definition "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog."@en ;
+  skos:definition "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog and UI builder."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" .
@@ -2068,11 +2076,20 @@ pg:app_dialog a owl:Class ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" ;
   owl:disjointWith pg:app_screen, pg:app_component, pg:app_navigator .
+pg:app_ui_builder a owl:Class ;
+  pg:id "app.ui.builder" ;
+  rdfs:subClassOf pg:app_ui ;
+  skos:prefLabel "UI builder"@en ;
+  skos:definition "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get."@en ;
+  pg:layer "L4.application" ;
+  pg:scope "unified" ;
+  pg:rigidity "anti-rigid" ;
+  owl:disjointWith pg:app_screen, pg:app_component, pg:app_navigator, pg:app_dialog .
 pg:app_preview a owl:Class ;
   pg:id "app.preview" ;
-  rdfs:subClassOf pg:Artifact ;
+  rdfs:subClassOf pg:app_ui ;
   skos:prefLabel "Preview"@en ;
-  skos:definition "Design-time preview code; not part of runtime behaviour."@en ;
+  skos:definition "Design-time preview code; not part of runtime behaviour. It is UI (it renders the views it previews), but not the app's own."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" .
@@ -2266,7 +2283,7 @@ pg:app_entry_extension a owl:Class ;
   pg:id "app.entry.extension" ;
   rdfs:subClassOf pg:app_entry ;
   skos:prefLabel "Extension entry"@en ;
-  skos:definition "The principal class or @main type of an app extension (widget bundle, share extension, notification service)."@en ;
+  skos:definition "The principal class or @main type of an app extension (widget bundle, share extension, notification service), or a widget the system instantiates and renders (each Widget of a bundle)."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" .
@@ -2360,7 +2377,7 @@ pg:app_renders a owl:ObjectProperty ;
 pg:app_navigates-to a owl:ObjectProperty ;
   pg:id "app.navigates-to" ;
   skos:prefLabel "navigates to"@en ;
-  skos:definition "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace)."@en ;
+  skos:definition "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace). A is UI, or code that decides navigation for it: a coordinator or router, a view model that drives a router (`routerPath.navigate(to:)` in a row's view model), an app entry presenting over its scene."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   rdfs:subPropertyOf pg:app_depends-on ;
@@ -2391,7 +2408,7 @@ pg:app_performs-io a owl:ObjectProperty ;
 pg:app_navigates-back a owl:ObjectProperty ;
   pg:id "app.navigates-back" ;
   skos:prefLabel "navigates back to"@en ;
-  skos:definition "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B."@en ;
+  skos:definition "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B. B may be a navigator that showed A over itself (a sheet from a tab's toolbar): the user returns to the screen it shows."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   rdfs:subPropertyOf pg:app_depends-on ;
@@ -2406,14 +2423,14 @@ pg:app_hosts a owl:ObjectProperty ;
 pg:app_owns-state a owl:ObjectProperty ;
   pg:id "app.owns-state" ;
   skos:prefLabel "owns state"@en ;
-  skos:definition "A creates and owns the lifetime of state holder B."@en ;
+  skos:definition "A creates and owns the lifetime of state holder B, or of an observable router (navigation state: `@State var routerPath = RouterPath()`)."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   rdfs:subPropertyOf pg:app_depends-on .
 pg:app_observes-state a owl:ObjectProperty ;
   pg:id "app.observes-state" ;
   skos:prefLabel "observes state"@en ;
-  skos:definition "A reads state holder B and updates when it changes; B's lifetime is owned elsewhere."@en ;
+  skos:definition "A reads state holder B (or an observable router) and updates when it changes; B's lifetime is owned elsewhere."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   rdfs:subPropertyOf pg:app_depends-on .
@@ -2740,7 +2757,7 @@ pg:lang_imports a owl:ObjectProperty ;
 pg:ios_swiftui_body-child a owl:ObjectProperty ;
   pg:id "ios.swiftui.body-child" ;
   skos:prefLabel "body child"@en ;
-  skos:definition "SwiftUI view or view modifier A constructs view B in its body (or in a @ViewBuilder member it calls)."@en ;
+  skos:definition "SwiftUI view, view modifier, toolbar content or view builder A constructs view, view modifier, toolbar content, style or layout B in its body (or in a @ViewBuilder member it calls): `VStack { HeaderView() }`, `.modifier(CardStyle())`, `.toolbar { EditorToolbar() }`."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_renders .
@@ -2816,7 +2833,7 @@ pg:ios_ib_action a owl:ObjectProperty ;
 pg:ios_swiftui_registers-route a owl:ObjectProperty ;
   pg:id "ios.swiftui.registers-route" ;
   skos:prefLabel "registers route"@en ;
-  skos:definition "View A registers a navigationDestination for route type B."@en ;
+  skos:definition "View A registers a navigationDestination for route type B, or presents a sheet / cover / popover driven by an item of enum B whose cases pick the view (attrs.presentation)."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_registers-route .
@@ -2845,7 +2862,7 @@ pg:ios_kvo_observes a owl:ObjectProperty ;
 pg:ios_swiftui_scene-root a owl:ObjectProperty ;
   pg:id "ios.swiftui.scene-root" ;
   skos:prefLabel "scene root"@en ;
-  skos:definition "App or Scene A shows view B as a WindowGroup / Window / DocumentGroup root."@en ;
+  skos:definition "App or Scene A shows view B as a WindowGroup / Window / DocumentGroup root; or Widget A shows view B as its configuration's content (`AppIntentConfiguration(…) { entry in AccountWidgetView(entry: entry) }`, slot widget)."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_hosts .
@@ -3048,7 +3065,7 @@ pg:ios_swiftui_state-observable a owl:ObjectProperty ;
 pg:ios_swiftui_observes-object a owl:ObjectProperty ;
   pg:id "ios.swiftui.observes-object" ;
   skos:prefLabel "observes @ObservedObject"@en ;
-  skos:definition "View A observes ObservableObject B through @ObservedObject or @Bindable."@en ;
+  skos:definition "View A observes state object B it does not own: an ObservableObject through @ObservedObject, an @Observable through @Bindable, a shared instance held in @State, or an @Observable held in a plain stored property (Observation tracks its reads; attrs.via = observation)."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_observes-state .
@@ -3125,7 +3142,7 @@ pg:ios_uikit_open-url-delegate a owl:ObjectProperty ;
 pg:ios_manifest_root a owl:ObjectProperty ;
   pg:id "ios.manifest.root" ;
   skos:prefLabel "Info.plist root"@en ;
-  skos:definition "Target A's Info.plist names type or storyboard scene B as what it starts with: NSExtensionPrincipalClass, the scene delegate class, or the main storyboard's initial scene."@en ;
+  skos:definition "Target A's Info.plist names UI type or storyboard scene B as what it starts with: an NSExtensionPrincipalClass that is a view controller or view, or the main storyboard's initial scene. A non-UI principal class (a notification service, a scene delegate) is build.principal-class only."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_hosts .
