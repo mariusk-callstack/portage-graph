@@ -256,3 +256,22 @@ struct MediaTabView: View {
     expect(edges(r, "ios.swiftui.observes-object")).toEqual(["MediaTabView -> MediaTabFetcher"]);
   }, 300_000);
 });
+
+describe("PG-120 a preview that builds an in-memory container is not a data layer", () => {
+  it("IceCubes: `struct AddTagGroupView_Previews: PreviewProvider { static var previews: some View { … .modelContainer(for: TagGroup.self, inMemory: true) } }`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+import SwiftData
+@Model final class TagGroup { var title: String = ""; init() {} }
+struct AddTagGroupView: View { var body: some View { Text("t") } }
+struct AddTagGroupView_Previews: PreviewProvider {
+  static var previews: some View { AddTagGroupView().modelContainer(container()) }
+  static func container() -> ModelContainer { try! ModelContainer(for: TagGroup.self) }
+}
+`,
+    });
+    expect(labels(r, "t:Kit/AddTagGroupView_Previews")).not.toContain("app.data.source.database");
+    expect(labels(r, "t:Kit/AddTagGroupView_Previews")).toContain("app.preview");
+  }, 300_000);
+});

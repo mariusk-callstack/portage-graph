@@ -511,6 +511,8 @@ export const dataRoles: Classifier<IosFacts> = {
     const hasRole = (id: string) => ["ios.arch.view-model.observable", "ios.arch.view-model.reactive", "ios.arch.environment-state", "ios.arch.coordinator", "ios.arch.router", "ios.arch.tca.feature", "ios.arch.di.container", "ios.uikit.app-delegate", "ios.uikit.scene-delegate", "ios.swiftui.app"].some((l) => ctx.hasLabel(id, l));
     for (const t of sym.types) {
       if (t.declKind === "protocol" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id) || hasRole(t.id)) continue;
+      // a PreviewProvider that builds an in-memory container for its preview is design-time code, not a data layer (PG-120)
+      if (ctx.hasLabel(t.id, "ios.swiftui.preview-provider")) continue;
       const out = uses.get(t.id) ?? new Map();
       const extNames = [...out.keys()].map((id) => ctx.nodes.get(id)).filter((n) => n?.kind === "external").map((n) => n!.name);
       if (extNames.some((n) => DATA_API.stack.has(n))) ctx.label(t.id, "ios.arch.persistence-stack", 0.9, [ev(t.file, t.line, "creates or holds a persistence container", extNames.filter((n) => DATA_API.stack.has(n)).join(", "))]);
