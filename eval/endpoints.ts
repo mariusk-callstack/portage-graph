@@ -2,7 +2,7 @@
 // type and of each relationship it refines (source and target kinds, expected labels with their IS-A ancestors).
 // A member (function, property) stands for its type: it satisfies an expected label its owner type carries, so a
 // router's `navigate(to:)` is a coordinator endpoint. External nodes are never checked for labels (a workspace does
-// not label SDK types). Prints violations grouped by relationship, side and reason, most frequent first, with
+// not label SDK types), nor build targets (unified labels are never put on build structure). Prints violations grouped by relationship, side and reason, most frequent first, with
 // examples; exit code 1 when there is any.
 //
 //   npx tsx eval/endpoints.ts App/.portage/graph/graph.ndjson
@@ -43,7 +43,9 @@ for (const e of edges) {
       const kind = nodes.get(id)?.kind ?? "missing";
       let why = "";
       if (end.kinds?.length && !end.kinds.includes(kind as never)) why = `kind ${kind} not in ${end.kinds.join("/")}`;
-      else if (end.expectLabels?.length && kind !== "external") {
+      // build targets never carry unified labels (the unified graph is fed by the platform graph, not by build structure),
+      // so an expected label is not asked of a target endpoint
+      else if (end.expectLabels?.length && kind !== "external" && kind !== "target") {
         const owner = ownerOf(id);
         const ok = end.expectLabels.some((l) => labelsOf(id).has(l) || (owner && labelsOf(owner).has(l)));
         if (!ok) why = `lacks ${end.expectLabels.join(" | ")}`;
