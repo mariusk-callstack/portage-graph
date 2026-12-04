@@ -293,6 +293,54 @@ export function caseBranches(facts: IosFacts, file: string, targets: { t: TypeSy
   return out;
 }
 
+/**
+ * The views a value of a route enum that builds its own views shows (`NavigationPage.view()` switching over `self`):
+ * the constructions under the value's case in the builder, or, for a case carrying another such route
+ * (`case let .settings(page): page.view()`), that route's views for the inner value (`.settings(.document(.eula))`).
+ * An unreadable value, or a case that builds nothing readable, shows none (PG-110).
+ */
+export function routeCaseViews(ctx: Ctx, r: TypeSym, text: string, depth = 0): TypeSym[] {
+  const facts = ctx.facts;
+  if (depth > 3 || r.declKind !== "enum") return [];
+  const m = /^(?:[A-Z][\w.]*)?\.([A-Za-z_]\w*)\s*(?:\((.*)\))?\s*$/s.exec(text.trim());
+  if (!m) return [];
+  const [, kase, inner] = m;
+  const builders = r.members.filter((x) => (x.kind === "func" || x.kind === "var") && /\bView\b/.test(x.decl.ret ?? x.decl.t ?? ""));
+  const read = (file: string) => { const cache = sourceLines.get(facts) ?? sourceLines.set(facts, new Map()).get(facts)!; let ls = cache.get(file); if (!ls) { try { ls = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { ls = []; } cache.set(file, ls); } return ls; };
+  const out: TypeSym[] = [];
+  for (const b of builders) {
+    const lines = read(b.file);
+    const from = b.decl.l, to = b.decl.el ?? b.decl.l;
+    // the case's branch: from its `case` line to the next `case` / `default`
+    let start = -1, end = to;
+    for (let l = from; l <= to; l++) {
+      const cm = /^\s*case\s+(.*):/.exec(lines[l - 1] ?? "");
+      const isDefault = /^\s*default\s*:/.test(lines[l - 1] ?? "");
+      if (start < 0 && cm && [...cm[1]!.matchAll(/(?:^|,)\s*(?:let\s+)?\.([A-Za-z_]\w*)/g)].some((c) => c[1] === kase)) { start = l; continue; }
+      if (start >= 0 && (cm || isDefault)) { end = l - 1; break; }
+    }
+    if (start < 0) continue;
+    const refs = facts.files.get(b.file)!.refs.filter((x) => x.d === b.decl.i && x.l >= start && x.l <= end && (!x.r || x.r === "render"));
+    const built = refs.filter((x) => x.k === "construct").map((x) => resolveConstruct(facts, b.file, x)).filter((t): t is TypeSym => !!t && isView(ctx, t.id));
+    if (built.length) { out.push(...built); continue; }
+    // a nested route: the case's associated value is itself a route building its views
+    const cdecl = r.members.find((x) => x.kind === "case" && x.name === kase)?.decl;
+    const at = cdecl?.params?.length === 1 ? cdecl.params[0]!.t : undefined;
+    const rt = at ? facts.sym.resolveTypeText(at, r.file, cdecl!.i) : undefined;
+    const nt = rt && !rt.external ? facts.sym.typeById.get(rt.id) : undefined;
+    if (nt && inner && refs.some((x) => x.k === "mcall" || x.k === "prop")) out.push(...routeCaseViews(ctx, nt, inner, depth + 1));
+  }
+  return dedupe(out.map((t) => ({ type: t }))).map((x) => x.type);
+}
+
+const linkInitCache = new WeakMap<IosFacts, MemberSym[]>();
+/** The project's own NavigationLink initializers (`extension NavigationLink where Destination == Never { init(...) }`). */
+function linkInits(facts: IosFacts): MemberSym[] {
+  let xs = linkInitCache.get(facts);
+  if (!xs) { xs = facts.sym.members.filter((m) => m.kind === "init" && !m.owner && (m.ownerQ === "NavigationLink" || m.ownerQ === "SwiftUI.NavigationLink")); linkInitCache.set(facts, xs); }
+  return xs;
+}
+
 /** `X.State` (TCA feature state) → the reducer type X. */
 function tcaFeatureOf(facts: IosFacts, file: string, s: SSite, a: SArg): TypeSym[] {
   const out: TypeSym[] = [];
@@ -476,6 +524,22 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           // 4. value links (`NavigationLink(value: Route.detail(x))`): paired with a navigationDestination(for:) registration below
           const va = s.args.find((a) => a.label === "value");
           if (va) { const vt = argValueType(facts, file, s, va); if (vt) valueLinks.push({ file, s, src, t: vt }); }
+          // 5. a project initializer taking a route that builds its own views (`extension NavigationLink { init(_ t:
+          // String, destination: NavigationPage) }`, Mlem): the views of the value's case (PG-110)
+          else for (const a of s.args) {
+            if (a.closure || !/^(?:[A-Z][\w.]*)?\.[A-Za-z_]/.test(a.text.trim())) continue;
+            const label = a.label ?? "_";
+            for (const init of linkInits(facts)) {
+              // (an unlabelled parameter, `_ value: Page`, records no label)
+              const p = init.decl.params?.find((x) => (x.l ?? "_") === label);
+              const rt = p?.t ? facts.sym.resolveTypeText(p.t, init.file, init.decl.i) : undefined;
+              const r = rt && !rt.external ? facts.sym.typeById.get(rt.id) : undefined;
+              if (!r) continue;
+              const vs = routeCaseViews(ctx, r, a.text);
+              for (const t of vs) targets.push({ t, conf: vs.length === 1 ? 0.8 : 0.6, how: `route value ${r.name}, built by ${r.name}'s view builder` });
+              if (vs.length) break;
+            }
+          }
         }
         const kept = dedupe(targets.map((x) => ({ ...x, type: x.t })));
         const strong = new Set(kept.filter((x) => x.conf >= 0.6).map((x) => x.t.id));

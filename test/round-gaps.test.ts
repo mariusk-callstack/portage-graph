@@ -327,3 +327,59 @@ struct HomeView: View {
     expect(nav).toEqual(["ios.swiftui.navigation-link t:Kit/ProfileView", "ios.swiftui.route-push t:Kit/SettingsView", "ios.swiftui.route-push t:Kit/ThreadView"]);
   }, 300_000);
 });
+
+describe("PG-110 a project NavigationLink initializer taking a route that builds its own views", () => {
+  it("Mlem: `NavigationLink(\"About\", destination: .settings(.about))` through NavigationPage.view() and SettingsPage.view()", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Page.swift": `import SwiftUI
+struct Frame: Hashable { let page: Page }
+enum Page: Hashable {
+  case settings(SettingsPage)
+  case profile
+  case feed(kind: Int)
+  @ViewBuilder func view() -> some View {
+    switch self {
+    case let .settings(page):
+      page.view()
+    case .profile:
+      ProfileView()
+    case let .feed(kind):
+      FeedView(kind: kind)
+    }
+  }
+}
+enum SettingsPage: Hashable {
+  case about, theme
+  @ViewBuilder func view() -> some View {
+    switch self {
+    case .about: AboutView()
+    case .theme: ThemeView()
+    }
+  }
+}
+extension NavigationLink where Destination == Never {
+  init(_ title: String, destination: Page) where Label == Text { self.init(value: Frame(page: destination)) { Text(title) } }
+  init(_ value: Page, @ViewBuilder label: () -> Label) { self.init(value: Frame(page: value), label: label) }
+}
+struct ProfileView: View { var body: some View { Text("p") } }
+struct FeedView: View { let kind: Int; var body: some View { Text("f") } }
+struct AboutView: View { var body: some View { Text("a") } }
+struct ThemeView: View { var body: some View { Text("t") } }
+`,
+      "Sources/Kit/Settings.swift": `import SwiftUI
+struct SettingsView: View {
+  var body: some View {
+    List {
+      NavigationLink("About", destination: .settings(.about))
+      NavigationLink(.feed(kind: 2)) { Text("feed") }
+      NavigationLink(.profile) { Text("me") }
+    }
+  }
+}
+`,
+    });
+    const nav = r.graph.edges().filter((e) => e.source === "t:Kit/SettingsView" && e.type === "ios.swiftui.navigation-link").map((e) => e.target).sort();
+    expect(nav).toEqual(["t:Kit/AboutView", "t:Kit/FeedView", "t:Kit/ProfileView"]);
+  }, 300_000);
+});
