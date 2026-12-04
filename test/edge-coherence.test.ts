@@ -275,3 +275,32 @@ struct AddTagGroupView_Previews: PreviewProvider {
     expect(labels(r, "t:Kit/AddTagGroupView_Previews")).toContain("app.preview");
   }, 300_000);
 });
+
+describe("PG-122 a widget is an extension entry that hosts its view", () => {
+  it("IceCubes: `struct AccountWidget: Widget { var body: some WidgetConfiguration { AppIntentConfiguration(…) { entry in AccountWidgetView(entry: entry) } } }`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Widget.swift": `import SwiftUI
+import WidgetKit
+struct Entry: TimelineEntry { let date: Date }
+struct Provider: TimelineProvider {
+  func placeholder(in context: Context) -> Entry { Entry(date: .now) }
+  func getSnapshot(in context: Context, completion: @escaping (Entry) -> Void) { completion(Entry(date: .now)) }
+  func getTimeline(in context: Context, completion: @escaping (Timeline<Entry>) -> Void) { completion(Timeline(entries: [], policy: .never)) }
+}
+struct AccountWidgetView: View { let entry: Entry; var body: some View { Text(entry.date, style: .time) } }
+struct AccountWidget: Widget {
+  var body: some WidgetConfiguration {
+    StaticConfiguration(kind: "account", provider: Provider()) { entry in
+      AccountWidgetView(entry: entry)
+    }
+    .configurationDisplayName("Account")
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.scene-root")).toEqual(["AccountWidget -> AccountWidgetView"]);
+    expect(labels(r, "t:Kit/AccountWidget")).toContain("app.entry.extension");
+    expect(labels(r, "t:Kit/AccountWidgetView")).toEqual(expect.arrayContaining(["app.screen", "app.root-view"]));
+  }, 300_000);
+});

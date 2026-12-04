@@ -47,7 +47,7 @@ export const UNIFICATION_RULES: UnificationRule[] = [
     // ---- reach ----
   { id: "u.entry.app", target: "app.entry.app", from: ["ios.swiftui.app", "ios.uikit.app-delegate"], condition: "a SwiftUI App, or an app delegate that is the @main / @UIApplicationMain entry (an extension's @main bundle or a command-line @main is not the app entry)", preserved: ["SwiftUI App vs UIKit app delegate lifecycle"], ceiling: 0.99 },
   { id: "u.entry.lifecycle", target: "app.entry.lifecycle", from: ["ios.uikit.app-delegate", "ios.uikit.scene-delegate"], condition: "not test code", preserved: ["app vs scene"], ceiling: 0.99 },
-  { id: "u.entry.extension", target: "app.entry.extension", from: ["ios.extension.principal", "ios.widgetkit.widget-bundle"], condition: "always", preserved: ["extension point"], ceiling: 0.95 },
+  { id: "u.entry.extension", target: "app.entry.extension", from: ["ios.extension.principal", "ios.widgetkit.widget-bundle", "ios.widgetkit.widget"], condition: "always", preserved: ["extension point"], ceiling: 0.95 },
   { id: "u.entry.intent", target: "app.entry.intent", from: ["ios.appintents.intent"], condition: "not test code", preserved: [], ceiling: 0.95 },
   { id: "u.test", target: "app.test", from: ["ios.xctest.case", "ios.swift-testing.suite"], condition: "always", preserved: ["XCTest vs Swift Testing"], ceiling: 0.99 },
   // ---- one-to-one: roles whose iOS evidence is the unified role ----
