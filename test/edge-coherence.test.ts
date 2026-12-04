@@ -237,3 +237,22 @@ final class NotificationService: UNNotificationServiceExtension {
     expect(labels(r, "t:Kit/NotificationService")).not.toContain("app.service");
   }, 300_000);
 });
+
+describe("PG-119 a view observes an @Observable it holds in a plain stored property", () => {
+  it("IceCubes: `struct MediaTabView: View { let fetcher: MediaTabFetcher }`, MediaTabFetcher an @Observable class", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+import Observation
+@Observable final class MediaTabFetcher { var items: [String] = []; func load() {} }
+final class PlainHelper { func run() {} }
+struct MediaTabView: View {
+  let fetcher: MediaTabFetcher
+  let helper: PlainHelper
+  var body: some View { List(fetcher.items, id: \\.self) { Text($0) } }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.observes-object")).toEqual(["MediaTabView -> MediaTabFetcher"]);
+  }, 300_000);
+});

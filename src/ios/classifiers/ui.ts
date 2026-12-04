@@ -666,7 +666,14 @@ export const swiftuiState: Classifier<IosFacts> = {
     for (const m of sym.members) {
       if (m.decl.k !== "var" || !m.owner || !isView(ctx, m.owner)) continue;
       const ws = wrappersOf(m.decl);
-      if (!ws.length) continue;
+      if (!ws.length) {
+        // a stored @Observable instance (`let fetcher: MediaTabFetcher`): Observation tracks what the body reads from it, so
+        // the view updates when it changes, without a wrapper; it was handed in or made elsewhere (PG-119)
+        if (m.decl.computed || (m.decl.mods ?? []).includes("static")) continue;
+        const t = propType(facts, m);
+        if (t && ctx.hasLabel(t.id, "ios.observation.observable") && !ctx.hasLabel(t.id, "ios.swiftui.view")) ctx.edge(m.owner, "ios.swiftui.observes-object", t.id, 0.85, [ev(m.file, m.decl.l, "stored @Observable instance (Observation tracks its reads)", m.name)], { attrs: { via: "observation" } });
+        continue;
+      }
       const e = (w: string) => [ev(m.file, m.decl.l, `@${w}`, m.name)];
       for (const w of ws) {
         if (w === "Environment") {
