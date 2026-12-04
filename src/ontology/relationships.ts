@@ -46,8 +46,8 @@ export const RELATIONSHIPS: RelationshipType[] = [
   }),
   l4({
     id: "app.navigates-to", family: "navigation", runtime: true, identity: ["presentation"], name: "navigates to",
-    definition: "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace).",
-    parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui", "app.navigation.coordinator"), target: KL(["type", "function", "file", "resource", "external"], "app.screen"),
+    definition: "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace). A is UI, or code that decides navigation for it: a coordinator or router, a view model that drives a router (`routerPath.navigate(to:)` in a row's view model), an app entry presenting over its scene.",
+    parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui", "app.navigation.coordinator", "app.state.holder", "app.entry"), target: KL(["type", "function", "file", "resource", "external"], "app.screen"),
     attrs: { presentation: "push | modal | sheet | full-screen | popover | detail | replace | segue | link", via: "flow (through calls) | parameter of F (a function that shows the controller it is handed) | metatype (a controller class chosen from data) | route value", presenter: "parameter: the code presents on a controller it was handed, on its caller's behalf", recursive: "true: the screen shows a new instance of itself (drill-down)" },
     classifiers: ["unify.relationships"], examples: [],
     notes: "A dialog presented by a screen is not navigation: it is `ios.uikit.present` to a dialog and unifies to app.presents-dialog.",
@@ -74,8 +74,8 @@ export const RELATIONSHIPS: RelationshipType[] = [
   }),
   l4({
     id: "app.navigates-back", family: "navigation", runtime: true, name: "navigates back to",
-    definition: "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B.",
-    parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui"), target: KL(["type", "resource", "external"], "app.screen"),
+    definition: "Using A can return the user to screen B: A dismisses or pops itself (B is a screen that shows A) or performs an unwind segue to B. B may be a navigator that showed A over itself (a sheet from a tab's toolbar): the user returns to the screen it shows.",
+    parent: "app.depends-on", source: KL(["type", "function", "property", "file", "resource"], "app.ui"), target: KL(["type", "resource", "external"], "app.screen", "app.navigator"),
     attrs: { how: "dismiss | pop | pop-to-root | unwind", via: "presenters: B is known to show A", through: "the component of B that showed A (a toolbar menu, a row): the user returns to the screen it is part of" },
     classifiers: ["unify.relationships"], examples: [],
     notes: "Where A goes back to is decided at run time by who showed it; B lists the screens the graph knows show A (conditional when there are several).",
@@ -86,12 +86,12 @@ export const RELATIONSHIPS: RelationshipType[] = [
     attrs: { slot: "root | tab | column | scene-root" }, classifiers: ["unify.relationships"], examples: [],
   }),
   l4({
-    id: "app.owns-state", family: "architecture", name: "owns state", definition: "A creates and owns the lifetime of state holder B.",
-    parent: "app.depends-on", source: KL(["type", "property"], "app.ui"), target: KL(["type"], "app.state.holder"), classifiers: ["unify.relationships"], examples: [],
+    id: "app.owns-state", family: "architecture", name: "owns state", definition: "A creates and owns the lifetime of state holder B, or of an observable router (navigation state: `@State var routerPath = RouterPath()`).",
+    parent: "app.depends-on", source: KL(["type", "property"], "app.ui"), target: KL(["type"], "app.state.holder", "app.navigation.coordinator"), classifiers: ["unify.relationships"], examples: [],
   }),
   l4({
-    id: "app.observes-state", family: "architecture", name: "observes state", definition: "A reads state holder B and updates when it changes; B's lifetime is owned elsewhere.",
-    parent: "app.depends-on", source: KL(["type", "property"], "app.ui"), target: KL(["type"], "app.state.holder"), classifiers: ["unify.relationships"], examples: [],
+    id: "app.observes-state", family: "architecture", name: "observes state", definition: "A reads state holder B (or an observable router) and updates when it changes; B's lifetime is owned elsewhere.",
+    parent: "app.depends-on", source: KL(["type", "property"], "app.ui"), target: KL(["type"], "app.state.holder", "app.navigation.coordinator"), classifiers: ["unify.relationships"], examples: [],
   }),
   l4({
     id: "app.injects", family: "architecture", name: "receives injected", definition: "A receives an instance of B from outside (environment, initializer parameter, DI container) instead of creating it.",

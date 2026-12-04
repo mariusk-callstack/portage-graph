@@ -19,7 +19,9 @@ export { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
  * is added or widened. test/ontology.test.ts pins it to ontologyDigest(), so the vocabulary cannot change without it.
  * 1.1.0: lang.implements-requirement; enum cases as sources of references, reads and dependencies (PG-088, PG-089).
  * 1.2.0: app.ui.builder and ios.swiftui.toolbar-content; app.preview is a UI element; body-child reaches modifiers,
- *        toolbar content, styles and layouts, from view builders too (PG-115).
+ *        toolbar content, styles and layouts, from view builders too (PG-115); item-driven presentations register routes
+ *        (PG-117); navigates-to from state holders and app entries, navigates-back to navigators, owns / observes state
+ *        of observable routers (PG-121).
  */
 export const ONTOLOGY_VERSION = "1.2.0";
 
