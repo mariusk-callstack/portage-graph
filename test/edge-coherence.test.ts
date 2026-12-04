@@ -129,3 +129,41 @@ struct RowView: View {
     expect(labels(r, "t:Kit/SelectableText")).toContain("app.component");
   }, 300_000);
 });
+
+describe("PG-115 modifiers, toolbar content and UI builders are UI", () => {
+  it("IceCubes: `.modifier(CardBackground())`, `.toolbar { ToolbarTab() }`, `extension View { func withAppRouter() }`, `AppTab.makeContentView()`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/UI.swift": `import SwiftUI
+struct CardBackground: ViewModifier { func body(content: Content) -> some View { content.padding() } }
+struct ToolbarTab: ToolbarContent {
+  var body: some ToolbarContent { ToolbarItem(placement: .topBarLeading) { AvatarView() } }
+}
+struct AvatarView: View { var body: some View { Text("a") } }
+struct DetailView: View { var body: some View { Text("d") } }
+struct HomeView: View {
+  var body: some View { Text("home").modifier(CardBackground()).toolbar { ToolbarTab() }.withAppRouter() }
+}
+enum Route: Hashable { case detail }
+extension View {
+  func withAppRouter() -> some View {
+    navigationDestination(for: Route.self) { route in
+      switch route {
+      case .detail: DetailView()
+      }
+    }
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.body-child", "t:Kit/HomeView")).toEqual(["HomeView -> CardBackground", "HomeView -> ToolbarTab"]);
+    expect(edges(r, "ios.swiftui.body-child", "t:Kit/ToolbarTab")).toEqual(["ToolbarTab -> AvatarView"]);
+    expect(labels(r, "t:Kit/ToolbarTab")).toEqual(expect.arrayContaining(["ios.swiftui.toolbar-content", "app.component"]));
+    expect(labels(r, "t:Kit/CardBackground")).toContain("app.component");
+    const builder = r.graph.nodes().find((n) => n.id.endsWith("View#withAppRouter()"))!;
+    expect(labels(r, builder.id)).toContain("app.ui.builder");
+    expect(r.graph.edges().some((e) => e.source === builder.id && e.type === "ios.swiftui.navigation-destination" && e.target === "t:Kit/DetailView")).toBe(true);
+    // a view's own builder members are its UI, not builders of their own
+    expect(labels(r, "p:Kit/HomeView#body")).not.toContain("app.ui.builder");
+  }, 300_000);
+});

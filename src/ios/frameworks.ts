@@ -26,6 +26,8 @@ const proto = (module: string, concepts: string[], supers?: string[]): ExternalT
 // ---- SwiftUI ----
 add(["View"], proto("SwiftUI", ["ios.swiftui.view"]));
 add(["ViewModifier"], proto("SwiftUI", ["ios.swiftui.view-modifier"]));
+add(["ToolbarContent"], proto("SwiftUI", ["ios.swiftui.toolbar-content"]));
+add(["CustomizableToolbarContent"], proto("SwiftUI", ["ios.swiftui.toolbar-content"], ["ToolbarContent"]));
 add(["ButtonStyle", "PrimitiveButtonStyle", "LabelStyle", "ToggleStyle", "ProgressViewStyle", "TextFieldStyle", "MenuStyle", "GaugeStyle", "DatePickerStyle",
   "PickerStyle", "GroupBoxStyle", "LabeledContentStyle", "NavigationSplitViewStyle", "TabViewStyle", "ListStyle", "IndexViewStyle", "DisclosureGroupStyle",
   "ControlGroupStyle", "FormStyle", "TableStyle", "NavigationViewStyle", "MenuButtonStyle", "ContentUnavailableViewStyle", "TextEditorStyle"], proto("SwiftUI", ["ios.swiftui.style"]));

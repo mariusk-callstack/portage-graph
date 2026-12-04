@@ -21,6 +21,10 @@ type Ctx = ClassifierContext<IosFacts>;
 const isView = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.swiftui.view");
 const isVC = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.uikit.view-controller");
 const isUIView = (ctx: Ctx, id: string | undefined) => !!id && ctx.hasLabel(id, "ios.uikit.view");
+/** UI a view composes besides views: a view modifier it applies (`.modifier(X())`), toolbar content it places, a style
+ *  (`.buttonStyle(X())`) or a custom layout (`FlowLayout { … }`) it uses (PG-115). */
+const COMPOSED_UI = ["ios.swiftui.view-modifier", "ios.swiftui.toolbar-content", "ios.swiftui.style", "ios.swiftui.layout"];
+const isComposedUI = (ctx: Ctx, id: string | undefined) => !!id && COMPOSED_UI.some((l) => ctx.hasLabel(id, l));
 
 /** Where a site's relationships start: the owning project type, else the function / property, else the file. */
 export function siteSource(facts: IosFacts, file: string, d: number): string {
@@ -158,7 +162,7 @@ function slotKind(r: SRef): string | undefined {
 function uiSource(ctx: Ctx, file: string, d: number): string {
   const facts = ctx.facts;
   const owner = ownerTypeOf(facts, file, d);
-  if (owner && (isView(ctx, owner.id) || ctx.hasLabel(owner.id, "ios.swiftui.app") || ctx.hasLabel(owner.id, "ios.swiftui.scene") || ctx.hasLabel(owner.id, "ios.swiftui.view-modifier") || isVC(ctx, owner.id))) return owner.id;
+  if (owner && (isView(ctx, owner.id) || ctx.hasLabel(owner.id, "ios.swiftui.app") || ctx.hasLabel(owner.id, "ios.swiftui.scene") || isComposedUI(ctx, owner.id) || isVC(ctx, owner.id))) return owner.id;
   return sourceOf(facts, file, d);
 }
 
@@ -203,7 +207,7 @@ export const swiftuiComposition: Classifier<IosFacts> = {
     ]);
     // a view, a ViewModifier (`body(content:)` adds `.background { X() }` to the view it modifies) or a non-type
     // builder (an enum's makeView()) renders what it constructs; any other type does not
-    const rendersFrom = (src: string) => isView(ctx, src) || ctx.hasLabel(src, "ios.swiftui.view-modifier") || ctx.nodes.get(src)?.kind !== "type";
+    const rendersFrom = (src: string) => isView(ctx, src) || isComposedUI(ctx, src) || ctx.nodes.get(src)?.kind !== "type";
     for (const [file, f] of facts.files) {
       for (const r of f.refs) {
         if ((r.r && r.r !== "render" && r.r !== "label")) continue;
@@ -211,7 +215,7 @@ export const swiftuiComposition: Classifier<IosFacts> = {
         if (!isBuilderDecl(ctx, file, decl)) continue;
         if (presentedOnly.has(sourceOf(facts, file, r.d))) continue;
         let targets: { t: TypeSym; conf: number }[] = [];
-        if (r.k === "construct") { const t = resolveConstruct(facts, file, r); if (t && isView(ctx, t.id)) targets = [{ t, conf: 1 }]; }
+        if (r.k === "construct") { const t = resolveConstruct(facts, file, r); if (t && (isView(ctx, t.id) || isComposedUI(ctx, t.id))) targets = [{ t, conf: 1 }]; }
         else if (r.k === "prop" && container(r.path)) {
           // content reached through a builder property inside a container: WindowGroup { appDelegate.rootView }
           const m = resolveProp(facts, file, r);
@@ -237,7 +241,8 @@ export const swiftuiComposition: Classifier<IosFacts> = {
         const cont = slot === "stack-root" ? "NavigationStack" : slot === "tab" ? "TabView" : container(r.path);
         const e = [ev(file, r, cont ? `${cont} content${slot ? " (through a slot wrapper)" : ""}` : "view builder construction", target.name)];
         const attrs: Record<string, string | boolean> = { via: decl?.n === "body" ? "body" : "builder" };
-        if (cont === "TabView" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
+        if (!isView(ctx, target.id)) { if (r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs }); }
+        else if (cont === "TabView" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
         else if ((cont === "NavigationStack" || cont === "NavigationView") && !slot && shown.has(src) && r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs: { ...attrs, within: cont } });
         else if ((cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView") && rendersFrom(src)) ctx.edge(src, "ios.swiftui.stack-root", target.id, 0.9 * k, e, { attrs: { slot: cont === "NavigationSplitView" ? "column" : "root" } });
         else if (cont && SCENE_CONTAINERS.has(cont) && (ctx.hasLabel(src, "ios.swiftui.app") || ctx.hasLabel(src, "ios.swiftui.scene"))) ctx.edge(src, "ios.swiftui.scene-root", target.id, 0.97 * k, e, { attrs: { slot: "scene-root" } });

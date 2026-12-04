@@ -137,7 +137,7 @@ export const L3_CONCEPTS: Concept[] = [
 export const L4_CONCEPTS: Concept[] = [
   // ---- UI ---------------------------------------------------------------------------------------------------
   app({
-    id: "app.ui", appliesTo: ["type", "function", "file"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog.",
+    id: "app.ui", appliesTo: ["type", "function", "property", "file"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog and UI builder.",
     parents: [], detection: [D("any platform UI construct")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
@@ -152,8 +152,8 @@ export const L4_CONCEPTS: Concept[] = [
     id: "app.component", appliesTo: ["type", "function", "file"], name: "Component",
     definition: "A UI piece composed into another UI artifact's content (a view in a body, a subview, a child controller, a cell). It may also be a screen elsewhere: an artifact can play both roles. A wrapper that shows a screen (a hosting controller, a representable) does not make that screen a component.",
     parents: ["app.ui"], excludes: ["app.navigator", "app.dialog"],
-    detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence"), D("a screen that another UI type composes into its content (not from previews or tests, and not from a parent that also navigates to or hosts it)")], classifiers: ["unify.labels"],
-    examples: ["StatusRowView", "ProjectCardView"],
+    detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence"), D("a screen that another UI type composes into its content (not from previews or tests, and not from a parent that also navigates to or hosts it)"), D("a SwiftUI view modifier, toolbar content type, style or custom layout (outside tests and previews): UI a view applies to or places in its own content")], classifiers: ["unify.labels"],
+    examples: ["StatusRowView", "ProjectCardView", "CardBackgroundModifier", "ToolbarTab (ToolbarContent)"],
   }),
   app({
     id: "app.navigator", appliesTo: ["type", "function", "file"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
@@ -168,8 +168,15 @@ export const L4_CONCEPTS: Concept[] = [
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator"], detection: [D("from ios.uikit.view-controller.alert")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.preview", name: "Preview", definition: "Design-time preview code; not part of runtime behaviour.",
-    parents: [], appliesTo: ["type", "file"], detection: [D("from ios.swiftui.preview-provider / ios.swiftui.preview")], classifiers: ["unify.labels"], examples: [],
+    id: "app.ui.builder", appliesTo: ["function", "property"], name: "UI builder",
+    definition: "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get.",
+    parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator", "app.dialog"],
+    detection: [D("from ios.swiftui.view-builder on a member whose owner is not a UI type (view, view modifier, toolbar content, style, layout, app, scene, controller), outside tests and previews")], classifiers: ["unify.labels"],
+    examples: ["AppTab.makeContentView()", "View.withSheetDestinations(sheetDestinations:routerPath:)"],
+  }),
+  app({
+    id: "app.preview", name: "Preview", definition: "Design-time preview code; not part of runtime behaviour. It is UI (it renders the views it previews), but not the app's own.",
+    parents: ["app.ui"], appliesTo: ["type", "file"], detection: [D("from ios.swiftui.preview-provider / ios.swiftui.preview")], classifiers: ["unify.labels"], examples: [],
   }),
 
   // ---- navigation logic -------------------------------------------------------------------------------------

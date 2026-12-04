@@ -18,8 +18,10 @@ export { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
  * Semantic version of the vocabulary: major when a label or relationship is removed or changes meaning, minor when one
  * is added or widened. test/ontology.test.ts pins it to ontologyDigest(), so the vocabulary cannot change without it.
  * 1.1.0: lang.implements-requirement; enum cases as sources of references, reads and dependencies (PG-088, PG-089).
+ * 1.2.0: app.ui.builder and ios.swiftui.toolbar-content; app.preview is a UI element; body-child reaches modifiers,
+ *        toolbar content, styles and layouts, from view builders too (PG-115).
  */
-export const ONTOLOGY_VERSION = "1.1.0";
+export const ONTOLOGY_VERSION = "1.2.0";
 
 export const CONCEPTS: Concept[] = [...L0_CONCEPTS, ...L1_CONCEPTS, ...L2_CONCEPTS, ...L3_CONCEPTS, ...L4_CONCEPTS];
 

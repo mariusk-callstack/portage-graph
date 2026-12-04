@@ -31,6 +31,7 @@ export const L2_CONCEPTS: Concept[] = [
     notes: "The narrow reading. ios.swiftui.view is the broad one (every View conformer, UIKit wrappers included); both labels exist so either reading can be queried.",
   }),
   sup("ios.swiftui.view-modifier", "View modifier", "SwiftUI.ViewModifier", "A type that conforms to ViewModifier.", [], ["struct ErrorBannerModifier: ViewModifier"]),
+  sup("ios.swiftui.toolbar-content", "Toolbar content", "SwiftUI.ToolbarContent / CustomizableToolbarContent", "A type that conforms to ToolbarContent: toolbar items a view places in its toolbar (`.toolbar { ToolbarItems() }`).", [], ["struct ToolbarItems: ToolbarContent"]),
   sup("ios.swiftui.style", "SwiftUI style", "ButtonStyle, LabelStyle, ToggleStyle, ... (any SwiftUI *Style protocol)", "A type that conforms to a SwiftUI style protocol.", [], ["struct PrimaryButtonStyle: ButtonStyle"]),
   sup("ios.swiftui.shape", "Shape", "SwiftUI.Shape / InsettableShape", "A type that conforms to Shape.", []),
   sup("ios.swiftui.layout", "Custom layout", "SwiftUI.Layout", "A type that conforms to SwiftUI's Layout protocol (a container layout algorithm). Not a style: it places subviews.", [], ["struct FlowLayout: Layout"]),
@@ -118,8 +119,8 @@ export const L2_CONCEPTS: Concept[] = [
   }),
   // ---- members whose meaning the SDK defines ----
   fw({
-    id: "ios.swiftui.view-builder", name: "View builder", definition: "A function or property that produces SwiftUI views: annotated @ViewBuilder or returning `some View`.", appliesTo: ["function", "property"], parents: [],
-    detection: [{ method: "syntax", reliability: "exact", how: "@ViewBuilder attribute, or declared type / return type `some View`" }], classifiers: ["ios.rule.framework-members"], examples: ["var header: some View"],
+    id: "ios.swiftui.view-builder", name: "View builder", definition: "A function or property that produces SwiftUI views or toolbar content: annotated @ViewBuilder / @ToolbarContentBuilder, or returning `some View` / `some ToolbarContent`.", appliesTo: ["function", "property"], parents: [],
+    detection: [{ method: "syntax", reliability: "exact", how: "@ViewBuilder / @ToolbarContentBuilder attribute, or declared type / return type `some View` / `some ToolbarContent`" }], classifiers: ["ios.rule.framework-members"], examples: ["var header: some View"],
   }),
   fw({
     id: "ios.swiftui.body", name: "Body", definition: "The `body` requirement of a SwiftUI View, App, Scene (property) or ViewModifier (`body(content:)`): what the framework renders.", appliesTo: ["function", "property"], parents: ["ios.swiftui.view-builder"],

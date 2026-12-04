@@ -33,6 +33,14 @@ function condition(ctx: Ctx, rule: UnificationRule, node: string): boolean {
     case "u.entity": case "u.entry.lifecycle": case "u.entry.intent":
       return !inTests;
     case "u.vm.observable": return !inTests;
+    case "u.component.composed": return !inTests && !has("ios.swiftui.preview-provider");
+    case "u.ui.builder": {
+      const m = ctx.facts.sym.memberById.get(node);
+      if (!m || ctx.facts.testFiles.has(m.file)) return false;
+      const o = m.owner;
+      if (!o) return true;
+      return !["ios.swiftui.view", "ios.swiftui.view-modifier", "ios.swiftui.toolbar-content", "ios.swiftui.style", "ios.swiftui.layout", "ios.swiftui.app", "ios.swiftui.scene", "ios.swiftui.preview-provider", "ios.uikit.view-controller", "ios.uikit.view", "ios.widgetkit.widget"].some((l) => ctx.hasLabel(o, l));
+    }
     default: return true;
   }
 }

@@ -24,6 +24,8 @@ export const UNIFICATION_RULES: UnificationRule[] = [
     condition: "no navigator or dialog finding on the artifact; a screen only when another UI type composes it into its content (not from previews or tests, and not from a parent that also navigates to or hosts it); a plain view controller only when it is embedded or held by another UI type", preserved: ["toolkit (SwiftUI, UIKit, Texture)", "embedding route"],
     lossy: "the unified label does not say which toolkit; read the L2 label", ceiling: 0.9,
   },
+  { id: "u.component.composed", target: "app.component", from: ["ios.swiftui.view-modifier", "ios.swiftui.toolbar-content", "ios.swiftui.style", "ios.swiftui.layout"], condition: "not test or preview code", preserved: ["modifier, toolbar content, style or layout"], lossy: "a modifier wraps the content it is applied to; the unified label does not say so", ceiling: 0.9 },
+  { id: "u.ui.builder", target: "app.ui.builder", from: ["ios.swiftui.view-builder"], condition: "the member's owner is not a UI type (its UI belongs to that type), and it is not test or preview code", preserved: ["@ViewBuilder vs `some View`", "owner (route enum, tab enum, View extension)"], ceiling: 0.9 },
   // ---- navigators ----
   { id: "u.nav.stack", target: "app.navigator.stack", from: ["ios.arch.container.navigation-stack"], condition: "always", preserved: ["UIKit subclass vs SwiftUI NavigationStack body"], ceiling: 0.95 },
   { id: "u.nav.tabs", target: "app.navigator.tabs", from: ["ios.arch.container.tabs"], condition: "always", preserved: ["UIKit subclass vs SwiftUI TabView body"], ceiling: 0.95 },

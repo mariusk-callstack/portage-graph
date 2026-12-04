@@ -231,9 +231,9 @@ export const frameworkMembers: Classifier<IosFacts> = {
       const e = (what: string) => [ev(m.file, d.l, what)];
       const has = (l: string) => !!o && ctx.hasLabel(o, l);
       if (d.k === "var" || d.k === "func") {
-        const isBody = m.name === "body" && ((d.k === "var" && (has("ios.swiftui.view") || has("ios.swiftui.app") || has("ios.swiftui.scene"))) || (d.k === "func" && has("ios.swiftui.view-modifier")));
+        const isBody = m.name === "body" && ((d.k === "var" && (has("ios.swiftui.view") || has("ios.swiftui.app") || has("ios.swiftui.scene") || has("ios.swiftui.toolbar-content"))) || (d.k === "func" && has("ios.swiftui.view-modifier")));
         if (isBody) ctx.label(m.id, "ios.swiftui.body", 1, e("body requirement"));
-        else if (attrNames(d).has("ViewBuilder") || /^some\s+(SwiftUI\.)?View$/.test((d.k === "var" ? d.t : d.ret)?.trim() ?? "")) ctx.label(m.id, "ios.swiftui.view-builder", 1, e(attrNames(d).has("ViewBuilder") ? "@ViewBuilder" : "some View"));
+        else if (attrNames(d).has("ViewBuilder") || attrNames(d).has("ToolbarContentBuilder") || /^some\s+(SwiftUI\.)?(View|ToolbarContent)$/.test((d.k === "var" ? d.t : d.ret)?.trim() ?? "")) ctx.label(m.id, "ios.swiftui.view-builder", 1, e(attrNames(d).has("ViewBuilder") ? "@ViewBuilder" : attrNames(d).has("ToolbarContentBuilder") ? "@ToolbarContentBuilder" : (d.k === "var" ? d.t : d.ret)!.trim()));
       }
       if (d.k !== "func" || !o) continue;
       if ((d.mods ?? []).includes("override") && VC_LIFECYCLE.has(m.name) && (has("ios.uikit.view-controller") || has("ios.uikit.view"))) ctx.label(m.id, "ios.uikit.lifecycle-method", 1, e(`override ${m.name}`));
