@@ -671,6 +671,9 @@ export const namingRoles: Classifier<IosFacts> = {
     const facts = ctx.facts;
     for (const t of facts.sym.types) {
       if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id) || ctx.hasLabel(t.id, "ios.arch.test")) continue;
+      // an extension's principal class is named for its extension point (`NotificationService`, `ActionRequestHandler`):
+      // the name says what the system calls it for, not that it serves other code (PG-118)
+      if (ctx.hasLabel(t.id, "ios.extension.principal")) continue;
       const e = (rule: string) => [ev(t.file, t.line, "type name", rule)];
       // a name suggests a role only for a type with behaviour: methods, and not an enumeration of cases
       // (`enum UseCase { case enableBackups … }` is a value; a caseless enum of static functions is a namespace)

@@ -80,7 +80,7 @@ describe("PG-079 Info.plist roots name what the target itself starts with", () =
       writeFileSync(join(root, "AppTests/AppTests.swift"), "import XCTest\nfinal class AppTests: XCTestCase {}\n");
       writeFileSync(join(root, "Other/OtherApp.swift"), "import SwiftUI\n@main struct OtherApp: App { var body: some Scene { WindowGroup { Text(\"x\") } } }\n");
       const r = await build(root, { out: false, cache: false, useRecordedIndex: false });
-      const roots = r.graph.edges().filter((e) => e.type === "ios.manifest.root").map((e) => `${e.source.split("#").pop()} → ${e.target}`);
+      const roots = r.graph.edges().filter((e) => e.type === "build.principal-class").map((e) => `${e.source.split("#").pop()} → ${e.target}`);
       expect(roots).toContain("App → t:App/SceneDelegate");
       expect(roots.some((x) => x.startsWith("AppTests "))).toBe(false);
       expect(roots.some((x) => x.startsWith("Other "))).toBe(false);

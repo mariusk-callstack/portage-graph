@@ -161,7 +161,7 @@ export const manifestSwiftpm: Classifier<IosFacts> = { id: "ios.manifest.swiftpm
 
 export const manifestPlist: Classifier<IosFacts> = {
   id: "ios.manifest.plist",
-  after: ["swift.syntax.decls"],
+  after: ["swift.syntax.decls", "ios.rule.framework-supertypes"],
   run(ctx: Ctx) {
     const { project, sym } = ctx.facts;
     // which targets compile anything at all (a target the project reader saw no files for may still name its classes)
@@ -179,7 +179,9 @@ export const manifestPlist: Classifier<IosFacts> = {
         const ty = own ?? (withFiles.has(t.id) ? undefined : sym.types.find((x) => x.name === cls));
         if (!ty) continue;
         ctx.edge(t.id, "build.principal-class", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
-        ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)], { conditional: false });
+        // the target starts with that UI (a share extension's view controller); a non-UI class it starts with (a
+        // notification service, an action request handler, a scene delegate) is its principal class, not hosted UI (PG-118)
+        if (["ios.uikit.view-controller", "ios.swiftui.view"].some((l) => ctx.hasLabel(ty.id, l))) ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)], { conditional: false });
         if (construct === "NSExtensionPrincipalClass") ctx.label(ty.id, "ios.extension.principal", 1, [ev(t.infoPlist, undefined, construct, `named by ${t.name}`)]);
       }
       if (t.mainStoryboard && !testBundle) {

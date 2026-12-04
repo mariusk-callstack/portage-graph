@@ -99,7 +99,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.manifest.plist", name: "Info.plist entry points", purpose: "Read Info.plist: extension point and principal class, main storyboard, scene delegate class, URL schemes.",
-    layers: ["L0.filesystem", "L2.framework"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["Info.plist (plutil)"] },
+    layers: ["L0.filesystem", "L2.framework"], scope: "ios", target: "both", method: "manifest", group: "manifest", inputs: { ...NONE, facts: ["Info.plist (plutil)"], labels: ["ios.uikit.view-controller", "ios.swiftui.view"] },
     strategy: "manifest", alternatives: [], reliability: "exact", limitations: ["$(PRODUCT_MODULE_NAME).Class is resolved by stripping the module prefix."], status: "implemented",
   },
   {
@@ -367,7 +367,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.naming.roles", name: "Naming priors", purpose: "Weak role priors from type names (…Service, …Repository, …Interactor, …Container). Never decisive alone against structure.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { facts: ["type names"], labels: ["ios.arch.test", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: [] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "naming", group: "naming", inputs: { facts: ["type names"], labels: ["ios.arch.test", "ios.extension.principal", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: [] },
     strategy: "heuristic", alternatives: [], reliability: "low", limitations: ["Folder conventions were measured at 0.73 accuracy and lowered overall accuracy (discovery 3); names only fire where no structural rule did."], status: "implemented",
   },
 

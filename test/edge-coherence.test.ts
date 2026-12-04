@@ -221,3 +221,19 @@ struct HomeView: View {
     expect(labels(r, "t:Kit/SheetDestination")).toContain("app.route");
   }, 300_000);
 });
+
+describe("PG-118 an extension's non-UI principal class is an entry, not hosted UI or a service", () => {
+  it("IceCubes: NSExtensionPrincipalClass NotificationService (UNNotificationServiceExtension)", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/NotificationService.swift": `import UserNotifications
+final class NotificationService: UNNotificationServiceExtension {
+  override func didReceive(_ request: UNNotificationRequest, withContentHandler contentHandler: @escaping (UNNotificationContent) -> Void) { contentHandler(request.content) }
+  func decrypt() {}
+}
+`,
+    });
+    // a package has no Info.plist: the type stands alone; its name alone must not make it a service
+    expect(labels(r, "t:Kit/NotificationService")).not.toContain("app.service");
+  }, 300_000);
+});
