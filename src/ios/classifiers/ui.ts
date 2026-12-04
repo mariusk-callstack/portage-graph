@@ -169,6 +169,13 @@ function slotOf(facts: IosFacts, path: string[] | undefined): string | undefined
   return undefined;
 }
 
+/** The innermost project slot wrapper on a construction's path, by name, with its kind (`NavigationTab` → stack-root). */
+function slotWrapperOf(facts: IosFacts, path: string[] | undefined): { name: string; kind: string } | undefined {
+  const w = slotWrappers(facts);
+  for (let i = (path?.length ?? 0) - 1; i >= 0; i--) { const k = w.get(path![i]!); if (k) return { name: path![i]!, kind: k }; }
+  return undefined;
+}
+
 /** Builder members used only as presentation content (`.sheet2 { modalDetailsView() }`): their output is presented, not rendered. */
 function presentedOnlyBuilders(facts: IosFacts): Set<string> {
   const rendered = new Set<string>(), presented = new Set<string>();
@@ -210,9 +217,16 @@ export const swiftuiComposition: Classifier<IosFacts> = {
           if (m && m.id !== sourceOf(facts, file, r.d)) targets = builderOutputs(ctx, m, 0, true).map((o) => ({ t: o.type, conf: 0.9 }));
         }
         for (const { t: target, conf: k } of targets) {
-        const src = uiSource(ctx, file, r.d);
+        let src = uiSource(ctx, file, r.d);
         if (src === target.id) continue;
         const slot = slotOf(facts, r.path);
+        // content handed to a project wrapper that places it in a stack or tab (`NavigationTab { X() }`, whose body is
+        // `NavigationStack { content() }`): the wrapper hosts it, as the navigator; the caller composes the wrapper (PG-113)
+        if (slot === "stack-root" || slot === "tab") {
+          const w = slotWrapperOf(facts, r.path);
+          const wr = w ? facts.sym.resolveName(w.name, undefined, file, r.d) : undefined;
+          if (wr && !wr.external && isView(ctx, wr.id) && wr.id !== target.id) src = wr.id;
+        }
         if (slot?.startsWith(".") || slot === "NavigationLink") continue; // presented through a wrapper: the navigation classifier owns it
         const cont = slot === "stack-root" ? "NavigationStack" : slot === "tab" ? "TabView" : container(r.path);
         const e = [ev(file, r, cont ? `${cont} content${slot ? " (through a slot wrapper)" : ""}` : "view builder construction", target.name)];

@@ -9,7 +9,7 @@ import { DATA_API } from "../frameworks.js";
 import { parseTypeText, type TypeSym } from "../symbols.js";
 import { findMember, localBinding } from "./language.js";
 import { ev } from "./structure.js";
-import { overlayWindow } from "./ui.js";
+import { overlayWindow, slotWrappers } from "./ui.js";
 import type { SRef } from "../syntax/types.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -111,6 +111,8 @@ export const containers: Classifier<IosFacts> = {
       else if (t.bodyRoot === "TabView") ctx.label(t.id, "ios.arch.container.tabs", 0.95, e("body root TabView"));
       else if (t.bodyRoot === "NavigationSplitView") ctx.label(t.id, "ios.arch.container.split", 0.9, e("body root NavigationSplitView"));
       else if ((t.bodyRoot === "NavigationStack" || t.bodyRoot === "NavigationView") && !shown.has(t.id) && rootChildren(ctx, t)[0] && ctx.edges("ios.swiftui.stack-root", { from: t.id }).length) ctx.label(t.id, "ios.arch.container.navigation-stack", 0.85, e(`body root ${t.bodyRoot} whose root is a project view`));
+      // a wrapper whose stack's root is the content its callers hand it (`NavigationStack { content() }`), hosting project views (PG-113)
+      else if ((t.bodyRoot === "NavigationStack" || t.bodyRoot === "NavigationView") && !shown.has(t.id) && slotWrappers(ctx.facts).get(t.name) === "stack-root" && ctx.edges("ios.swiftui.stack-root", { from: t.id }).length) ctx.label(t.id, "ios.arch.container.navigation-stack", 0.85, e(`body root ${t.bodyRoot} around the content its callers pass, hosting project views`));
     }
   },
 };

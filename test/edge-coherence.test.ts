@@ -70,3 +70,34 @@ struct AppView: View {
     expect(labels(r, "t:Kit/ToastView")).not.toContain("app.screen");
   }, 300_000);
 });
+
+describe("PG-113 a wrapper that puts its callers' content in a stack is the stack navigator", () => {
+  it("IceCubes: `NavigationTab { ListsListView() }`, NavigationTab's body `NavigationStack(path:) { content() }`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Tabs.swift": `import SwiftUI
+struct NavigationTab<Content: View>: View {
+  var content: () -> Content
+  init(@ViewBuilder content: @escaping () -> Content) { self.content = content }
+  var body: some View { NavigationStack { content() } }
+}
+struct ListsListView: View { var body: some View { Text("l") } }
+struct MetricsView: View { var body: some View { Text("m") } }
+enum AppTab {
+  case lists, metrics
+  @ViewBuilder
+  func makeContentView() -> some View {
+    switch self {
+    case .lists: NavigationTab { ListsListView() }
+    case .metrics: NavigationTab { MetricsView() }
+    }
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.stack-root")).toEqual(["NavigationTab -> ListsListView", "NavigationTab -> MetricsView"]);
+    expect(labels(r, "t:Kit/NavigationTab")).toContain("app.navigator.stack");
+    expect(labels(r, "t:Kit/NavigationTab")).not.toContain("app.screen");
+    expect(labels(r, "t:Kit/ListsListView")).toContain("app.screen");
+  }, 300_000);
+});
