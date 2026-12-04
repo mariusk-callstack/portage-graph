@@ -304,3 +304,47 @@ struct AccountWidget: Widget {
     expect(labels(r, "t:Kit/AccountWidgetView")).toEqual(expect.arrayContaining(["app.screen", "app.root-view"]));
   }, 300_000);
 });
+
+describe("PG-123 a component in many screens does not hide the screens that present directly", () => {
+  it("ACHNBrowserUI: SettingsView is presented by TodayView and by a row shown in seven lists", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+struct SettingsView: View {
+  @Environment(\\.dismiss) private var dismiss
+  var body: some View { Button("Done") { dismiss() } }
+}
+struct Row: View {
+  @State private var open = false
+  var body: some View { Button("s") { open = true }.sheet(isPresented: $open) { SettingsView() } }
+}
+struct ListA: View { var body: some View { Row() } }
+struct ListB: View { var body: some View { Row() } }
+struct ListC: View { var body: some View { Row() } }
+struct ListD: View { var body: some View { Row() } }
+struct ListE: View { var body: some View { Row() } }
+struct ListF: View { var body: some View { Row() } }
+struct ListG: View { var body: some View { Row() } }
+struct TodayView: View {
+  @State private var open = false
+  var body: some View { Button("s") { open = true }.sheet(isPresented: $open) { SettingsView() } }
+}
+struct Root: View {
+  var body: some View {
+    TabView {
+      NavigationStack { TodayView() }
+      NavigationStack { ListA() }
+      NavigationStack { ListB() }
+      NavigationStack { ListC() }
+      NavigationStack { ListD() }
+      NavigationStack { ListE() }
+      NavigationStack { ListF() }
+      NavigationStack { ListG() }
+    }
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.dismiss")).toEqual(["SettingsView -> TodayView"]);
+  }, 300_000);
+});

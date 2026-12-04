@@ -57,6 +57,8 @@ export const backNavigation: Classifier<IosFacts> = {
       }
       return undefined;
     };
+    // more than a handful of possible return screens says nothing about where this one goes back to: no edge
+    const MAX_DIRECT = 6, MAX_INHERITED = 3;
     // a part of a screen that shows another screen (a toolbar menu presenting a sheet) is not where the user returns: the
     // screens it is part of are, found up the composition (PG-116). A UI type with no screen above it keeps itself.
     const composers = new Map<string, string[]>();
@@ -101,7 +103,11 @@ export const backNavigation: Classifier<IosFacts> = {
       const p = String(f.attrs?.presentation ?? "");
       const kind = String(f.attrs?.kind ?? "");
       const style = STACK.has(p) && !(p === "segue" && /^(presentation|popoverPresentation|showDetail)$/.test(kind)) ? "stack" : MODAL.has(p) || (p === "segue" && kind) ? "modal" : "other";
-      for (const s of screensAbove(from)) if (s !== to) (shownBy.get(to) ?? shownBy.set(to, []).get(to)!).push({ src: s, style, f, ...(s !== from ? { through: from } : {}) });
+      // a component in more screens than a handful (a row in every list) says nothing about where its sheet returns: it
+      // contributes no return screen, and the screens that show this one directly still do
+      const above = screensAbove(from).filter((s) => s !== to);
+      if (above[0] !== from && above.length > MAX_DIRECT) continue;
+      for (const s of above) (shownBy.get(to) ?? shownBy.set(to, []).get(to)!).push({ src: s, style, f, ...(s !== from ? { through: from } : {}) });
     }
     // a view shown only inside another view's body (a sheet's wrapper view switching over what to show) returns with
     // that view: up to two levels of body-child parents that are themselves shown
@@ -147,8 +153,6 @@ export const backNavigation: Classifier<IosFacts> = {
         return pt.parts.some((p) => { const d = facts.files.get(p.file)?.decls[p.decl]; return !!d && textOf(p.file).slice(d.l - 1, d.el).some((l) => named.test(l.replace(/\/\/.*$/, ""))); });
       });
     };
-    // more than a handful of possible return screens says nothing about where this one goes back to: no edge
-    const MAX_DIRECT = 6, MAX_INHERITED = 3;
     const returnTo = (screen: string, how: Back) => {
       const inherited = !shownBy.get(screen)?.length;
       const all = presentersOf(screen);
@@ -156,7 +160,9 @@ export const backNavigation: Classifier<IosFacts> = {
       const pick = all.some((x) => x.style === want) ? all.filter((x) => x.style === want) : all;
       const out = new Map<string, { f: Finding; through?: string }>();
       for (const x of pick) if (!out.has(x.src)) out.set(x.src, { f: x.f, ...(x.through ? { through: x.through } : {}) });
-      return out.size > (inherited ? MAX_INHERITED : MAX_DIRECT) ? new Map<string, { f: Finding; through?: string }>() : out;
+      // the cap counts presenters: a component standing for the few screens it is part of counts once
+      const presenters = new Set([...out.values()].map((x, i) => x.through ?? [...out.keys()][i]));
+      return presenters.size > (inherited ? MAX_INHERITED : MAX_DIRECT) ? new Map<string, { f: Finding; through?: string }>() : out;
     };
     const emit = (type: string, src: string, screen: string, how: Back, evidence: ReturnType<typeof ev>[], fn?: string, extra: Record<string, string> = {}) => {
       const targets = returnTo(screen, how);
