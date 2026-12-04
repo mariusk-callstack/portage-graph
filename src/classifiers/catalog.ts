@@ -316,7 +316,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.arch.coordinators", name: "Coordinators and routers", purpose: "Non-UI types that perform navigation; route value types; observable routers.",
-    layers: ["L3.architecture"], scope: "ios", target: "both", method: "structure", group: "structure", inputs: { facts: ["stored properties"], labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["ios.swiftui.navigation-destination", "ios.uikit.present", "ios.uikit.push", "ios.uikit.root", "ios.uikit.show-detail"] },
+    layers: ["L3.architecture"], scope: "ios", target: "both", method: "structure", group: "structure", inputs: { facts: ["stored properties"], labels: ["ios.combine.observable-object", "ios.observation.observable", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["ios.swiftui.navigation-destination", "ios.swiftui.registers-route", "ios.uikit.present", "ios.uikit.push", "ios.uikit.root", "ios.uikit.show-detail"] },
     strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "name *Coordinator / *Router only: precision about 0.5" }], reliability: "medium",
     limitations: ["A coordinator that only delegates to child coordinators, with no push of its own, is seen only by name."], status: "implemented",
   },

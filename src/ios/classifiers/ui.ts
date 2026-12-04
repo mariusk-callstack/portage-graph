@@ -588,7 +588,12 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
           const rt = s.callee === ".navigationDestination" ? (forType ? routeTypeOf(facts, file, s.d, forType) : undefined)
             : s.callee === ".sheet" || s.callee === ".fullScreenCover" || s.callee === ".popover" ? (s.args.some((a) => a.label === "item") ? closureParamType(facts, file, s) : undefined) : undefined;
           const ts = caseLines.filter((x) => x.line);
-          if (rt && rt.declKind === "enum" && ts.length) (routeRegs.get(rt.id) ?? routeRegs.set(rt.id, []).get(rt.id)!).push({ type: s.callee === ".navigationDestination" ? "ios.swiftui.route-push" : type, fn: sourceOf(facts, file, s.d), file, targets: ts });
+          if (rt && rt.declKind === "enum" && ts.length) {
+            (routeRegs.get(rt.id) ?? routeRegs.set(rt.id, []).get(rt.id)!).push({ type: s.callee === ".navigationDestination" ? "ios.swiftui.route-push" : type, fn: sourceOf(facts, file, s.d), file, targets: ts });
+            // a presentation driven by an item of an enum whose cases pick the view (`.sheet(item: $router.sheet) { switch $0
+            // { case .about: AboutView() … } }`) registers that enum as a route, as navigationDestination(for:) does (PG-117)
+            if (s.callee !== ".navigationDestination") ctx.edge(src, "ios.swiftui.registers-route", rt.id, 0.9, [ev(file, s, `${s.callee}(item:) over the cases of`, rt.name)], { attrs: { presentation: attrs.presentation! } });
+          }
         }
         // a route builder switching over its cases (`SettingsItem.destinationView`) shows one of its views per value
         const routed = kept.filter((x) => x.how.startsWith("builder ")).length > 1;

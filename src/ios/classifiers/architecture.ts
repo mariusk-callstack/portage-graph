@@ -297,6 +297,12 @@ export const coordinators: Classifier<IosFacts> = {
       const r = sym.resolveTypeText(ft, src?.file ?? "", -1) ?? sym.resolveName(parseTypeText(ft)?.base ?? ft, undefined, src?.file ?? "", -1);
       if (r && !r.external) { routeTypes.add(r.id); const t = sym.typeById.get(r.id)!; ctx.label(r.id, "ios.arch.route", 0.9, [ev(t.file, t.line, "navigationDestination(for:) type", ft)], { derivedFrom: [f.key] }); }
     }
+    // an enum whose values pick what a sheet, cover or popover shows (`.sheet(item: $router.presentedSheet)`) (PG-117)
+    for (const f of ctx.edges("ios.swiftui.registers-route")) {
+      if (typeof f.attrs?.presentation !== "string" || f.attrs.presentation === "push") continue;
+      const t = sym.typeById.get(obj(f));
+      if (t && !routeTypes.has(t.id)) { routeTypes.add(t.id); ctx.label(t.id, "ios.arch.route", 0.85, [ev(t.file, t.line, `${f.attrs.presentation} item type whose cases pick the view`, t.name)], { derivedFrom: [f.key] }); }
+    }
     for (const t of sym.types) {
       if (t.declKind === "protocol" || inTests(ctx, t) || generatedCode(ctx, t) || isUI(ctx, t.id)) continue;
       const named = /(Coordinator|Router|Flow|Navigator|FlowController)$/.test(t.name);

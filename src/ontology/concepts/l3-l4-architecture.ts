@@ -122,8 +122,8 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.route", name: "SwiftUI route value",
-    definition: "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination.",
-    parents: [], detection: [S("the for: type of a navigationDestination")], classifiers: ["ios.arch.coordinators"], examples: ["enum RouterDestination: Hashable"],
+    definition: "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination, or an enum whose values pick what an item-driven sheet, cover or popover shows.",
+    parents: [], detection: [S("the for: type of a navigationDestination"), S("the item type of .sheet / .fullScreenCover / .popover(item:) whose cases build the presented views")], classifiers: ["ios.arch.coordinators"], examples: ["enum RouterDestination: Hashable", "enum SheetDestination: Identifiable"],
   }),
 
   // ---- persistence -----------------------------------------------------------------------------------------

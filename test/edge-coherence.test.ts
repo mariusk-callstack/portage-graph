@@ -190,3 +190,34 @@ struct ProfileTab: View { var body: some View { NavigationStack { AccountDetailV
     expect(back[0]!.attrs?.through).toBe("t:Kit/CurrentUserMenuItems");
   }, 300_000);
 });
+
+describe("PG-117 an enum whose values pick what a sheet shows is a route", () => {
+  it("IceCubes: `.sheet(item: $router.presentedSheet) { destination in switch destination { case .about: AboutView() … } }`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+enum SheetDestination: Identifiable {
+  case about, settings
+  var id: String { "\\(self)" }
+}
+@Observable final class RouterPath { var presentedSheet: SheetDestination? }
+struct AboutView: View { var body: some View { Text("a") } }
+struct SettingsView: View { var body: some View { Text("s") } }
+struct HomeView: View {
+  @State private var router = RouterPath()
+  var body: some View {
+    Button("About") { router.presentedSheet = .about }
+      .sheet(item: $router.presentedSheet) { destination in
+        switch destination {
+        case .about: AboutView()
+        case .settings: SettingsView()
+        }
+      }
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.registers-route")).toEqual(["HomeView -> SheetDestination"]);
+    expect(labels(r, "t:Kit/SheetDestination")).toContain("app.route");
+  }, 300_000);
+});
