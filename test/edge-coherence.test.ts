@@ -101,3 +101,31 @@ enum AppTab {
     expect(labels(r, "t:Kit/ListsListView")).toContain("app.screen");
   }, 300_000);
 });
+
+describe("PG-114 the root of a stack a presented view owns is part of that screen", () => {
+  it("IceCubes: `.sheet { StatusRowSelectableTextView() }`, whose body is `NavigationStack { SelectableText() .toolbar { … } }`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+import UIKit
+struct SelectableText: UIViewRepresentable {
+  func makeUIView(context: Context) -> UITextView { UITextView() }
+  func updateUIView(_ v: UITextView, context: Context) {}
+}
+struct SelectTextView: View {
+  var body: some View { NavigationStack { SelectableText().navigationTitle("Select") } }
+}
+struct ListRoot: View { var body: some View { Text("r") } }
+struct HomeTab: View { var body: some View { NavigationStack { ListRoot() } } }
+struct RowView: View {
+  @State var showText = false
+  var body: some View { Text("row").sheet(isPresented: $showText) { SelectTextView() } }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.stack-root")).toEqual(["HomeTab -> ListRoot"]);
+    expect(edges(r, "ios.swiftui.body-child", "t:Kit/SelectTextView")).toEqual(["SelectTextView -> SelectableText"]);
+    expect(labels(r, "t:Kit/SelectTextView")).toContain("app.screen");
+    expect(labels(r, "t:Kit/SelectableText")).toContain("app.component");
+  }, 300_000);
+});

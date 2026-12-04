@@ -298,7 +298,7 @@ export function modelNavigationClassifier<F>(root: string, cache: NavCache, node
     id: "ios.model.navigation",
     after: ["ios.uikit.navigation", "ios.swiftui.navigation", "ios.rule.framework-supertypes"],
     // everything that reads navigation edges sees these too (back derives presenters from them)
-    before: ["ios.navigation.back", "ios.arch.containers", "ios.arch.screens", "ios.arch.coordinators", "ios.arch.flow"],
+    before: ["ios.swiftui.composition", "ios.navigation.back", "ios.arch.containers", "ios.arch.screens", "ios.arch.coordinators", "ios.arch.flow"],
     run(ctx) {
       if (cache.prompt !== NAV_PROMPT_VERSION) { log(`model navigation votes: cache is for prompt ${cache.prompt}, this build reads ${NAV_PROMPT_VERSION}; ignored (run portage-graph votes --navigation)`); return; }
       for (const e of cache.entries) {

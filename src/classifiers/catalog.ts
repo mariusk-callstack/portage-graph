@@ -217,7 +217,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.swiftui.composition", name: "SwiftUI composition", purpose: "Body children, view-builder children, tabs, navigation-stack roots, scene roots, from the parser's view-builder sites resolved to view types.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["view-builder sites"], labels: ["ios.swiftui.app", "ios.swiftui.scene", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.uikit.view-controller"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["view-builder sites"], labels: ["ios.swiftui.app", "ios.swiftui.scene", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.uikit.view-controller"], relationships: ["ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.route-push", "ios.uikit.present", "ios.uikit.push"] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "index constructor references give the target type exactly (joined by position)" }], reliability: "high",
     limitations: ["Views passed in as generic content or closures are not followed to their call sites."], status: "implemented",
   },
