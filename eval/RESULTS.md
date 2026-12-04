@@ -8,6 +8,55 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Completeness round: PG-097 … PG-111 (2026-12-04)
+
+The goal was finding every file, symbol and link of an iOS project. Each fix has a test that fails on the library
+before it. Each was checked on Discovery 6 (45 projects) and Discovery 7 (20 projects) with `regress.py`, scoring both
+graphs against the same truth. Regressions in any scored category: 0 at every step. Final scores of all 65 projects
+(found / truth; truth is `truth.py`'s, so this is recall, not precision):
+
+| Group | Found / truth | % |
+|---|---|---|
+| Imports & modules | 68,419 / 68,424 | 99.99 |
+| Types | 54,822 / 54,831 | 99.98 |
+| Files | 36,486 / 36,496 | 99.97 |
+| Roles (constructs) | 18,627 / 18,654 | 99.86 |
+| Resources (assets, string keys, entities) | 27,185 / 27,303 | 99.57 |
+| Interface Builder | 2,052 / 2,069 | 99.18 |
+| Targets, entitlements, intents | 1,367 / 1,390 | 98.35 |
+| Behaviour links | 4,852 / 5,401 | 89.84 |
+| — navigation | 1,194 / 1,367 | 87.3 |
+| — back navigation | 489 / 847 | 57.7 |
+| — delegate wiring | 933 / 950 | 98.2 |
+| — I/O | 2,236 / 2,237 | 99.96 |
+| **All** | **213,810 / 214,568** | **99.65** |
+
+| Fix | Change | Measured |
+|---|---|---|
+| PG-097 | supertypes / extensions through a project `typealias` | bitwarden error types 22 → 113 / 114 |
+| PG-098 | a file several targets compile is declared in each module | bitwarden XCTest cases 665 → 770 / 770 |
+| PG-099 | an index USR matching several nodes goes to its own module's | rxswift XCTest cases 132 → 253 / 253 |
+| PG-100 | C-family imports from C++ headers and sources | realm imports 133 → 196 / 196 |
+| PG-101 | the SDK's type hierarchy generated from the compiler (`src/ios/sdk/generate.ts`, 13,630 types) | ≈4,000 `sendable`, ≈2,000 ObjC-exposed labels |
+| PG-102 | same-named C structs / enums in different .c files are separate types | damus C structs 83 → 91 / 91 |
+| PG-103 | an IB class is looked up in customModule, then the bundling target's module | 26 class links retargeted |
+| PG-104 | I/O in an extension of an SDK type | element-x 53/53, xdrip 276/276 |
+| PG-105 | a parenthesised type `(any P)?` | bitwarden delegate wiring 12/12 |
+| PG-106 | a private / fileprivate type is visible only in its file | ≈520 wrong references removed |
+| PG-107 | a private member is the calling file's own | 218 wrong calls removed, 861 resolved |
+| PG-108 | a local made by a static factory has its return type | woocommerce delegate wiring 150 → 152 / 155 |
+| PG-109 | a route enum that builds its own views | damus navigation 27 → 38 / 44 |
+| PG-110 | a project `NavigationLink` init taking such a route | mlem navigation 6 → 29 / 43 |
+| PG-111 | an unlabelled parameter matched by an unlabelled argument | woocommerce +1 back navigation |
+
+Remaining gaps:
+- Back navigation: woocommerce, mlem, bitwarden, nextcloud.
+- Bitwarden's coordinator navigation.
+- A navigation wrapper is followed to its callers only when its name starts with a navigation verb. The extractor
+  records no other call sites (`siteCallees` / `siteRegex` in swiftsyntax-extract).
+- Scoring artifacts, not graph errors: escaped quotes in string keys, `@file`-suffixed scene class ids,
+  old Core Data model versions, and imports inside comments.
+
 ## Discovery 7 gaps: targets and navigation (2026-12-03, PG-095, PG-096)
 
 Discovery 7's three largest gaps after PG-094 were targets 335/415 (81%), navigation 624/784 (80%) and back navigation
