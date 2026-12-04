@@ -41,7 +41,7 @@ export function isBuilderDecl(ctx: Ctx, file: string, d: SDecl | undefined): boo
   return false;
 }
 
-const TRANSPARENT = new Set(["Group", "ForEach", "Tab", "AnyView"]);
+const TRANSPARENT = new Set(["Group", "ForEach", "Tab", "TabSection", "AnyView"]);
 const SCENE_CONTAINERS = new Set(["WindowGroup", "Window", "DocumentGroup", "Settings", "MenuBarExtra"]);
 
 /** The nearest meaningful container of a construction (path innermost-last), skipping transparent wrappers. */
@@ -75,21 +75,24 @@ export function resolveProp(facts: IosFacts, file: string, r: SRef): MemberSym |
 /** Where a builder builds a view: the construction's line, or the line of the nested builder call (a route enum's
  *  `case .settings(let page): page.view()`), in the builder's file, for matching route cases (PG-109). */
 export interface BuiltAt { file: string; line: number }
-function builderOutputs(ctx: Ctx, m: MemberSym, depth = 0): { type: TypeSym; conf: number; at: BuiltAt[] }[] {
+function builderOutputs(ctx: Ctx, m: MemberSym, depth = 0, topOnly = false): { type: TypeSym; conf: number; at: BuiltAt[] }[] {
   if (depth > 2) return [];
   const facts = ctx.facts;
   const f = facts.files.get(m.file)!;
   const out: { type: TypeSym; conf: number; depth: number; at: BuiltAt[] }[] = [];
+  // topOnly: only what the builder returns as a whole, behind transparent wrappers (Group, ForEach, a switch); not a
+  // view inside a layout container or a modifier's closure (`.overlay { Toast() }`), which is part of that output
+  const top = (r: SRef) => !topOnly || (r.path ?? []).every((x) => TRANSPARENT.has(x));
   for (const r of f.refs) {
-    if (r.d !== m.decl.i || r.k !== "construct" || (r.r && r.r !== "render")) continue;
+    if (r.d !== m.decl.i || r.k !== "construct" || (r.r && r.r !== "render") || !top(r)) continue;
     const t = resolveConstruct(facts, m.file, r);
     if (t && isView(ctx, t.id)) out.push({ type: t, conf: 0.85, depth: r.path?.length ?? 0, at: [{ file: m.file, line: r.l }] });
   }
   if (!out.length) {
     for (const r of f.refs) {
-      if (r.d !== m.decl.i || (r.r && r.r !== "render")) continue;
+      if (r.d !== m.decl.i || (r.r && r.r !== "render") || !top(r)) continue;
       const callee = r.k === "prop" ? resolveProp(facts, m.file, r) : r.k === "call" || r.k === "mcall" || r.k === "static" ? resolveCall(facts, m.file, r) : undefined;
-      if (callee && callee.id !== m.id) for (const o of builderOutputs(ctx, callee, depth + 1)) out.push({ ...o, conf: o.conf * 0.95, depth: r.path?.length ?? 0, at: [{ file: m.file, line: r.l }] });
+      if (callee && callee.id !== m.id) for (const o of builderOutputs(ctx, callee, depth + 1, topOnly)) out.push({ ...o, conf: o.conf * 0.95, depth: r.path?.length ?? 0, at: [{ file: m.file, line: r.l }] });
     }
   }
   const min = Math.min(...out.map((o) => o.depth));
@@ -200,6 +203,11 @@ export const swiftuiComposition: Classifier<IosFacts> = {
           // content reached through a builder property inside a container: WindowGroup { appDelegate.rootView }
           const m = resolveProp(facts, file, r);
           if (m && m.id !== sourceOf(facts, file, r.d)) targets = builderOutputs(ctx, m).map((o) => ({ t: o.type, conf: 0.9 }));
+        } else if ((r.k === "call" || r.k === "mcall") && container(r.path)) {
+          // or through a builder call: TabView { Tab(value: t) { makeTabContent(for: t) } }, whose top-level output is
+          // the tab's root (PG-112). Only the container edges below use it: what the builder builds is its own composition
+          const m = resolveCall(facts, file, r);
+          if (m && m.id !== sourceOf(facts, file, r.d)) targets = builderOutputs(ctx, m, 0, true).map((o) => ({ t: o.type, conf: 0.9 }));
         }
         for (const { t: target, conf: k } of targets) {
         const src = uiSource(ctx, file, r.d);

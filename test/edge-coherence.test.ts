@@ -1,0 +1,72 @@
+// Gaps found in the 2026-12-04 edge-coherence round (PG-112 …): IceCubes' graph read edge by edge against the
+// ontology's endpoints and against what the code does. Each case is taken from IceCubes.
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { build } from "../src/build.js";
+
+async function buildFiles(files: Record<string, string>) {
+  const root = mkdtempSync(join(tmpdir(), "pg-edges-"));
+  for (const [p, text] of Object.entries(files)) { mkdirSync(dirname(join(root, p)), { recursive: true }); writeFileSync(join(root, p), text); }
+  try { return await build(root, { out: false, cache: false, useRecordedIndex: false }); } finally { rmSync(root, { recursive: true, force: true }); }
+}
+const PKG = `// swift-tools-version:5.9
+import PackageDescription
+let package = Package(name: "Kit", targets: [.target(name: "Kit", path: "Sources/Kit")])
+`;
+type R = Awaited<ReturnType<typeof buildFiles>>;
+const edges = (r: R, type: string, from?: string) => r.graph.edges().filter((e) => e.type === type && e.status !== "denied" && (!from || e.source === from)).map((e) => `${e.source.replace(/^.*\//, "")} -> ${e.target.replace(/^.*\//, "")}`).sort();
+const labels = (r: R, id: string) => (r.graph.node(id)?.labels ?? []).filter((l) => l.status !== "denied").map((l) => l.label);
+
+describe("PG-112 tab content reached through a builder call", () => {
+  it("IceCubes: `TabView { ForEach(tabs) { tab in Tab(value: tab) { makeTabContent(for: tab) } } }`, the builder calling `tab.makeContentView()`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Tabs.swift": `import SwiftUI
+enum AppTab: Hashable, CaseIterable {
+  case timeline, explore
+  @ViewBuilder
+  func makeContentView() -> some View {
+    switch self {
+    case .timeline:
+      TimelineTab()
+    case .explore:
+      ExploreTab()
+    }
+  }
+}
+struct TimelineTab: View { var body: some View { NavigationStack { TimelineView() } } }
+struct ExploreTab: View { var body: some View { NavigationStack { ExploreView() } } }
+struct TimelineView: View { var body: some View { Text("t") } }
+struct ExploreView: View { var body: some View { Text("e") } }
+struct ToastView: View { var body: some View { Text("toast") } }
+struct AppView: View {
+  @State var selected: AppTab = .timeline
+  var body: some View { tabBarView }
+  @ViewBuilder
+  var tabBarView: some View {
+    TabView(selection: $selected) {
+      ForEach(AppTab.allCases, id: \\.self) { tab in
+        Tab(value: tab) {
+          makeTabContent(for: tab)
+        } label: {
+          Text("x")
+        }
+      }
+    }
+  }
+  @ViewBuilder
+  private func makeTabContent(for tab: AppTab) -> some View {
+    tab.makeContentView()
+      .overlay(alignment: .top) { ToastView() }
+  }
+}
+`,
+    });
+    // the tabs are the builder's top-level output; the toast in its `.overlay` decorates every tab, it is not one
+    expect(edges(r, "ios.swiftui.tab")).toEqual(["AppView -> ExploreTab", "AppView -> TimelineTab"]);
+    expect(labels(r, "t:Kit/AppView")).toContain("app.navigator.tabs");
+    expect(labels(r, "t:Kit/ToastView")).not.toContain("app.screen");
+  }, 300_000);
+});
