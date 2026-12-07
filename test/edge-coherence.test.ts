@@ -573,3 +573,23 @@ struct ChoreListView_Previews: PreviewProvider { static var previews: some View 
     expect(labels(r, "t:Kit/ChoreListView")).not.toContain("app.screen");
   }, 300_000);
 });
+
+describe("PG-132 a destination wrapped in a generic content wrapper is the content", () => {
+  it("ACHNBrowserUI: `NavigationLink(destination: LazyView(ChoreListView()))`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+public struct LazyView<Content: View>: View {
+  let build: () -> Content
+  public init(_ build: @autoclosure @escaping () -> Content) { self.build = build }
+  public var body: Content { build() }
+}
+struct ChoreListView: View { var body: some View { Text("c") } }
+struct TodayChoresSection: View {
+  var body: some View { NavigationLink(destination: LazyView(ChoreListView())) { Text("Chores") } }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.navigation-link")).toEqual(["TodayChoresSection -> ChoreListView"]);
+  }, 300_000);
+});

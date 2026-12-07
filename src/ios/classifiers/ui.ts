@@ -523,6 +523,16 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
               if (!targets.some((x) => x.t.id === c.t.id)) targets.push({ t: c.t, conf: w.conf, how: `destination construction inside ${w.t.name}`, line: c.line });
             }
           }
+          // a generic wrapper whose body is the content it was handed (`LazyView(ChoreListView())`, body `build()`): the
+          // destination is that content, not the wrapper (PG-131)
+          for (const w of [...targets]) {
+            if (!showsItsContent(w.t)) continue;
+            const inner = cands.filter((c) => c.depth > min && container(c.r.path) === w.t.name && c.t.id !== w.t.id);
+            if (!inner.length) continue;
+            const imin = Math.min(...inner.map((c) => c.depth));
+            targets = targets.filter((x) => x !== w);
+            for (const c of inner) if (c.depth === imin && !targets.some((x) => x.t.id === c.t.id)) { lined.push({ t: c.t, line: c.line }); targets.push({ t: c.t, conf: w.conf, how: `destination construction inside ${w.t.name}`, line: c.line }); }
+          }
         } else {
           // 2. destination built by a function / builder member it calls, or passed as a function reference
           for (const r of refs) {
@@ -731,6 +741,13 @@ export const swiftuiState: Classifier<IosFacts> = {
 const PRESENTER_LABEL = /^(from|fromViewController|fromVC|presenter|presentingViewController|on|in|over|sourceViewController)$/;
 const DIRECT = /^(construction|cast|self$|[A-Z]\w*\.self|hosted )/;
 export const howBasis = (how: string): "fact" | "inference" => (DIRECT.test(how.replace(/^.*\bwrapping /, "").replace(/^\(|\)$/g, "").replace(/^\w+: /, "").trim()) ? "fact" : "inference");
+
+/** A generic view whose body is only the content it was handed: `struct LazyView<Content: View> { let build: () -> Content; var body: Content { build() } }`. */
+function showsItsContent(t: TypeSym): boolean {
+  if (!/\b\w+\s*:\s*(any\s+|some\s+)?View\b/.test(t.gen ?? "")) return false;
+  const root = t.members.find((m) => m.kind === "var" && m.name === "body")?.decl.bodyRoot?.replace(/\(.*$/, "");
+  return !!root && t.members.some((m) => m.kind === "var" && m.name === root);
+}
 
 /** Resolve the controller / view an argument denotes. */
 export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id: string) => boolean): { t: TypeSym; conf: number; how: string } | undefined {
