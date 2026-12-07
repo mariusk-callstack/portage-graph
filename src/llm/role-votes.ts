@@ -34,6 +34,9 @@ export const ROLE_CHOICES = MODEL_ROLE_CHOICES;
 const ROLE_FAMILY = new Set<string>(ROLE_CHOICES.flatMap((r) => conceptAncestors(r)));
 /** Labels that put a type out of scope (test, preview code). */
 const OUT_OF_SCOPE = new Set(["app.test", "app.test.mock", "app.preview"]);
+/** A type the rules call an entry (the app, a widget the system renders, an intent) is that entry; its role is not asked
+ * (bark's RecentMessagesWidget was voted a screen: the screen is the view it hosts). */
+const isEntry = (label: string) => label === "app.entry" || conceptAncestors(label).includes("app.entry");
 const VOTED_KINDS = new Set(["class", "struct", "enum", "actor"]);
 const VENDORED = /(^|\/)(\.build|Pods|Carthage|SourcePackages|checkouts|DerivedData|Vendor|vendor|ThirdParty|third_party)\//;
 const MAX_LINES = 80;
@@ -100,7 +103,7 @@ export function candidates(graph: WorkspaceGraph, review: { fact: { kind: string
     // macro expansions (#Preview, @Model's helper types) are not written by anyone: their role is the macro's
     if (n.attrs?.["swift.generated"] || n.labels.some((l) => l.label === "swift.macro-generated")) continue;
     const trusted = n.labels.filter((l) => TRUSTED.has(l.status));
-    if (trusted.some((l) => OUT_OF_SCOPE.has(l.label))) continue;
+    if (trusted.some((l) => OUT_OF_SCOPE.has(l.label) || isEntry(l.label))) continue;
     const fileTest = graph.node(`file:${n.file}`)?.labels.some((l) => l.label === "fs.test-source" || l.label === "app.test");
     if (fileTest) continue;
     const hasRole = trusted.some((l) => ROLE_FAMILY.has(l.label));
@@ -249,6 +252,7 @@ export function modelRolesClassifier<F>(root: string, cache: VoteCache, nodes: N
         const role = unanimous(e.votes);
         if (!role) { stats.split++; continue; }
         if (role === "none") { stats.noRole++; continue; }
+        if (ctx.labels(n.id).some((f) => f.fact.kind === "label" && isEntry(f.fact.label))) { stats.disagreed++; continue; }
         const held = ctx.labels(n.id).filter((f) => f.fact.kind === "label" && ROLE_FAMILY.has(f.fact.label)).map((f) => (f.fact as { label: string }).label);
         if (held.length && !held.some((h) => conceptAncestors(h).includes(role))) { stats.disagreed++; continue; }
         ctx.label(n.id, role, 0.9, [{ file: n.file!, line: ex.line, endLine: ex.endLine, construct: "model votes", note: `${e.model} ${e.votes.length}/${e.votes.length} unanimous (${cache.prompt}, reasoning ${e.reasoningEffort})` }], { basis: "inference", attrs: { model: e.model, prompt: cache.prompt } });

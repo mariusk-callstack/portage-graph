@@ -86,6 +86,9 @@ describe("model.roles in a build (cache only, reproducible)", () => {
     const cs = candidates(g);
     expect(cs.length).toBeGreaterThan(1);
     for (const c of cs) expect(c.node.labels.some((l) => ["app.screen", "app.component", "app.service", "app.test", "app.data.model"].includes(l.label) && l.status !== "disputed")).toBe(false);
+    // an entry (the app, a widget, an intent) is that entry: never asked (PG-136)
+    for (const c of cs) expect(c.node.labels.some((l) => l.label.startsWith("app.entry") && l.status !== "disputed")).toBe(false);
+    expect(g.ofKind("type").some((n) => n.labels.some((l) => l.label.startsWith("app.entry")))).toBe(true);
     target = cs[0]!.node.id;
     split = cs[1]!.node.qname ?? cs[1]!.node.name;
     const client = new LlmClient(cfg(), { fetch: fake, sleep: async () => {} });
