@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
+import sdkTypes from "./sdk/sdk-types.json" with { type: "json" };
 // Framework knowledge as data: external (SDK and third-party) types, their module, whether they are classes or
 // protocols, and the ontology concepts a project type gets by reaching them in its supertype closure. The compiler
 // index does not contain the SDK's own hierarchy, so the table carries the parts that matter (UITableView is a
@@ -25,6 +26,8 @@ const proto = (module: string, concepts: string[], supers?: string[]): ExternalT
 // ---- SwiftUI ----
 add(["View"], proto("SwiftUI", ["ios.swiftui.view"]));
 add(["ViewModifier"], proto("SwiftUI", ["ios.swiftui.view-modifier"]));
+add(["ToolbarContent"], proto("SwiftUI", ["ios.swiftui.toolbar-content"]));
+add(["CustomizableToolbarContent"], proto("SwiftUI", ["ios.swiftui.toolbar-content"], ["ToolbarContent"]));
 add(["ButtonStyle", "PrimitiveButtonStyle", "LabelStyle", "ToggleStyle", "ProgressViewStyle", "TextFieldStyle", "MenuStyle", "GaugeStyle", "DatePickerStyle",
   "PickerStyle", "GroupBoxStyle", "LabeledContentStyle", "NavigationSplitViewStyle", "TabViewStyle", "ListStyle", "IndexViewStyle", "DisclosureGroupStyle",
   "ControlGroupStyle", "FormStyle", "TableStyle", "NavigationViewStyle", "MenuButtonStyle", "ContentUnavailableViewStyle", "TextEditorStyle"], proto("SwiftUI", ["ios.swiftui.style"]));
@@ -138,6 +141,21 @@ const APPLE_PREFIX = /^(UI|NS|WK|MK|CL|AV|SK|PH|UN|MF|SF|CN|AS|QL|GK|CB|EK|MC|WC
 const APPLE_UNPREFIXED_DELEGATES = new Set(["DropDelegate"]);
 
 /** Concepts implied by an external type name (with the file's imports for ambiguous names). */
+/**
+ * A Swift framework class the Objective-C runtime knows by an explicit `@objc(<Module><Name>)` name (RealmSwift's
+ * `@objc(RealmSwiftObject) open class Object`): the compiler index names the base class by that runtime name, the
+ * source by its Swift name. Returns the Swift name and its table entry when the runtime name is a table module followed
+ * by a type the table places in that module (PG-087; Bark 1, Nextcloud 40 Realm models).
+ */
+export function objcRuntimeAlias(name: string): { name: string; type: ExternalType } | undefined {
+  if (T[name]) return undefined;
+  for (let i = 1; i < name.length - 1; i++) {
+    const rest = name.slice(i), t = T[rest];
+    if (t && t.module === name.slice(0, i) && /^[A-Z]/.test(rest)) return { name: rest, type: t };
+  }
+  return undefined;
+}
+
 export function externalType(name: string, imports?: ReadonlySet<string>): ExternalType | undefined {
   const t = T[name];
   if (t?.requiresImport && imports && !t.requiresImport.some((m) => imports.has(m))) return undefined;
@@ -147,6 +165,29 @@ export function externalType(name: string, imports?: ReadonlySet<string>): Exter
   if (/Delegate$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.framework.delegate"] };
   if (/DataSource(Prefetching)?$/.test(name) && APPLE_PREFIX.test(name)) return { module: guessModule(name), kind: "protocol", concepts: ["ios.uikit.data-source"] };
   return undefined;
+}
+
+const SDK = (sdkTypes as { types: Record<string, string[][]> }).types;
+const SDK_KIND: Record<string, ExternalType["kind"]> = { c: "class", p: "protocol", s: "struct", e: "struct" };
+/**
+ * What the iOS SDK itself declares under a name (generated from the compiler's symbol graphs, src/ios/sdk/): its module,
+ * kind and direct supertypes. A name several modules declare is decided by the file's imports, or not at all. It adds
+ * no concepts: those stay in the table above, and the closure reaches them through the SDK's own hierarchy
+ * (ASCredentialProviderViewController → UIViewController). PG-101.
+ */
+export function sdkType(name: string, imports?: ReadonlySet<string>): ExternalType | undefined {
+  const xs = SDK[name];
+  if (!xs?.length) return undefined;
+  const pick = xs.length === 1 ? xs[0] : imports ? (xs.filter((x) => imports.has(x[0]!)).length === 1 ? xs.find((x) => imports.has(x[0]!)) : undefined) : undefined;
+  if (!pick) return undefined;
+  const [module, k, ...supers] = pick as [string, string, ...string[]];
+  return { module, kind: SDK_KIND[k] ?? "struct", concepts: [], ...(supers.length ? { supers } : {}) };
+}
+/** The table's entry, else what the SDK declares: for facts about an external type (module, kind, supertypes), not for whether to keep it. */
+export function knownExternal(name: string, imports?: ReadonlySet<string>): ExternalType | undefined {
+  const t = externalType(name, imports);
+  if (t) { if (t.supers) return t; const s = sdkType(name, imports); return s?.supers && s.module === t.module ? { ...t, supers: s.supers } : t; }
+  return sdkType(name, imports);
 }
 
 export function guessModule(name: string): string {

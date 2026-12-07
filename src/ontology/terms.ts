@@ -3,7 +3,7 @@
 // iOS architecture) or the unified application graph (bare terms). A label reads `namespace:Term` (`swift:Method`,
 // `uikit:ViewController`, `ios:Coordinator`) except on the unified layer, where it is the bare term (`StateHolder`).
 // The id stays the stable key; the term is how people and queries name it.
-import type { Concept, Layer } from "./types.js";
+import { PLATFORM_IDS, type Concept, type Layer } from "./types.js";
 
 export type GraphName = "source" | "platform" | "application";
 export const GRAPH_OF_LAYER: Record<Layer, GraphName> = {
@@ -13,11 +13,14 @@ export const GRAPH_OF_LAYER: Record<Layer, GraphName> = {
 /** Platform concepts about SDK membership rather than one framework (Apple vs third-party delegates). */
 const SDK_NS = new Set(["external", "thirdparty", "framework"]);
 
-/** Namespace of a concept id: `app.*` → app, `ios.arch.*` → ios, `ios.<framework>.*` → framework, else the first segment. */
+/**
+ * Namespace of a concept id: `app.*` → app; under a platform id, `<platform>.arch.*` → the platform and
+ * `<platform>.<framework>.*` → the framework (`ios.arch.*` → ios, `ios.swiftui.*` → swiftui); else the first segment.
+ */
 export function namespaceOf(id: string): string {
   const p = id.split(".");
   if (p[0] === "app") return "app";
-  if (p[0] === "ios") return p[1] === "arch" ? "ios" : SDK_NS.has(p[1]!) ? "sdk" : p[1]!;
+  if ((PLATFORM_IDS as readonly string[]).includes(p[0]!)) return p[1] === "arch" ? p[0]! : SDK_NS.has(p[1]!) ? "sdk" : p[1]!;
   return p[0]!;
 }
 

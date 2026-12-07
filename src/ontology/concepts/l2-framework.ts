@@ -31,6 +31,7 @@ export const L2_CONCEPTS: Concept[] = [
     notes: "The narrow reading. ios.swiftui.view is the broad one (every View conformer, UIKit wrappers included); both labels exist so either reading can be queried.",
   }),
   sup("ios.swiftui.view-modifier", "View modifier", "SwiftUI.ViewModifier", "A type that conforms to ViewModifier.", [], ["struct ErrorBannerModifier: ViewModifier"]),
+  sup("ios.swiftui.toolbar-content", "Toolbar content", "SwiftUI.ToolbarContent / CustomizableToolbarContent", "A type that conforms to ToolbarContent: toolbar items a view places in its toolbar (`.toolbar { ToolbarItems() }`).", [], ["struct ToolbarItems: ToolbarContent"]),
   sup("ios.swiftui.style", "SwiftUI style", "ButtonStyle, LabelStyle, ToggleStyle, ... (any SwiftUI *Style protocol)", "A type that conforms to a SwiftUI style protocol.", [], ["struct PrimaryButtonStyle: ButtonStyle"]),
   sup("ios.swiftui.shape", "Shape", "SwiftUI.Shape / InsettableShape", "A type that conforms to Shape.", []),
   sup("ios.swiftui.layout", "Custom layout", "SwiftUI.Layout", "A type that conforms to SwiftUI's Layout protocol (a container layout algorithm). Not a style: it places subviews.", [], ["struct FlowLayout: Layout"]),
@@ -118,8 +119,8 @@ export const L2_CONCEPTS: Concept[] = [
   }),
   // ---- members whose meaning the SDK defines ----
   fw({
-    id: "ios.swiftui.view-builder", name: "View builder", definition: "A function or property that produces SwiftUI views: annotated @ViewBuilder or returning `some View`.", appliesTo: ["function", "property"], parents: [],
-    detection: [{ method: "syntax", reliability: "exact", how: "@ViewBuilder attribute, or declared type / return type `some View`" }], classifiers: ["ios.rule.framework-members"], examples: ["var header: some View"],
+    id: "ios.swiftui.view-builder", name: "View builder", definition: "A function or property that produces SwiftUI views or toolbar content: annotated @ViewBuilder / @ToolbarContentBuilder, or returning `some View` / `some ToolbarContent`.", appliesTo: ["function", "property"], parents: [],
+    detection: [{ method: "syntax", reliability: "exact", how: "@ViewBuilder / @ToolbarContentBuilder attribute, or declared type / return type `some View` / `some ToolbarContent`" }], classifiers: ["ios.rule.framework-members"], examples: ["var header: some View"],
   }),
   fw({
     id: "ios.swiftui.body", name: "Body", definition: "The `body` requirement of a SwiftUI View, App, Scene (property) or ViewModifier (`body(content:)`): what the framework renders.", appliesTo: ["function", "property"], parents: ["ios.swiftui.view-builder"],
@@ -142,6 +143,11 @@ export const L2_CONCEPTS: Concept[] = [
     id: "ios.ib.initial-scene", name: "Initial storyboard scene", definition: "The scene named by the storyboard's initialViewController.",
     appliesTo: ["resource"], parents: ["ios.ib.scene"], detection: [{ method: "ib-xml", reliability: "exact", how: "<document initialViewController=id>" }],
     classifiers: ["ios.ib.storyboard"], examples: [],
+  }),
+  fw({
+    id: "ios.ib.control", name: "Storyboard control", definition: "A control in a storyboard or xib scene (button, bar button item, switch, refresh control, gesture recognizer, …) that sends an action and has no outlet property: the element itself stands for it.",
+    appliesTo: ["resource"], parents: [], detection: [{ method: "ib-xml", reliability: "exact", how: "<button> / <barButtonItem> / … with an <action> connection and no outlet to it" }],
+    classifiers: ["ios.ui.events"], examples: ["<barButtonItem systemItem=\"add\"><connections><action selector=\"addPrinter:\" …/></connections></barButtonItem>"],
   }),
   fw({
     id: "ios.ib.nib-view", name: "XIB root object", definition: "A top-level view or view controller in a xib, with its customClass.",

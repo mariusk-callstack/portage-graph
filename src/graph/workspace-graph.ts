@@ -3,9 +3,9 @@
 // finding status; queries return trusted results by default and list what they left out.
 import Graphology from "graphology";
 import type { FindingStatus, Occurs } from "../model/claims.js";
-import { TRUSTED } from "../model/claims.js";
+import { factKey, TRUSTED } from "../model/claims.js";
 import type { GraphNode } from "../model/nodes.js";
-import { conceptAncestors, labelId, layerOfRelationship, relationshipAncestors } from "../ontology/index.js";
+import { conceptAncestors, labelId, layerOfRelationship, relationshipAncestors, testLabels } from "../ontology/index.js";
 import type { Layer } from "../ontology/types.js";
 
 const { MultiDirectedGraph } = Graphology as unknown as { MultiDirectedGraph: new (opts?: object) => import("graphology-types").default };
@@ -162,7 +162,7 @@ export class WorkspaceGraph {
     const layers = new Set(VIEW_LAYERS[name]);
     const v = new WorkspaceGraph();
     // test code (declared in a test source, or labelled test code on any layer) can be left out: `tests: false`
-    const TEST = ["fs.test-source", "ios.arch.test", "app.test", "ios.xctest.case", "ios.swift-testing.suite"];
+    const TEST = testLabels();
     const isTest = (n: MaterialNode) => [n, n.file ? this.node(`file:${n.file}`) : undefined].some((x) => x?.labels.some((l) => TEST.includes(l.label) && TRUSTED.has(l.status)));
     for (const n of this.nodes()) {
       if (opts.tests === false && isTest(n)) continue;
@@ -189,7 +189,9 @@ export class WorkspaceGraph {
       const s = lift(e.source), t = lift(e.target);
       if (!unified || !s || !t || s === t) continue;
       const moved = s !== e.source || t !== e.target;
-      const x: MaterialEdge = moved ? { ...e, id: `${e.type}|${s}|${t}${e.variant ? `|${e.variant}` : ""}`, source: s, target: t, unified, attrs: { ...(e.attrs ?? {}), liftedFrom: `${e.source} -> ${e.target}` } } : unified === e.type ? e : { ...e, unified };
+      // a lifted edge takes the id the same fact has when stated on the type itself (source|type|target|variant), so
+      // a member's edge and its type's edge to one target are one edge, not two (PG-085: 111 duplicates in the corpus)
+      const x: MaterialEdge = moved ? { ...e, id: factKey({ kind: "edge", subject: s, type: e.type, object: t, ...(e.variant ? { variant: e.variant } : {}) }).slice(2), source: s, target: t, unified, attrs: { ...(e.attrs ?? {}), liftedFrom: `${e.source} -> ${e.target}` } } : unified === e.type ? e : { ...e, unified };
       const prev = kept.get(x.id);
       if (!prev || (TRUSTED.has(x.status) && !TRUSTED.has(prev.status)) || (TRUSTED.has(x.status) === TRUSTED.has(prev.status) && x.confidence > prev.confidence)) kept.set(x.id, x);
     }

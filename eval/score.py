@@ -3,6 +3,8 @@
 # metrics; concept ids of the earlier vocabulary are mapped to this ontology's ids (CMAP / RMAP).
 #   python3 -I eval/score.py <app> <graph.ndjson> [--json out.json]
 import os, sys, json, collections
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from stats import wilson  # noqa: E402  (95% Wilson intervals, PG-005)
 
 HERE = os.path.dirname(os.path.abspath(__file__)); TRUTH = os.path.join(HERE, "truth")
 TRUSTED = {"agreed", "single", "resolved"}
@@ -97,6 +99,17 @@ def prf(tp, fp, fn):
     f = 2 * p * r / (p + r) if p and r else (0.0 if p is not None and r is not None else None)
     return p, r, f
 
+def with_ci(row):
+    """Adds 95% Wilson intervals for precision (n = tp + fp) and recall (n = tp + fn) to a scored row (PG-005)."""
+    tp, fp, fn = row.get("tp", 0), row.get("fp", 0), row.get("fn", 0)
+    row["precisionCI"] = wilson(tp, tp + fp); row["recallCI"] = wilson(tp, tp + fn)
+    return row
+
+def macro(rows):
+    """Unweighted mean of per-concept precision and recall: every concept counts once, however common."""
+    ps = [v["precision"] for v in rows.values() if v["precision"] is not None]; rs = [v["recall"] for v in rows.values() if v["recall"] is not None]
+    return {"precision": sum(ps) / len(ps) if ps else None, "recall": sum(rs) / len(rs) if rs else None, "concepts": len(rows)}
+
 def score_types(truth_types, gtypes, concepts):
     truth_types = [t for t in truth_types if t.get("kind") != "protocol"]
     m, how = match(truth_types, gtypes)
@@ -112,7 +125,7 @@ def score_types(truth_types, gtypes, concepts):
             elif pred: fp += 1; fpk.append((t["file"], t["q"])); len(exfp) < 6 and exfp.append(f"{t['file']}::{t['q']}")
         if tp + fp + fn:
             p, r, f = prf(tp, fp, fn)
-            out[cid] = {"label": lab, "truth": tp + fn, "tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f, "exFP": exfp, "exFN": exfn, "_fp": fpk, "_fn": fnk}
+            out[cid] = with_ci({"label": lab, "truth": tp + fn, "tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f, "exFP": exfp, "exFN": exfn, "_fp": fpk, "_fn": fnk})
     return out, dict(how)
 
 def adjudicate(text, index_truth, hand):
@@ -150,7 +163,7 @@ def score_files(truth_files, gfiles):
         tp = len(tset & pred); fp = len(pred - tset); fn = len(tset - pred)
         if tp + fp + fn:
             p, r, f = prf(tp, fp, fn)
-            out[cid] = {"label": lab, "truth": len(tset), "tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f, "exFP": sorted(pred - tset)[:5], "exFN": sorted(tset - pred)[:5]}
+            out[cid] = with_ci({"label": lab, "truth": len(tset), "tp": tp, "fp": fp, "fn": fn, "precision": p, "recall": r, "f1": f, "exFP": sorted(pred - tset)[:5], "exFN": sorted(tset - pred)[:5]})
     return out
 
 def score_roles(items, gtypes):
@@ -187,9 +200,9 @@ def score_roles(items, gtypes):
     out = {}
     for r, c in per.items():
         if c["tp"] + c["fp"] + c["fn"]:
-            p, rr, f = prf(c["tp"], c["fp"], c["fn"]); out[r] = {"truth": c["tp"] + c["fn"], **c, "precision": p, "recall": rr, "f1": f, "examples": ex[r][:8]}
+            p, rr, f = prf(c["tp"], c["fp"], c["fn"]); out[r] = with_ci({"truth": c["tp"] + c["fn"], **c, "precision": p, "recall": rr, "f1": f, "examples": ex[r][:8]})
     with_role = sum(1 for x in items if x["role"] != "none" and m.get((x["file"], x["q"])) and m[(x["file"], x["q"])]["decl"] not in ("protocol", "typealias"))
-    return {"matched": n, "withRole": with_role, "rightOfLabelled": f"{right_labelled}/{labelled}", "rightOfAll": f"{right_all}/{with_role}", "noneSilent": f"{none_silent}/{none_n}", "truthFound": f"{found}/{with_role}", "coRoles": co[:20], "perRole": out, "matchHow": dict(how)}
+    return {"matched": n, "withRole": with_role, "rightOfLabelled": f"{right_labelled}/{labelled}", "rightOfLabelledCI": wilson(right_labelled, labelled), "truthFoundCI": wilson(found, with_role), "macro": macro(out), "rightOfAll": f"{right_all}/{with_role}", "noneSilent": f"{none_silent}/{none_n}", "truthFound": f"{found}/{with_role}", "coRoles": co[:20], "perRole": out, "matchHow": dict(how)}
 
 def role_items(app):
     sets = {}
@@ -233,10 +246,13 @@ def score_app(app, path):
     return res
 
 fmt = lambda x: "  -  " if x is None else f"{x:.2f}"
+ci = lambda lohi: "     -     " if lohi[0] is None else f"[{lohi[0]:.2f}-{lohi[1]:.2f}]"
 def table(title, rows):
-    print(f"\n{title}\n{'concept':46} {'truth':>6} {'tp':>5} {'fp':>5} {'fn':>5}    P     R    F1")
+    m = macro(rows)
+    print(f"\n{title}\nmacro-average over {m['concepts']} concepts: P {fmt(m['precision'])}  R {fmt(m['recall'])}   (per-concept rows: 95% Wilson intervals)")
+    print(f"{'concept':46} {'truth':>6} {'tp':>5} {'fp':>5} {'fn':>5}    P   {'P 95%':11}    R   {'R 95%':11}   F1")
     for c, v in sorted(rows.items()):
-        print(f"{c:46} {v['truth']:6} {v['tp']:5} {v['fp']:5} {v['fn']:5}  {fmt(v['precision'])} {fmt(v['recall'])} {fmt(v['f1'])}")
+        print(f"{c:46} {v['truth']:6} {v['tp']:5} {v['fp']:5} {v['fn']:5}  {fmt(v['precision'])} {ci(v['precisionCI'])}  {fmt(v['recall'])} {ci(v['recallCI'])}  {fmt(v['f1'])}")
 
 if __name__ == "__main__":
     app, path = sys.argv[1], sys.argv[2]
@@ -248,6 +264,6 @@ if __name__ == "__main__":
         for g in r["truthGaps"]: print(f"  {g['concept']:34} {g['was']}  {g['q']}  ({g['by']}{': ' + g['reason'] if g.get('reason') else ''})")
     if "index" in r: table("constructs vs compiler-index truth", r["index"])
     for k, v in r["roles"].items():
-        print(f"\nroles vs {k}: matched {v['matched']}, with a role {v['withRole']}, right/labelled {v['rightOfLabelled']}, right/all {v['rightOfAll']}, truth role found {v['truthFound']} (co-roles {len(v['coRoles'])}), none left silent {v['noneSilent']}")
-        for role, x in sorted(v["perRole"].items()): print(f"  {role:32} truth {x['truth']:3}  P {fmt(x['precision'])}  R {fmt(x['recall'])}")
+        print(f"\nroles vs {k}: macro over {v['macro']['concepts']} roles P {fmt(v['macro']['precision'])} R {fmt(v['macro']['recall'])}; matched {v['matched']}, with a role {v['withRole']}, right/labelled {v['rightOfLabelled']} {ci(v['rightOfLabelledCI'])}, right/all {v['rightOfAll']}, truth role found {v['truthFound']} {ci(v['truthFoundCI'])} (co-roles {len(v['coRoles'])}), none left silent {v['noneSilent']}")
+        for role, x in sorted(v["perRole"].items()): print(f"  {role:32} truth {x['truth']:3}  P {fmt(x['precision'])} {ci(x['precisionCI'])}  R {fmt(x['recall'])} {ci(x['recallCI'])}")
     if "--json" in sys.argv: json.dump(r, open(sys.argv[sys.argv.index("--json") + 1], "w"), indent=1, default=list)

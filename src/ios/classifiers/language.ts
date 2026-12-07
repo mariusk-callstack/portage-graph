@@ -5,10 +5,11 @@ import type { Classifier, ClassifierContext } from "../../classifiers/contract.j
 import { factKey } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
-import { DATA_API, externalType } from "../frameworks.js";
+import { DATA_API, externalType, knownExternal } from "../frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
 import { parseTypeText, type MemberSym, type Resolution, type TypeSym } from "../symbols.js";
 import type { SBinding, SDecl, SFile, SRef } from "../syntax/types.js";
+import { accessModel, exportAttrs, exportConstruct } from "../access.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -28,13 +29,24 @@ export const syntaxDecls: Classifier<IosFacts> = {
   id: "swift.syntax.decls",
   run(ctx: Ctx) {
     const { sym, files } = ctx.facts;
+    const access = accessModel(ctx.facts);
+    // global actors: MainActor and the workspace's own @globalActor types
+    const actors = new Set(["MainActor", ...sym.types.filter((t) => t.language === "swift" && t.attrs.some((a) => a.n === "globalActor")).map((t) => t.name)]);
+    const isolation = (id: string, attrs: Set<string>, e: ReturnType<typeof ev>[]) => {
+      const a = [...attrs].find((x) => actors.has(x));
+      if (a === "MainActor") ctx.label(id, "swift.main-actor", 1, e);
+      else if (a) ctx.label(id, "swift.global-actor", 1, e, { attrs: { actor: a } });
+    };
     for (const t of sym.types) {
       if (t.language !== "swift") continue;
       const e = [ev(t.file, t.line, `${t.declKind} declaration`)];
       ctx.label(t.id, `swift.${t.declKind}`, 1, e, { complete: true });
       const a = new Set(t.attrs.map((x) => x.n));
       if (a.has("main") || a.has("UIApplicationMain") || a.has("NSApplicationMain")) ctx.label(t.id, "swift.main-entry", 1, [ev(t.file, t.line, "@main")]);
-      if (a.has("MainActor")) ctx.label(t.id, "swift.main-actor", 1, [ev(t.file, t.line, "@MainActor")]);
+      isolation(t.id, a, [ev(t.file, t.line, `@${[...a].find((x) => actors.has(x))}`)]);
+      if (a.has("globalActor")) ctx.label(t.id, "swift.global-actor-type", 1, [ev(t.file, t.line, "@globalActor")]);
+      const unchecked = t.inherits.find((i) => /^@unchecked\s+(Swift\.)?Sendable$/.test(i.text.trim()));
+      if (unchecked) ctx.label(t.id, "swift.sendable.unchecked", 1, [ev(unchecked.file, unchecked.line, "@unchecked Sendable")]);
       if (a.has("objc") || a.has("objcMembers")) ctx.label(t.id, "swift.objc-exposed", 1, [ev(t.file, t.line, "@objc")]);
       if (a.has("propertyWrapper")) ctx.label(t.id, "swift.property-wrapper-type", 1, [ev(t.file, t.line, "@propertyWrapper")]);
       if (a.has("resultBuilder")) ctx.label(t.id, "swift.result-builder", 1, [ev(t.file, t.line, "@resultBuilder")]);
@@ -46,8 +58,9 @@ export const syntaxDecls: Classifier<IosFacts> = {
         else ctx.edge(ids.file(p.file), "lang.declares", t.id, 1, [ev(p.file, d.l, "declaration")]);
       }
       if (t.parent && ctx.nodes.has(t.parent)) ctx.edge(t.parent, "lang.has-member", t.id, 1, [ev(t.file, t.line, "nested type")]);
-      // the module's public interface (Swift public / open)
-      if (t.language === "swift" && t.mods.some((x) => x === "public" || x === "open") && ctx.nodes.has(ids.module(t.module))) ctx.edge(ids.module(t.module), "lang.exports", t.id, 1, [ev(t.file, t.line, t.mods.includes("open") ? "open" : "public")]);
+      // the module's public interface (Swift public / open, enclosing types exported too)
+      const x = access.typeExport(t.id);
+      if (x && ctx.nodes.has(ids.module(t.module))) ctx.edge(ids.module(t.module), "lang.exports", t.id, 1, [ev(t.file, t.line, exportConstruct(x))], { attrs: exportAttrs(x) });
     }
     for (const m of sym.members) {
       const d = m.decl;
@@ -64,6 +77,18 @@ export const syntaxDecls: Classifier<IosFacts> = {
       }
       if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e);
       else ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e);
+      // concurrency: an isolation written on the member or on its extension (a type's own isolation is the type's label)
+      const own = attrNames(d);
+      const parent = d.p >= 0 ? files.get(m.file)?.decls[d.p] : undefined;
+      if ([...own].some((x) => actors.has(x))) isolation(m.id, own, [ev(m.file, d.l, `@${[...own].find((x) => actors.has(x))}`)]);
+      else if (parent?.k === "extension" && (parent.attrs ?? []).some((x) => actors.has(x.n))) isolation(m.id, attrNames(parent), [ev(m.file, parent.l, `member of an @${(parent.attrs ?? []).find((x) => actors.has(x.n))!.n} extension`)]);
+      const nonisolated = (d.mods ?? []).find((x) => /^nonisolated/.test(x));
+      if (nonisolated) ctx.label(m.id, "swift.nonisolated", 1, [ev(m.file, d.l, nonisolated)], /unsafe/.test(nonisolated) ? { attrs: { unsafe: true } } : {});
+      if (d.async) ctx.label(m.id, "swift.async", 1, [ev(m.file, d.l, "async")]);
+      // member-level public interface and Objective-C visibility
+      if (access.swiftMemberObjc(m)) ctx.label(m.id, "swift.objc-exposed", 1, [ev(m.file, d.l, "@objc")]);
+      const x = access.swiftMemberExport(m);
+      if (x && ctx.nodes.has(ids.module(m.module))) ctx.edge(ids.module(m.module), "lang.exports", m.id, 1, [ev(m.file, d.l, exportConstruct(x))], { attrs: exportAttrs(x) });
     }
     for (const [file, f] of files) for (const i of f.imports) {
       const mod = i.m.split(".")[0]!;
@@ -112,13 +137,17 @@ export const objcDecls: Classifier<IosFacts> = {
     for (const t of sym.types) {
       if (t.language !== "objc") continue;
       const e = [ev(t.file, t.line, t.declKind === "protocol" ? "@protocol" : t.declKind === "class" ? "@interface" : t.declKind)];
+      // the module's Objective-C interface: declared in a public header of a framework or library target
+      const x = accessModel(ctx.facts).typeExport(t.id);
+      const mod = ids.module(x?.module ?? t.module);
+      if (x && ctx.nodes.has(mod)) ctx.edge(mod, "lang.exports", t.id, 0.95, [ev(x.file, x.line, exportConstruct(x))], { attrs: exportAttrs(x) });
       ctx.label(t.id, t.declKind === "protocol" ? "objc.protocol" : t.declKind === "enum" ? "objc.enum" : t.declKind === "struct" ? "objc.struct" : "objc.class", 0.95, e);
       ctx.edge(ids.file(t.file), "lang.declares", t.id, 0.95, e);
       t.inherits.forEach((s, i) => {
         const r = sym.resolveName(s.text, undefined, s.file, -1);
         if (!r) return;
         const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-        const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(externalType(s.text)?.kind === "protocol");
+        const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(knownExternal(s.text)?.kind === "protocol");
         ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")]);
       });
     }
@@ -142,7 +171,7 @@ function supertypeKind(owner: TypeSym, idx: number, s: { viaExtension: boolean }
     if (t.declKind === "typealias") return "lang.conforms";
     return undefined;
   }
-  const ext = externalType(parseTypeText(text)?.base ?? text);
+  const ext = knownExternal(parseTypeText(text)?.base ?? text);
   if (ext) return ext.kind === "class" ? (owner.declKind === "class" ? "lang.inherits" : undefined) : "lang.conforms";
   if (owner.declKind !== "class" || s.viaExtension || idx > 0) return "lang.conforms";
   return PROTOCOLISH.test(text) ? "lang.conforms" : "lang.inherits";
@@ -153,6 +182,28 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
   after: ["swift.syntax.decls"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
+    // `extension Alias: P` conforms the aliased project type, as the compiler records it (Realm's `extension Object:
+    // ObservableObject` on `typealias Object = RealmSwiftObject`): PG-097
+    for (const a of sym.types) {
+      if (a.declKind !== "typealias" || !a.inherits.length) continue;
+      for (const { r: tr } of sym.throughAlias({ id: a.id, external: false, confidence: 0.95, via: "syntax" }, a.name)) {
+        const target = tr.external || tr.id === a.id ? undefined : sym.typeById.get(tr.id);
+        if (!target || target.declKind === "typealias") continue;
+        for (const s of a.inherits) {
+          const p = parseTypeText(s.text);
+          const r0 = p && sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
+          if (!r0) continue;
+          for (const { r, text } of sym.throughAlias(r0, s.text)) {
+            if (r.id === target.id || r.id === a.id) continue;
+            const kind = supertypeKind(target, 1, s, r, sym, text);
+            if (!kind) continue;
+            const to = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
+            const known = !r.external || !!knownExternal(parseTypeText(text)?.base ?? text);
+            ctx.edge(target.id, kind, to, known ? Math.min(r.confidence, tr.confidence) : 0.7, [ev(s.file, s.line, "extension inheritance clause", `extension ${a.name} (= ${a.aliasOf}): ${text}`)]);
+          }
+        }
+      }
+    }
     for (const t of sym.types) {
       if (t.language !== "swift") continue;
       let ownIdx = 0;
@@ -160,13 +211,18 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
         const idx = s.viaExtension ? 1 : ownIdx++;
         const p = parseTypeText(s.text);
         if (!p) continue;
-        const r = sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
-        if (!r || r.id === t.id) continue;
-        const kind = supertypeKind(t, idx, s, r, sym, s.text);
-        if (!kind) continue;
-        const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-        const known = !r.external || !!externalType(p.base);
-        ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", s.text)]);
+        const r0 = sym.resolveName(p.base, p.qualifier, s.file, s.decl ?? -1);
+        if (!r0 || r0.id === t.id) continue;
+        // a supertype written through a project typealias is the aliased type (each side of a composition): PG-097
+        for (const { r, text } of sym.throughAlias(r0, s.text)) {
+          if (r.id === t.id) continue;
+          const kind = supertypeKind(t, idx, s, r, sym, text);
+          if (!kind) continue;
+          const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
+          const known = !r.external || !!knownExternal(parseTypeText(text)?.base ?? text);
+          const written = text === s.text ? s.text : `${s.text} = ${text}`;
+          ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", written)]);
+        }
       }
     }
   },
@@ -174,7 +230,9 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
 
 export const indexRelations: Classifier<IosFacts> = {
   id: "swift.index.relations",
-  after: ["swift.syntax.supertypes", "objc.text.decls"],
+  after: ["swift.syntax.supertypes", "objc.text.decls", "objc.index.references"],
+  // its supertype check must not see macro-added conformances: the index records none, so it would deny them (measured: 6 @Observable conformances in icecubes)
+  before: ["swift.macro.expansion"],
   run(ctx: Ctx) {
     const { index, sym } = ctx.facts;
     if (!index) return;
@@ -193,7 +251,8 @@ export const indexRelations: Classifier<IosFacts> = {
           seen.add(`${derived}|${target}`);
         } else if (has(r.roles, ROLE.overrideOf) && has(o.roles, ROLE.definition)) {
           const a = sym.nodeOfUsr(o.usr), b = sym.nodeOfUsr(r.usr);
-          if (a && b && a !== b) ctx.edge(a, "lang.overrides", b, 1, [ev(file, o.line, "index overrideOf relation")], { complete: true });
+          // the compiler records both a superclass override and a protocol witness as overrideOf: the owner of B says which
+          if (a && b && a !== b) ctx.edge(a, sym.isRequirement(b, r.usr) ? "lang.implements-requirement" : "lang.overrides", b, 1, [ev(file, o.line, "index overrideOf relation")], { complete: true });
         }
       }
     }
@@ -212,7 +271,7 @@ export const indexRelations: Classifier<IosFacts> = {
         // baseOf relation (an empty extension of an @objc enum)
         const named = t.inherits.some((s) => (index.byFile.get(s.file) ?? []).some((o) => o.line >= s.line && o.line <= s.line + 6 && o.name === parseTypeText(s.text)?.base && sym.nodeForUsr(o.usr, o.name, o.kind)?.id === fact.object));
         if (named) continue;
-        if (!sym.isProjectType(fact.object) && !externalType(ctx.nodes.get(fact.object)?.name ?? "")) continue;
+        if (!sym.isProjectType(fact.object) && !knownExternal(ctx.nodes.get(fact.object)?.name ?? "")) continue;
         ctx.edge(t.id, fact.type, fact.object, 0.95, [ev(t.file, t.line, "compiler index: no such supertype")], { polarity: "deny", complete: true });
       }
     }
@@ -245,23 +304,41 @@ export function ownerTypeOf(facts: IosFacts, file: string, d: number): TypeSym |
 /** Project supertypes (syntax-resolved), transitively, for inherited member lookup. */
 export function projectSupers(facts: IosFacts, t: TypeSym, depth = 0, out: TypeSym[] = []): TypeSym[] {
   if (depth > 8) return out;
-  for (const s of t.inherits) {
-    const r = facts.sym.resolveTypeText(s.text, s.file, s.decl ?? -1);
-    if (r && !r.external) { const st = facts.sym.typeById.get(r.id); if (st && !out.includes(st)) { out.push(st); projectSupers(facts, st, depth + 1, out); } }
+  // conformances written on an alias's extensions are the aliased type's (PG-097)
+  for (const s of [...t.inherits, ...facts.sym.aliasesOf(t.id).flatMap((a) => a.inherits)]) {
+    const r0 = facts.sym.resolveTypeText(s.text, s.file, s.decl ?? -1);
+    for (const { r } of r0 ? facts.sym.throughAlias(r0, s.text) : []) {
+      if (!r.external) { const st = facts.sym.typeById.get(r.id); if (st && st !== t && !out.includes(st)) { out.push(st); projectSupers(facts, st, depth + 1, out); } }
+    }
   }
   return out;
 }
 
 /** Find a member by name (and argument labels when given) on a type and its project supertypes. */
-export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: string, kinds?: MemberSym["kind"][]): MemberSym | undefined {
-  for (const ty of [t, ...projectSupers(facts, t)]) {
+/** `from`: the file the name is used in; a `private` / `fileprivate` member of another file is not visible there, and
+ *  of same-named members the one declared in that file is meant (two extensions each with a private `setup()`, PG-107). */
+export function findMember(facts: IosFacts, t: TypeSym, name: string, lbl?: string, kinds?: MemberSym["kind"][], from?: string): MemberSym | undefined {
+  // members of `extension Alias` belong to the aliased type: each type is searched with its aliases (PG-097)
+  for (const ty of [t, ...projectSupers(facts, t)].flatMap((x) => [x, ...facts.sym.aliasesOf(x.id)])) {
+    // a private or fileprivate supertype declared in another file is not visible where the receiver's type lives
+    if (ty !== t && ty.file !== t.file && ty.mods.some((m) => m === "private" || m === "fileprivate")) continue;
     let ms = facts.sym.membersNamed(ty.id, name);
     if (kinds) ms = ms.filter((m) => kinds.includes(m.kind));
+    if (from) ms = visibleFrom(ms, from);
     if (lbl !== undefined && ms.length > 1) { const sig = `${name}(${lbl})`; const exact = ms.filter((m) => m.sig === sig); if (exact.length) ms = exact; }
     if (ms.length === 1) return ms[0];
     if (ms.length > 1) return lbl !== undefined ? ms.find((m) => m.sig === `${name}(${lbl})`) : undefined;
   }
   return undefined;
+}
+
+/** Members as a file sees them: none private to another file; the file's own first. */
+export function visibleFrom(ms: MemberSym[], from: string): MemberSym[] {
+  if (!ms.length) return ms;
+  const v = ms.filter((m) => m.file === from || !(m.decl.mods ?? []).some((x) => x === "private" || x === "fileprivate"));
+  if (v.length < 2) return v;
+  const own = v.filter((m) => m.file === from);
+  return own.length ? own : v;
 }
 
 /** The local binding a name means at a line: the latest one before it whose scope still holds the line. */
@@ -281,9 +358,21 @@ export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: str
   if (b) {
     const text = b.cast ?? b.t ?? (b.ctor ? (b.ctorQ ? `${b.ctorQ}.${b.ctor}` : b.ctor) : undefined);
     if (text) { const r = sym.resolveTypeText(text, file, d); if (r && !r.external) return sym.typeById.get(r.id); }
+    // `let vc = Factory.make(...)`: the static member's declared return type (`Self` is the type itself) (PG-108)
+    if (!text && b.ch?.length === 2 && b.ch[0]!.k === "type" && b.ch[0]!.n && b.ch[1]!.k === "call" && b.ch[1]!.n) {
+      const r = sym.resolveName(b.ch[0]!.n, undefined, file, d);
+      const t = r && !r.external ? sym.typeById.get(r.id) : undefined;
+      const m = t ? findMember(facts, t, b.ch[1]!.n, b.ch[1]!.lb ? b.ch[1]!.lb.map((x) => `${x || "_"}:`).join("") : undefined, ["func"], file) : undefined;
+      const ret = m?.decl.ret?.trim();
+      if (t && m && ret) {
+        if (/^Self[?!]?$/.test(ret)) return t;
+        const rt = sym.resolveTypeText(ret, m.file, m.decl.i);
+        if (rt && !rt.external) return sym.typeById.get(rt.id);
+      }
+    }
     // `let x = y` / `if let x = self.y`: the type of what it aliases (looked up where the binding is made)
     if (!text && b.callBase?.startsWith("=") && b.callBase.slice(1) !== name && depth < 4) { const t = typeOfIdent(facts, file, d, b.callBase.slice(1), b.l - 1 >= 0 ? b.l - 1 : b.l, depth + 1); if (t) return t; }
-    if (!text && b.callBase === `=${name}` && depth < 4) { const owner = ownerTypeOf(facts, file, d); const m = owner ? findMember(facts, owner, name, undefined, ["var"]) : undefined; if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); } }
+    if (!text && b.callBase === `=${name}` && depth < 4) { const owner = ownerTypeOf(facts, file, d); const m = owner ? findMember(facts, owner, name, undefined, ["var"], file) : undefined; if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); } }
   }
   // parameter of the member
   const decl = d >= 0 ? f.decls[d] : undefined;
@@ -292,7 +381,7 @@ export function typeOfIdent(facts: IosFacts, file: string, d: number, ident: str
   // property of the enclosing type (or its supertypes)
   const owner = ownerTypeOf(facts, file, d);
   if (owner) {
-    const m = findMember(facts, owner, name, undefined, ["var"]);
+    const m = findMember(facts, owner, name, undefined, ["var"], file);
     if (m) { const r = sym.propertyType(m); if (r && !r.external) return sym.typeById.get(r.id); }
   }
   return undefined;
@@ -303,11 +392,11 @@ export function resolveCall(facts: IosFacts, file: string, r: SRef): MemberSym |
   const { sym } = facts;
   if (r.k === "call") {
     const owner = ownerTypeOf(facts, file, r.d);
-    if (r.q === "super" && owner) { for (const st of projectSupers(facts, owner)) { const m = findMember(facts, st, r.n, r.lbl ?? "", ["func"]); if (m) return m; } return undefined; }
-    if (owner) { const m = findMember(facts, owner, r.n, r.lbl ?? "", ["func"]); if (m) return m; }
+    if (r.q === "super" && owner) { for (const st of projectSupers(facts, owner)) { const m = findMember(facts, st, r.n, r.lbl ?? "", ["func"], file); if (m) return m; } return undefined; }
+    if (owner) { const m = findMember(facts, owner, r.n, r.lbl ?? "", ["func"], file); if (m) return m; }
     if (r.q === "self") return undefined;
     const ctx = sym.ctx(file, r.d);
-    const cands = [...ctx.visible].flatMap((mod) => sym.topLevelFunc(mod, r.n));
+    const cands = visibleFrom([...ctx.visible].flatMap((mod) => sym.topLevelFunc(mod, r.n)), file);
     const exact = cands.filter((m) => m.sig === `${r.n}(${r.lbl ?? ""})`);
     if (exact.length === 1) return exact[0];
     if (cands.length === 1) return cands[0];
@@ -315,12 +404,12 @@ export function resolveCall(facts: IosFacts, file: string, r: SRef): MemberSym |
   }
   if (r.k === "mcall" && r.q && /^[a-z_$][\w]*$/.test(r.q)) {
     const t = typeOfIdent(facts, file, r.d, r.q, r.l);
-    if (t) return findMember(facts, t, r.n, r.lbl ?? "", ["func"]);
+    if (t) return findMember(facts, t, r.n, r.lbl ?? "", ["func"], file);
     return undefined;
   }
   if (r.k === "static" && r.q) {
     const res = sym.resolveName(r.q, undefined, file, r.d);
-    if (res && !res.external) { const t = sym.typeById.get(res.id)!; return findMember(facts, t, r.n, r.lbl ?? "", ["func"]); }
+    if (res && !res.external) { const t = sym.typeById.get(res.id)!; return findMember(facts, t, r.n, r.lbl ?? "", ["func"], file); }
   }
   return undefined;
 }
@@ -413,7 +502,10 @@ export const indexReferences: Classifier<IosFacts> = {
           else { target = node; type = "lang.calls"; }
         } else continue;
         if (!target || target === src) continue;
-        ctx.edge(src, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index occurrence", o.name)], { complete: true });
+        // a dynamically dispatched call (an overridable method, a protocol requirement): the index names the declaration
+        // the receiver's static type resolves to; the implementation that runs may be an override or a conformance
+        const dyn = type === "lang.calls" && has(o.roles, ROLE.dynamic);
+        ctx.edge(src, type, target, 1, [ev(file, { l: o.line, c: o.col }, dyn ? "index occurrence (dynamic dispatch)" : "index occurrence", o.name)], { complete: true, ...(dyn ? { basis: "inference" as const, attrs: { dispatch: "dynamic" } } : {}) });
         affirmed.add(factKey({ kind: "edge", subject: src, type, object: target }));
       }
     }

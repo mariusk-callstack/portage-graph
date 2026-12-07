@@ -1,7 +1,11 @@
 // Calibration: a classifier's stated confidence is replaced by the accuracy measured for that (classifier, fact type)
 // cell, when a measurement exists. Uncalibrated scores are kept as-is but flagged: they are rankings, not
-// probabilities. Values below come from research measurements (cited) and from this library's own evaluation runs
+// probabilities. Values come from research measurements (cited) and from this library's own evaluation runs
 // (eval/RESULTS.md); each carries its source so it can be re-measured.
+//
+// The table is per pack: a platform pack brings the cells of its own classifiers (`PlatformPack.calibration`, e.g.
+// src/ios/calibration.ts) and the registry adds them here when it registers the pack. Only the cells of shared
+// classifiers live in this file.
 
 export interface CalibrationCell {
   classifier: string;
@@ -12,24 +16,38 @@ export interface CalibrationCell {
   source: string;
 }
 
-export const CALIBRATION: CalibrationCell[] = [
-  // Discovery round 2 (§15): syntax edges checked against the compiler index on 4 apps.
-  { classifier: "swift.syntax.references", fact: "lang.references", accuracy: 0.945, n: 4000, source: "discovery-2 §15: syntax 'references' at 0.8 right 94.5% vs index" },
-  { classifier: "swift.syntax.references", fact: "lang.instantiates", accuracy: 0.95, n: 1500, source: "discovery-2 §15 (constructions resolve like references)" },
-  { classifier: "ios.swiftui.composition", fact: "ios.swiftui.body-child", accuracy: 0.996, n: 1200, source: "discovery-2 §15: 'renders' at 0.8 right 99.6% vs index" },
-  { classifier: "ios.swiftui.state", fact: "ios.swiftui.reads-environment-object", accuracy: 1.0, n: 200, source: "discovery-2 §15: 'injects' 100%" },
-  // Discovery round 3 §5: on large apps an edge only syntax found is right ~9 in 10.
-  { classifier: "swift.syntax.references", fact: "lang.calls", accuracy: 0.9, n: 30000, source: "discovery-3 §5: syntax-only edges 6–10% invented on large apps" },
-  // Round 2 votes (proposed model classifier).
-  { classifier: "model.roles", fact: "*unanimous", accuracy: 0.9, n: 512, source: "discovery-2 §6: unanimous votes right 91–95%" },
-  { classifier: "model.roles", fact: "*majority", accuracy: 0.45, n: 512, source: "discovery-2 §6: majority votes right 39–51%" },
-];
+/** Every registered cell: the shared ones below, then each registered pack's. */
+export const CALIBRATION: CalibrationCell[] = [];
 
-const byKey = new Map(CALIBRATION.map((c) => [`${c.classifier}|${c.fact}`, c]));
+const byKey = new Map<string, CalibrationCell>();
+
+/** Add measured cells (a pack's, when it is registered). A cell declared twice is an error: one measurement per cell. */
+export function registerCalibration(cells: readonly CalibrationCell[]): void {
+  const key = (c: CalibrationCell) => `${c.classifier}|${c.fact}`;
+  const keys = cells.map(key);
+  const twice = keys.find((k, i) => byKey.has(k) || keys.indexOf(k) !== i);
+  if (twice) throw new Error(`calibration cell ${twice} is declared twice`);
+  for (const c of cells) { byKey.set(key(c), c); CALIBRATION.push(c); }
+}
+
+registerCalibration([
+  // Precision audit, 2026-12-01 (eval/audit.py, seed 20261201, corpus run at 8bb21d5~): two model judges, Cohen's
+  // kappa 0.79 over 211 items; the only (classifier, fact) cell with n >= 50. Stated confidence averaged 0.80 against
+  // 0.92 observed (ECE 0.17): the unified screen label was under-confident.
+  { classifier: "unify.labels", fact: "app.screen", accuracy: 0.917, n: 60, source: "precision audit 2026-12-01: 55/60 judged right, 95% CI [0.82, 0.96]" },
+  // Round 2 votes (model.roles, shared by every platform).
+  // Model role votes: only unanimous votes are emitted (majority votes were right 39–51% and stay in the cache), so one
+  // cell covers every role the classifier emits ("*" = any fact of that classifier).
+  // Measured on this pipeline (PG-094, prompt roles@3, Apex with reasoning_effort none): a fresh seeded sample of 80 of
+  // the 230 roles added on the three evaluation apps, two model judges (kappa 0.57), 73/80 right by both [0.83, 0.96];
+  // research measured 91–95% for unanimous votes (discovery-2 §6, n=512).
+  { classifier: "model.roles", fact: "*", accuracy: 0.91, n: 80, source: "PG-094 precision audit 2026-12-03: 73/80 judged right by both judges, 95% CI [0.83, 0.96]; discovery-2 §6: unanimous votes right 91–95% (majority 39–51%, never emitted)" },
+  { classifier: "ios.model.navigation", fact: "*", accuracy: 0.95, n: 59, source: "PG-096 precision audit 2026-12-03: every unanimous answer the Discovery 7 build emits (59) judged by two judges (Opus, Sonnet): 58/59 right by both (95% Wilson CI [0.91, 1.0]; 0.95 used); the one miss names a storyboard sibling when the container's root is not a candidate. nav@2 had 68/80 before the container, value-link and dialog rules" },
+]);
 
 /** The calibrated confidence for a claim, and whether it is calibrated. */
 export function calibrate(classifier: string, fact: string, stated: number): { p: number; calibrated: boolean } {
-  const cell = byKey.get(`${classifier}|${fact}`);
+  const cell = byKey.get(`${classifier}|${fact}`) ?? byKey.get(`${classifier}|*`);
   if (cell) return { p: Math.min(cell.accuracy, 0.99), calibrated: true };
   return { p: stated, calibrated: false };
 }

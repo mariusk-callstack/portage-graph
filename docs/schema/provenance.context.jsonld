@@ -1,0 +1,103 @@
+{
+ "@context": {
+  "@version": 1.1,
+  "pg": "https://portage.dev/ontology#",
+  "prov": "http://www.w3.org/ns/prov#",
+  "xsd": "http://www.w3.org/2001/XMLSchema#",
+  "@base": "https://portage.dev/claim/",
+  "id": "pg:id",
+  "c": {
+   "@id": "pg:claim",
+   "@context": {
+    "@vocab": "https://portage.dev/classifier#",
+    "classifier": {
+     "@id": "prov:wasAttributedTo",
+     "@type": "@vocab"
+    },
+    "derivedFrom": {
+     "@id": "prov:wasDerivedFrom",
+     "@type": "@id"
+    },
+    "evidence": {
+     "@id": "prov:used",
+     "@container": "@set"
+    },
+    "confidence": {
+     "@id": "pg:confidence",
+     "@type": "xsd:decimal"
+    },
+    "polarity": "pg:polarity",
+    "fact": "pg:fact"
+   }
+  },
+  "n": {
+   "@id": "pg:node",
+   "@context": {
+    "labels": {
+     "@id": "pg:finding",
+     "@container": "@set",
+     "@context": {
+      "@vocab": "https://portage.dev/classifier#",
+      "claims": {
+       "@id": "prov:wasDerivedFrom",
+       "@type": "@id",
+       "@container": "@set"
+      },
+      "classifiers": {
+       "@id": "prov:wasAttributedTo",
+       "@type": "@vocab",
+       "@container": "@set"
+      },
+      "status": "pg:status",
+      "confidence": {
+       "@id": "pg:confidence",
+       "@type": "xsd:decimal"
+      }
+     }
+    }
+   }
+  },
+  "e": {
+   "@id": "pg:edge",
+   "@context": {
+    "@vocab": "https://portage.dev/classifier#",
+    "claims": {
+     "@id": "prov:wasDerivedFrom",
+     "@type": "@id",
+     "@container": "@set"
+    },
+    "classifiers": {
+     "@id": "prov:wasAttributedTo",
+     "@type": "@vocab",
+     "@container": "@set"
+    },
+    "evidence": {
+     "@id": "prov:used",
+     "@container": "@set"
+    },
+    "status": "pg:status",
+    "confidence": {
+     "@id": "pg:confidence",
+     "@type": "xsd:decimal"
+    },
+    "source": {
+     "@id": "pg:subject",
+     "@type": "@id"
+    },
+    "target": {
+     "@id": "pg:object",
+     "@type": "@id"
+    }
+   }
+  },
+  "h": {
+   "@id": "pg:snapshot",
+   "@context": {
+    "createdAt": {
+     "@id": "prov:generatedAtTime",
+     "@type": "xsd:dateTime"
+    }
+   }
+  }
+ }
+}

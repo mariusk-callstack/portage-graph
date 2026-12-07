@@ -1,16 +1,18 @@
-// indexstore-extract v2 — reads the compiler's index store (written by a normal Xcode / SwiftPM build) and streams
+// indexstore-extract v3 — reads the compiler's index store (written by a normal Xcode / SwiftPM build) and streams
 // every symbol occurrence in the requested files: USR, kind, roles, position, relations. NDJSON, one line per file.
 //
-// usage: indexstore-extract <DataStore dir> <root>  < absolute file paths on stdin
+// usage: indexstore-extract <DataStore dir> <root> [--count]  < absolute file paths on stdin
+//   --count: only the number of occurrences per file ({"file":…,"count":n}), for `prepare` to measure coverage
 import Foundation
 import IndexStoreDB
 
-struct Rel: Encodable { var usr: String; var name: String; var kind: String; var roles: UInt64 }
-struct Occ: Encodable {
+struct Rel: Encodable, Hashable { var usr: String; var name: String; var kind: String; var roles: UInt64 }
+struct Occ: Encodable, Hashable {
   var usr: String; var name: String; var kind: String; var roles: UInt64
   var line: Int; var col: Int; var module: String; var system: Bool; var rels: [Rel]
 }
 struct FileOut: Encodable { var file: String; var occurrences: [Occ] }
+struct FileCount: Encodable { var file: String; var count: Int }
 
 let args = Array(CommandLine.arguments.dropFirst())
 let lib = try IndexStoreLibrary(dylibPath:
@@ -23,6 +25,7 @@ db.pollForUnitChangesAndWait(isInitialScan: true)
 defer { try? FileManager.default.removeItem(atPath: dbPath) }
 
 let root = args[1]
+let countOnly = args.dropFirst(2).contains("--count")
 var files: [String] = []
 while let l = readLine() { if !l.isEmpty { files.append(l) } }
 let stdout = FileHandle.standardOutput
@@ -42,14 +45,17 @@ while start < files.count {
   DispatchQueue.concurrentPerform(iterations: part.count) { i in
     autoreleasepool {
       let f = part[i]
+      // a file compiled more than once (two targets, two schemes, a header in several modules) has one record per
+      // distinct compile, and the store returns the occurrences of all of them: identical ones are kept once
+      var seen = Set<Occ>()
       let occs = db.symbolOccurrences(inFilePath: f).map { o in
         Occ(usr: o.symbol.usr, name: o.symbol.name, kind: "\(o.symbol.kind)", roles: o.roles.rawValue & 0xFFFFFFFF,
             line: o.location.line, col: o.location.utf8Column, module: o.location.moduleName, system: o.location.isSystem,
             rels: o.relations.map { Rel(usr: $0.symbol.usr, name: $0.symbol.name, kind: "\($0.symbol.kind)", roles: $0.roles.rawValue & 0xFFFFFFFF) })
-      }
+      }.filter { seen.insert($0).inserted }
       let rel = f.hasPrefix(root + "/") ? String(f.dropFirst(root.count + 1)) : f
       let enc = JSONEncoder(); enc.outputFormatting = [.sortedKeys]
-      var line = try! enc.encode(FileOut(file: rel, occurrences: occs))
+      var line = countOnly ? try! enc.encode(FileCount(file: rel, count: occs.count)) : try! enc.encode(FileOut(file: rel, occurrences: occs))
       line.append(0x0A)
       slots.set(i, line)
     }

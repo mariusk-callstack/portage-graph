@@ -8,7 +8,17 @@
 // it reads its base's facts and adds labels to its base's nodes, and has no extractor of its own.
 import type { Classifier, ClassifierContext, OccurrenceLookup } from "../classifiers/contract.js";
 import type { NodeRegistry } from "../model/nodes.js";
+import type { PlatformOntology } from "../ontology/index.js";
 import type { PlatformId, UnificationRule } from "../ontology/types.js";
+import type { CalibrationCell } from "../reconcile/calibration.js";
+
+/**
+ * Build options a pack reads, beside the shared ones (BuildOptions). Empty here: each pack adds its own by augmenting
+ * this interface from its own module (`declare module "../platform/pack.js" { interface PackOptions { … } }`, see
+ * src/ios/pack.ts), so shared code never imports a platform's option types.
+ */
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type
+export interface PackOptions {}
 
 export interface PackDetection {
   pack: PlatformId;
@@ -40,6 +50,31 @@ export interface PlatformPack<F = any, C = any> {
   name: string;
   /** Packs whose facts this one reads (they are activated with it and run first). */
   extends?: PlatformId[];
+  /**
+   * The languages its nodes are written in (`GraphNode.language`: swift, objc; kotlin, typescript). A build accepts a
+   * node's language only when an active pack declares it. An extension reads its base's nodes and may declare none.
+   */
+  languages: string[];
+  /**
+   * Namespaces of its structural vocabulary (declarations, language facts, build wiring: iOS swift, objc), beside the
+   * core fs, lang and build. Shared code reads them where structure is treated apart (the review queue skips it).
+   */
+  structure?: string[];
+  /** Files (workspace-relative paths) whose change makes a running server's graph stale; default: any file. */
+  watches?: RegExp;
+  /**
+   * How agents meet this platform's vocabulary: example written labels and the namespaces of its labels (used in the
+   * MCP server's tool descriptions), and its labels for things static analysis could not settle (the unknowns tool):
+   * `dynamic` a reference resolved by a run-time name, `unresolved` a symbol declared outside the workspace.
+   */
+  agentVocabulary?: { examples: string[]; namespaces: string[]; dynamic?: string[]; unresolved?: string[] };
+  /** Measured accuracy of its own classifiers per fact type (see reconcile/calibration.ts); each cell names one of them. */
+  calibration?: CalibrationCell[];
+  /**
+   * Its vocabulary, when it is not built into src/ontology (iOS's is): concepts, relationships, unification rules and
+   * classifier catalog entries, all of this platform's scope. registerPack adds them to the ontology.
+   */
+  ontology?: PlatformOntology;
   /** Is this platform present in the workspace? */
   detect(root: string): PackDetection | undefined;
   /** Read the workspace into facts, adding its nodes to the shared registry. An extension omits it. */
@@ -48,6 +83,9 @@ export interface PlatformPack<F = any, C = any> {
   classifiers: Classifier<F>[];
   /** Control-flow facts for evidence sites in this pack's files. */
   occurrence?(facts: F): OccurrenceLookup;
+  /** The completeness conditions its catalog entries name (ClassifierSpec.completeFor): each says whether one evidence
+   *  site satisfies it, or undefined when the site is not this pack's to judge. */
+  completeness?(facts: F): Record<string, (file: string, line?: number) => boolean | undefined>;
   unify?: UnifyHooks<F>;
   /** Labels and relationships of this platform whose disputes are worth escalating. */
   important?: string[];
@@ -68,5 +106,5 @@ export interface PrepareOutcome { ok: boolean; /** usable facts even when not ok
 
 /** A pack's classifier, bound to the facts it reads (the store and nodes are shared by all packs). */
 export function bindFacts<F>(c: Classifier<F>, facts: F): Classifier<unknown> {
-  return { id: c.id, ...(c.after ? { after: c.after } : {}), run: (ctx) => c.run({ ...(ctx as ClassifierContext<F>), facts }) };
+  return { id: c.id, ...(c.after ? { after: c.after } : {}), ...(c.before ? { before: c.before } : {}), run: (ctx) => c.run({ ...(ctx as ClassifierContext<F>), facts }) };
 }

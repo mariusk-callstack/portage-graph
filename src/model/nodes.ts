@@ -3,7 +3,10 @@
 // Identity (measured in discovery 2 over 600 emitron commits: path-based ids churn on every file move, positions churn
 // on every edit): SCIP-style module-qualified names plus a kind descriptor. Positions are evidence, never identity.
 // Disambiguators only where two declarations would otherwise collide: parameter types for overloads that share name
-// and argument labels (`[Int]`), then a file suffix (private types or members with one name in one module).
+// and argument labels (`[Int]`), then a file suffix (private types or members with one name in one module). With a
+// compiler index, its USR decides what is one symbol: one USR is one member whatever the spelling, and symbols in one
+// file the spelling cannot tell apart get `{static}`, `{extension}`, `{->Ret}` or their generic / where clauses (Objective-C: `+name` for a class
+// method beside an instance method with the same selector). The USR is kept as a secondary key (`usr`).
 //   type        t:Module/Outer.Inner
 //   function    f:Module/Outer.Inner#name(label:label:)      free function: f:Module/name(label:)
 //               f:Module/Outer.Inner#name(_:)[Int]           overload told apart by parameter types
@@ -13,8 +16,10 @@
 //   target      target:<project path>#Name     module  module:Name     project project:<path>
 //   external    x:Module/Name (framework type)  xm:Module (external module)
 //   resource    r:<file>#<id>  (storyboard scene, xib object, asset, localized key, Core Data entity)
+//   foreign     xw:<workspace>:<id>   node <id> of another workspace, as this one refers to it (cross-platform edges)
 // Ids are workspace-local; `<workspace>:<id>` (graph/snapshot.ts globalId, header.workspace) is unique across
-// workspaces. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
+// workspaces. A foreign node is `xw:` + the global id it stands for, so merging graphs by global id joins it to the
+// real node; workspace names that contain ":" cannot be referred to. A platform that routes by file (Expo) may anchor its own ids on paths in its pack.
 // Node attributes are namespaced enrichment (`build.productType`, `fs.table`, `ib.customClass`, `swift.macro`).
 // Classifications are labels (graph/workspace-graph.ts): each with confidence, status, basis, provenance and the ids of
 // the claims behind it in claims.ndjson (analyzer, sites, confidence).
@@ -31,17 +36,31 @@ export interface GraphNode {
   file?: string;
   line?: number;
   endLine?: number;
-  language?: "swift" | "objc";
+  /** Source language, one a platform pack declares (`PlatformPack.languages`: swift, objc; kotlin, typescript). */
+  language?: string;
   /** Declaration kind for types/functions (class, struct, enum, protocol, actor, typealias, method, init, ...). */
   declKind?: string;
+  /**
+   * The compiler's USR, when the index resolved the declaration: a secondary key (the readable id stays primary, as in
+   * SCIP). Module-free where the USR starts with its module (`s:13OptionsPickerC`, `c:@objc(cs)Foo`), so one
+   * declaration compiled into two targets, or moved to another target, keeps it; Objective-C and C USRs as clang gives
+   * them. Unique together with `module`. Deltas use it to tell a rename or move from a removal plus an addition.
+   */
+  usr?: string;
   attrs?: Record<string, unknown>;
 }
 
 export class NodeRegistry {
   private map = new Map<string, GraphNode>();
+  /** `languages`: the ones a node may be written in (a build passes its active packs'); any well-formed one when omitted. */
+  constructor(private readonly opts: { languages?: ReadonlySet<string> } = {}) {}
   add(n: GraphNode): GraphNode {
     const existing = this.map.get(n.id);
-    if (!existing) { const v = GraphNodeSchema.safeParse(n); if (!v.success) throw new Error(`invalid node ${n.id}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`); }
+    if (!existing) {
+      const v = GraphNodeSchema.safeParse(n);
+      if (!v.success) throw new Error(`invalid node ${n.id}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+      if (n.language && this.opts.languages && !this.opts.languages.has(n.language)) throw new Error(`invalid node ${n.id}: language ${n.language} is not declared by an active platform pack (${[...this.opts.languages].join(", ") || "none"})`);
+    }
     if (existing) {
       // first declaration wins identity fields; attributes merge
       if (n.attrs) existing.attrs = { ...n.attrs, ...existing.attrs };
@@ -71,4 +90,5 @@ export const ids = {
   externalModule: (name: string) => `xm:${name}`,
   resource: (file: string, id: string) => `r:${file}#${id}`,
   workspace: () => "workspace:.",
+  foreign: (workspace: string, id: string) => `xw:${workspace}:${id}`,
 };

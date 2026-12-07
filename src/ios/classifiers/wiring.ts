@@ -2,12 +2,14 @@
 // I/O facilities (the network, databases, key-value stores, the keychain, the file system) a type uses directly.
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import type { Finding } from "../../model/claims.js";
+import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType } from "../frameworks.js";
-import type { Resolution } from "../symbols.js";
+import type { Resolution, SymbolTable } from "../symbols.js";
 import { findMember, localBinding, ownerTypeOf, typeOfIdent, wrappersOf } from "./language.js";
 import { ev } from "./structure.js";
-import { objcReceiverCalls, objcSelectorsByOwner } from "./objc-index.js";
+import { objcReceiverCalls, objcSelectorsByOwner, swiftNameOf } from "./objc-index.js";
+import { has, ROLE, type IOcc } from "../index/indexstore.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 
@@ -16,7 +18,7 @@ const WIRING = /^(delegate|dataSource|searchResultsUpdater|\w+Delegate|\w+DataSo
 const INHERITED: Record<string, string> = { tableView: "UITableView", collectionView: "UICollectionView", navigationController: "UINavigationController", tabBarController: "UITabBarController", splitViewController: "UISplitViewController", searchBar: "UISearchBar", webView: "WKWebView", popoverPresentationController: "UIPopoverPresentationController", presentationController: "UIPresentationController", sheetPresentationController: "UISheetPresentationController", view: "UIView", window: "UIWindow", scrollView: "UIScrollView", textView: "UITextView", textField: "UITextField", pageViewController: "UIPageViewController" };
 
 /** The type an expression (`tableView`, `self.searchController.searchBar`, `cell.field`) has; Apple types included. */
-function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number): Resolution | undefined {
+export function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number): Resolution | undefined {
   const facts = ctx.facts;
   const { sym } = facts;
   // a shared instance: `UNUserNotificationCenter.current()`, `WCSession.default`, `CLLocationManager.shared`
@@ -34,7 +36,7 @@ function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number)
   if (!cur && !b) { const p = f.decls[d]?.params?.find((x) => x.n === first); if (p?.t) cur = sym.resolveTypeText(p.t, file, d); }
   if (!cur && !b) {
     const o = ownerTypeOf(facts, file, d);
-    const m = o ? findMember(facts, o, first, undefined, ["var"]) : undefined;
+    const m = o ? findMember(facts, o, first, undefined, ["var"], file) : undefined;
     if (m) cur = sym.propertyType(m);
     else if (o && INHERITED[first] && ctx.hasLabel(o.id, "ios.uikit.view-controller")) cur = sym.resolveTypeText(INHERITED[first]!, file, d);
   }
@@ -47,18 +49,78 @@ function exprType(ctx: Ctx, file: string, d: number, expr: string, line: number)
     if (cur.external) { cur = INHERITED[p] ? sym.resolveTypeText(INHERITED[p]!, file, d) : undefined; continue; }
     const t = sym.typeById.get(cur.id);
     const m = t ? findMember(facts, t, p, undefined, ["var"]) : undefined;
-    cur = m ? sym.propertyType(m) : undefined;
+    // a UIKit property the project type inherits (`navController.popoverPresentationController` on a UINavigationController subclass)
+    cur = m ? sym.propertyType(m) : INHERITED[p] && t?.declKind === "class" ? sym.resolveTypeText(INHERITED[p]!, file, d) : undefined;
   }
   return cur;
 }
 
+const OBJC_PROP_USR = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)\((?:py|im)\)/;
+
+/**
+ * Whose delegate property a wiring site sets, from the compiler index: the occurrence of the property (`delegate`, or
+ * the `setDelegate:` message in Objective-C) on the site's line names the receiver's static type (`receivedBy`) and
+ * the type that declares the property (its USR). Resolves receivers the syntax cannot type (`$0`, a local returned by a
+ * call, an instance variable declared in another file).
+ */
+export function indexWiring(sym: SymbolTable, occs: IOcc[], line: number, prop: string, fromCol: number, objcOwner: Map<string, string>): { receiver?: Resolution; declarer?: Resolution } | undefined {
+  const setter = `set${prop[0]!.toUpperCase()}${prop.slice(1)}:`;
+  const o = occs.find((x) => x.line === line && x.col >= fromCol && !has(x.roles, ROLE.implicit) && ((x.kind === "instanceProperty" && x.name === prop) || (x.kind === "instanceMethod" && x.name === setter)));
+  if (!o) return undefined;
+  const rel = o.rels.find((r) => has(r.roles, ROLE.receivedBy));
+  const receiver = rel ? sym.nodeForUsr(rel.usr, swiftNameOf(rel.name), rel.kind) : undefined;
+  let declarer: Resolution | undefined;
+  const own = sym.nodeOfUsr(o.usr);
+  const owner = own ? sym.memberById.get(own)?.owner ?? objcOwner.get(own) : undefined;
+  if (owner) declarer = { id: owner, external: false, confidence: 1, via: "index" };
+  else {
+    const m = OBJC_PROP_USR.exec(o.usr);
+    if (m) declarer = sym.nodeForUsr(`c:objc(${m[1]})${m[2]}`, swiftNameOf(m[2]!), m[1] === "pl" ? "protocol" : "class");
+  }
+  return { ...(receiver ? { receiver } : {}), ...(declarer ? { declarer } : {}) };
+}
+
 export const delegateWiring: Classifier<IosFacts> = {
   id: "ios.delegate.wiring",
-  after: ["swift.syntax.decls", "ios.rule.framework-supertypes", "swift.index.relations"],
+  after: ["swift.syntax.decls", "ios.rule.framework-supertypes", "swift.index.relations", "swift.syntax.supertypes", "objc.text.decls"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
     const node = (r: Resolution) => (r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id);
+    const objcOwner = new Map<string, string>();
+    for (const m of sym.objcMembers) if (m.owner) objcOwner.set(m.id, m.owner);
+    const ix = (file: string, line: number, prop: string, col: number) => {
+      const occs = facts.index?.byFile.get(file) ?? facts.index?.objcByFile.get(file);
+      return occs ? indexWiring(sym, occs, line, prop, col, objcOwner) : undefined;
+    };
+    // a type made its own delegate (`self.delegate = self` in a UITextField subclass): the object is the type itself, and
+    // what calls it back is the class that declares the property, its nearest superclass that does (an SDK class
+    // declares it if no project superclass does)
+    const declaringSuper = (id: string, prop: string): Resolution | undefined => {
+      const declares = (t: string) => !!sym.typeById.get(t)?.members.some((m) => m.name === prop) || sym.objcMembers.some((m) => m.owner === t && m.name === prop);
+      if (declares(id)) return undefined; // its own property: nothing else calls it back through it
+      let cur = id;
+      for (let i = 0; i < 8; i++) {
+        const sup = ctx.edges("lang.inherits", { from: cur }).map((f) => (f.fact as { object: string }).object)[0];
+        if (!sup) return undefined;
+        const t = sym.typeById.get(sup);
+        if (!t) return ctx.nodes.get(sup)?.kind === "external" ? { id: sup, external: true, confidence: 0.9, via: "syntax" } : undefined;
+        if (declares(sup)) return { id: sup, external: false, confidence: 0.9, via: "syntax" };
+        cur = sup;
+      }
+      return undefined;
+    };
+    // the object whose delegate `del` becomes, when the syntax gave none or gave `del` itself
+    const viaIndex = (del: string, file: string, line: number, prop: string, col: number, selfObject: boolean): Resolution | undefined => {
+      const r = ix(file, line, prop, col);
+      if (r?.receiver && r.receiver.id !== del) return r.receiver;
+      // no receiver recorded (a Swift property of a Swift type), or the receiver is `del` itself: the declaring class
+      if (r?.declarer && r.declarer.id !== del) return r.declarer;
+      // without index data for the file, the supertypes: an indexed file that records no such property names none
+      const indexed = !!(facts.index?.byFile.get(file)?.length || facts.index?.objcByFile.get(file)?.length);
+      if (r?.receiver?.id === del || (selfObject && !indexed)) return declaringSuper(del, prop);
+      return undefined;
+    };
     // 1. Swift assignments `x.delegate = y`
     for (const [file, f] of facts.files) for (const s of f.sites) {
       if (!s.callee.startsWith("=") || !WIRING.test(s.callee.slice(1))) continue;
@@ -75,7 +137,10 @@ export const delegateWiring: Classifier<IosFacts> = {
       else if (a.ident) del = typeOfIdent(facts, file, s.d, a.ident, s.l)?.id;
       if (!del) continue;
       // whose delegate it is: the receiver expression, or the owner itself (`delegate = other`)
-      const recv = s.base && s.base !== "self" ? exprType(ctx, file, s.d, s.base, s.l) : { id: owner.id, external: false, confidence: 1, via: "syntax" as const };
+      let recv = s.base && s.base !== "self" ? exprType(ctx, file, s.d, s.base, s.l) : { id: owner.id, external: false, confidence: 1, via: "syntax" as const };
+      // `delegate = self` on a local of that name is no wiring of `self`; a value typed only by a protocol (`vc.delegate = delegate`)
+      // names no type that is called back
+      if ((!recv || recv.id === del) && !(!s.base && localBinding(f, s.d, prop, s.l)) && sym.typeById.get(del)?.declKind !== "protocol") recv = viaIndex(del, file, s.l, prop, s.c, recv?.id === del && s.base === "self");
       if (!recv || recv.id === del) continue;
       ctx.edge(del, "ios.uikit.delegate-wired", node(recv), recv.external ? 0.88 : 0.9, [ev(file, s, `${s.base ? `${s.base}.` : ""}${prop} = ${text}`, ctx.nodes.get(del)?.name)],
         { basis: "fact", attrs: { property: prop, ...(del !== owner.id ? { setter: owner.id } : {}) } });
@@ -85,11 +150,12 @@ export const delegateWiring: Classifier<IosFacts> = {
     for (const t of sym.types) if (t.language === "objc" && t.declKind === "class" && !objcClass.has(t.name)) objcClass.set(t.name, t.id);
     for (const s of facts.objcDelegates ?? []) {
       const del = objcClass.get(s.owner);
-      if (!del || !s.objectType) continue;
-      const proj = objcClass.get(s.objectType);
+      if (!del) continue;
+      const proj = s.objectType ? objcClass.get(s.objectType) : undefined;
       let recv: string | undefined;
       if (proj) recv = proj;
-      else if (!/^(id|NSObject)$/.test(s.objectType)) recv = ensureExternal(ctx.nodes, sym, sym.externalId(s.objectType)); // an SDK or package class
+      else if (s.objectType && !/^(id|NSObject)$/.test(s.objectType)) recv = ensureExternal(ctx.nodes, sym, sym.externalId(s.objectType)); // an SDK or package class
+      if (!recv || recv === del) { const r = viaIndex(del, s.file, s.line, s.property, 0, s.object === "self"); recv = r ? node(r) : undefined; }
       if (!recv || recv === del) continue;
       ctx.edge(del, "ios.uikit.delegate-wired", recv, 0.85, [ev(s.file, s.line, `${s.object}.${s.property} = self`, s.owner)], { basis: "fact", attrs: { property: s.property, language: "objc" } });
     }
@@ -117,12 +183,14 @@ const VENDORED = /^(FMDatabase(Queue|Pool)?|AFHTTPSessionManager|AFURLSessionMan
 
 export const ioFacilities: Classifier<IosFacts> = {
   id: "ios.io.facilities",
-  after: ["swift.index.references", "objc.index.references", "swift.syntax.references", "swift.syntax.decls"],
+  after: ["swift.index.references", "objc.index.references", "swift.syntax.references", "swift.syntax.decls", "swift.dynamic-references"],
   run(ctx: Ctx) {
     const facts = ctx.facts;
     const { sym } = facts;
     // code outside any project type (top-level Swift, an Objective-C category on a class the project does not declare) is its file
-    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? m.owner ?? (ctx.nodes.get(id)?.kind === "function" ? id : undefined) : sym.isProjectType(id) || id.startsWith("file:") ? id : undefined; };
+    // (a computed property of an extension on an SDK type, `extension URL { static var logsDirectory … }`, has no project
+    // owner either, and the relationship's domain has no property: its file is the source, PG-104)
+    const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); const k = ctx.nodes.get(id)?.kind; return m ? m.owner ?? (k === "function" ? id : k === "property" && m.file ? ids.file(m.file) : undefined) : sym.isProjectType(id) || id.startsWith("file:") ? id : undefined; };
     const facility = (name: string): [string, string] | undefined =>
       DATA_API.api.has(name) ? ["ios.io.network", "network"] : DATA_API.database.has(name) ? ["ios.io.database", "database"] : KEYCHAIN.has(name) ? ["ios.io.keychain", "keychain"] : DATA_API.keyValue.has(name) ? ["ios.io.key-value", "key-value"] : DATA_API.file.has(name) ? ["ios.io.file", "file"] : undefined;
     // calls each source makes (for read / write), by method name

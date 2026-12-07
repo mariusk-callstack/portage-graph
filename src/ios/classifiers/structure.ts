@@ -6,8 +6,10 @@ import type { Classifier, ClassifierContext } from "../../classifiers/contract.j
 import type { Evidence } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import type { IosFacts } from "../extract.js";
+import type { GeneratedSource } from "../generated.js";
 import { ensureExternal } from "../extract.js";
 import { isAppleModule } from "../frameworks.js";
+import { fileTargetIds } from "../project/project.js";
 
 type Ctx = ClassifierContext<IosFacts>;
 /** Evidence at a line, or at a syntax position (a reference or call site: line and column, so a site inside a partly conditional line is placed exactly). */
@@ -56,7 +58,17 @@ export const fsFiles: Classifier<IosFacts> = {
 export const fsGenerated: Classifier<IosFacts> = {
   id: "ios.fs.generated",
   run(ctx: Ctx) {
-    for (const f of ctx.facts.generatedFiles) ctx.label(ids.file(f), "fs.generated", 0.9, [ev(f, 1, "generator marker or generated path")]);
+    const { generatedFiles, sym } = ctx.facts;
+    const attrs = (g: GeneratedSource) => ({ generator: g.generator, how: g.how });
+    for (const [f, g] of generatedFiles) {
+      if (!ctx.nodes.has(ids.file(f))) continue;
+      ctx.label(ids.file(f), "fs.generated", g.how === "path" ? 0.85 : 0.95, [ev(f, 1, g.how === "header" ? "generator header" : g.how === "build-phase" ? "output of a generator build phase" : "generated file name or folder", g.marker)], { attrs: attrs(g) });
+    }
+    // a type whose declaration is generated is the generator's (extensions written by hand do not change that)
+    for (const t of sym.types) {
+      const g = generatedFiles.get(t.file);
+      if (g && ctx.nodes.has(t.id)) ctx.label(t.id, "fs.generated", g.how === "path" ? 0.85 : 0.95, [ev(t.file, t.line, `declared in generated source (${g.generator})`, g.marker)], { attrs: attrs(g) });
+    }
   },
 };
 
@@ -149,21 +161,36 @@ export const manifestSwiftpm: Classifier<IosFacts> = { id: "ios.manifest.swiftpm
 
 export const manifestPlist: Classifier<IosFacts> = {
   id: "ios.manifest.plist",
-  after: ["swift.syntax.decls"],
+  after: ["swift.syntax.decls", "ios.rule.framework-supertypes"],
   run(ctx: Ctx) {
     const { project, sym } = ctx.facts;
+    // which targets compile anything at all (a target the project reader saw no files for may still name its classes)
+    const withFiles = new Set<string>();
+    for (const ts of project.fileTargets.values()) for (const id of ts) withFiles.add(id);
     for (const t of project.targets) {
       const e = [ev(t.infoPlist, undefined, "Info.plist")];
+      // a test bundle sharing its app's Info.plist does not start with the app's scene delegate or storyboard
+      const testBundle = /unit-test|ui-testing/.test(t.productType);
       for (const [cls, construct] of [[t.principalClass, "NSExtensionPrincipalClass"], [t.sceneDelegateClass, "UISceneDelegateClassName"]] as const) {
-        if (!cls) continue;
-        const ty = sym.types.filter((x) => x.name === cls && (project.fileTargets.get(x.file) ?? []).includes(t.id))[0] ?? sym.types.find((x) => x.name === cls);
+        if (!cls || testBundle) continue;
+        // the class the target itself compiles; another target's same-named class only when the reader knows none of this
+        // target's files (precision audit: two TCA demo apps resolved $(PRODUCT_MODULE_NAME).SceneDelegate to a third app's)
+        const own = sym.types.filter((x) => x.name === cls && fileTargetIds(project, x.file).includes(t.id))[0];
+        const ty = own ?? (withFiles.has(t.id) ? undefined : sym.types.find((x) => x.name === cls));
         if (!ty) continue;
         ctx.edge(t.id, "build.principal-class", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)]);
-        ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)], { conditional: false });
+        // the target starts with that UI (a share extension's view controller); a non-UI class it starts with (a
+        // notification service, an action request handler, a scene delegate) is its principal class, not hosted UI (PG-118)
+        if (["ios.uikit.view-controller", "ios.swiftui.view"].some((l) => ctx.hasLabel(ty.id, l))) ctx.edge(t.id, "ios.manifest.root", ty.id, 1, [ev(t.infoPlist, undefined, construct, cls)], { conditional: false });
         if (construct === "NSExtensionPrincipalClass") ctx.label(ty.id, "ios.extension.principal", 1, [ev(t.infoPlist, undefined, construct, `named by ${t.name}`)]);
       }
-      if (t.mainStoryboard) {
-        const sb = ctx.facts.ib.find((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
+      if (t.mainStoryboard && !testBundle) {
+        // the storyboard of that name the target bundles; by name alone only when it is the only one (a tvOS demo and an
+        // iOS demo both have a Main.storyboard)
+        const named = ctx.facts.ib.filter((d) => basename(d.file).replace(/\.storyboard$/, "") === t.mainStoryboard && d.kind === "storyboard");
+        const res = new Set(t.resources);
+        const bundled = named.filter((d) => res.has(d.file));
+        const sb = bundled.length === 1 ? bundled[0] : !bundled.length && named.length === 1 ? named[0] : undefined;
         const init = sb?.scenes.find((s) => s.initial);
         if (sb && init) { ctx.edge(t.id, "build.principal-class", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)]); ctx.edge(t.id, "ios.manifest.root", ids.resource(sb.file, init.id), 1, [ev(t.infoPlist, undefined, "main storyboard", t.mainStoryboard)], { conditional: false }); }
       }
@@ -271,7 +298,7 @@ export const entitlementUsage: Classifier<IosFacts> = {
 /** Types that implement a generated SiriKit handler protocol (`XIntentHandling`). */
 export const intentHandlers: Classifier<IosFacts> = {
   id: "ios.sirikit.intents",
-  after: ["swift.syntax.supertypes", "swift.index.relations", "objc.text.decls", "objc.index.references", "ios.resources.contents"],
+  after: ["swift.syntax.supertypes", "swift.index.relations", "objc.text.decls", "objc.index.references", "ios.resources.contents", "swift.macro.expansion"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const handling = new Set([...sym.intentTypes].filter(([n]) => n.endsWith("IntentHandling")).map(([, id]) => id));

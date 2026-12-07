@@ -12,7 +12,7 @@ const tmp = () => { const d = mkdtempSync(join(tmpdir(), "pg-plat-")); made.push
 afterAll(() => { for (const d of made) rmSync(d, { recursive: true, force: true }); });
 
 // stand-ins for packs that do not exist yet: only the composition logic is under test
-const fake = (id: string, ext?: string[]): PlatformPack => ({ id: id as PlatformId, name: id, ...(ext ? { extends: ext as PlatformId[] } : {}), detect: () => undefined, classifiers: [] });
+const fake = (id: string, ext?: string[]): PlatformPack => ({ id: id as PlatformId, name: id, languages: [], ...(ext ? { extends: ext as PlatformId[] } : {}), detect: () => undefined, classifiers: [] });
 
 describe("platform packs", () => {
   it("the shipped packs agree with the ontology", () => {

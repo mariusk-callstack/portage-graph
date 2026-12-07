@@ -10,11 +10,11 @@
 // nothing stays external. When a compiler index is present, a reference is resolved by the index occurrence at the
 // same line:col first; syntax resolution answers only where the index has nothing (it never denies).
 import { ids } from "../model/nodes.js";
-import { externalType, guessModule } from "./frameworks.js";
-import { has, ROLE, TYPE_SYMBOL_KINDS, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
+import { externalType, guessModule, knownExternal, objcRuntimeAlias } from "./frameworks.js";
+import { has, ROLE, TYPE_SYMBOL_KINDS, usrKey, usrModule, usrWithoutModule, type IOcc } from "./index/indexstore.js";
 import type { GeneratedDecl, MacroExpansion } from "./macros.js";
 import type { ObjcDecl } from "./objc/reader.js";
-import type { ProjectFacts } from "./project/project.js";
+import { fileTargetIds, otherPlatformOnlyFile, type ProjectFacts } from "./project/project.js";
 import { isTypeDecl, type SAttr, type SDecl, type SFile } from "./syntax/types.js";
 
 export type DeclKind = "class" | "struct" | "enum" | "protocol" | "actor" | "typealias";
@@ -63,6 +63,7 @@ export interface Resolution { id: string; external: boolean; confidence: number;
 
 interface Ctx { file: string; module: string; typeChain: string[]; visible: Set<string>; imports: Set<string>; claimed: boolean }
 
+const EMPTY_SET: ReadonlySet<string> = new Set();
 const MODULE_QUALIFIERS = new Set(["Swift", "SwiftUI", "UIKit", "Foundation", "Combine", "SwiftData", "CoreData", "MapKit", "WidgetKit", "AppIntents", "Observation"]);
 
 /** `UIHostingController<SettingsView>` → base + generic args; `[Foo]` → Foo; strips ?, !, some, any, attributes. */
@@ -70,7 +71,18 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
   let t = text.trim().replace(/^@\w+(\([^)]*\))?\s+/, "").replace(/^(some|any|inout|borrowing|consuming)\s+/, "").replace(/[?!]+$/, "").trim();
   if (t.startsWith("~")) return undefined;
   if (t.startsWith("[") && t.endsWith("]")) { const inner = t.slice(1, -1); if (inner.includes(":")) return undefined; return parseTypeText(inner); }
-  if (t.startsWith("(")) return undefined;
+  if (t.startsWith("(")) {
+    // `(any WatchSession)?`, `(some View)`: one parenthesised type is that type; a tuple or a function type is none (PG-105)
+    let depth = 0, end = -1, comma = false;
+    for (let i = 0; i < t.length; i++) {
+      const ch = t[i]!;
+      if ("<[(".includes(ch)) depth++;
+      else if (">])".includes(ch)) { depth--; if (depth === 0) { end = i; break; } }
+      else if (ch === "," && depth === 1) comma = true;
+    }
+    if (end !== t.length - 1 || comma) return undefined;
+    return parseTypeText(t.slice(1, -1));
+  }
   let args: string[] = [];
   const lt = t.indexOf("<");
   if (lt > 0 && t.endsWith(">")) {
@@ -87,6 +99,15 @@ export function parseTypeText(text: string): { base: string; qualifier?: string;
   return { base, ...(qualifier ? { qualifier } : {}), args };
 }
 
+/** `A & B & C` → its sides, split at the top level only (generic arguments keep their own `&`). */
+export function splitComposition(text: string): string[] {
+  const out: string[] = [];
+  let depth = 0, cur = "";
+  for (const ch of text) { if ("<[(".includes(ch)) depth++; if (">])".includes(ch)) depth--; if (ch === "&" && depth === 0) { out.push(cur.trim()); cur = ""; } else cur += ch; }
+  if (cur.trim()) out.push(cur.trim());
+  return out;
+}
+
 /** An Objective-C method or property, from the compiler index (clang records .m / .mm / .h in the same store). */
 export interface ObjcMemberSym { id: string; kind: "func" | "var" | "case"; name: string; static: boolean; /** a C function (no class) */ c?: boolean; owner?: string; ownerQ: string; module: string; file: string; line: number; endLine: number; usr: string }
 const OBJC_MEMBER_USR = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)\((im|cm|py|cpy)\)(.+)$/;
@@ -94,9 +115,42 @@ const OBJC_MEMBER_KINDS = new Set(["instanceMethod", "classMethod", "instancePro
 const CPP_MEMBER_KINDS = new Set(["instanceMethod", "staticMethod", "constructor", "destructor", "conversionFunction"]);
 const CPP_MEMBER_USR = /^c:(?:@N@\w+)*@S@(\w+)(?:>#[^@]*)?@F@/;
 
+/** A member-level syntax declaration before its id is decided: `base` is its id without disambiguators. */
+interface PendingMember { file: string; d: SDecl; parent: SDecl | undefined; owner: string | undefined; ownerQ: string | undefined; module: string; base: string; types: string }
+
+/**
+ * Member ids by spelling alone: parameter types when one base has several (`[Int]`), then a file suffix when the id is
+ * taken in another file; the same id twice in one file is one member (#if branches).
+ */
+function memberIdsBySpelling(pm: PendingMember[], classOf?: (i: number) => string): string[] {
+  const variants = new Map<string, Set<string>>();
+  pm.forEach((c, i) => (variants.get(c.base) ?? variants.set(c.base, new Set()).get(c.base)!).add(classOf ? classOf(i) : c.types));
+  const typesOfClass = new Map<string, string>();
+  if (classOf) pm.forEach((c, i) => { if (!typesOfClass.has(classOf(i))) typesOfClass.set(classOf(i), c.types); });
+  const spelled = pm.map((c, i) => {
+    const v = variants.get(c.base)!;
+    if (v.size <= 1) return c.base;
+    if (!classOf) return `${c.base}[${c.types}]`;
+    // several symbols: parameter types tell them apart only when they differ
+    const types = new Set([...v].map((k) => typesOfClass.get(k)));
+    return types.size > 1 ? `${c.base}[${typesOfClass.get(classOf(i))}]` : c.base;
+  });
+  const firstFile = new Map<string, string>();
+  return spelled.map((id, i) => {
+    const f = firstFile.get(id);
+    if (f === undefined) { firstFile.set(id, pm[i]!.file); return id; }
+    return f !== pm[i]!.file ? `${id}@${pm[i]!.file}` : id;
+  });
+}
+
+/** A short, stable hash (the last-resort disambiguator of two symbols nothing readable tells apart). */
+function hash6(s: string): string { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h >>> 0).toString(16).padStart(8, "0").slice(0, 6); }
+
 export class SymbolTable {
   /** Objective-C members the index defines in project files (attachObjcIndex). */
   objcMembers: ObjcMemberSym[] = [];
+  /** Objective-C member node → where the index saw it declared or defined (a header declaring it public makes it exported). */
+  objcDeclSites = new Map<string, { file: string; line: number }[]>();
   types: TypeSym[] = [];
   members: MemberSym[] = [];
   typeById = new Map<string, TypeSym>();
@@ -148,7 +202,7 @@ export class SymbolTable {
     for (const occs of byFile.values()) for (const o of occs) {
       if (!TYPE_SYMBOL_KINDS.has(o.kind) || this.usrNode.has(o.usr)) continue;
       const id = this.intentTypes.get(o.name);
-      if (id) this.usrNode.set(o.usr, id);
+      if (id) { this.usrNode.set(o.usr, id); if (!this.nodeUsr.has(id)) this.nodeUsr.set(id, usrKey(o.usr)); }
     }
   }
 
@@ -165,10 +219,77 @@ export class SymbolTable {
   }
   projectModules = new Set<string>();
 
-  constructor(readonly project: ProjectFacts, readonly files: Map<string, SFile>, objc: ObjcDecl[]) {
+  /**
+   * The compiler's USR of each node the index resolved (types, functions, properties, enum cases; Swift and
+   * Objective-C), in its module-free form (`usrKey`): a secondary key beside the readable id (as in SCIP). It tells
+   * overloads apart by the compiler's identity rather than by spelling, and matches a node across commits when its
+   * readable id changed (a rename or move: graph/delta.ts).
+   */
+  nodeUsr = new Map<string, string>();
+  /** "file#declIndex" → the USR key of the index definition that syntax declaration is (Swift; from the constructor's index). */
+  private declUsr = new Map<string, string>();
+  /** How member identity was decided (logged by the build): suffixes, and what the spelling alone would have given. */
+  identityStats = { members: 0, typeSuffixed: 0, fileSuffixed: 0, splitByUsr: 0, mergedByUsr: 0, objcClassSide: 0, bySpelling: { typeSuffixed: 0, fileSuffixed: 0, mergedDistinct: 0 } };
+
+  /** `swiftIndex`: the Swift files' index occurrences, when there is an index: member identity then follows the compiler's USRs. */
+  constructor(readonly project: ProjectFacts, readonly files: Map<string, SFile>, objc: ObjcDecl[], swiftIndex?: Map<string, IOcc[]>) {
     for (const t of project.targets) this.projectModules.add(t.moduleName);
     this.projectModules.add(project.unclaimedModule);
+    if (swiftIndex) this.matchDeclUsrs(swiftIndex);
     this.build(objc);
+  }
+
+  /** Index definitions matched to the syntax declarations they are (the innermost declaration of that name containing the line). */
+  private matchDeclUsrs(byFile: Map<string, IOcc[]>) {
+    for (const [file, occs] of byFile) {
+      const f = this.files.get(file);
+      if (!f) continue;
+      for (const o of occs) {
+        if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit) || o.kind === "extension") continue;
+        if (o.rels.some((r) => has(r.roles, ROLE.accessorOf)) || /^(getter|setter|_modify|_read|modify|read|willSet|didSet|init):/.test(o.name)) continue;
+        const d = this.matchDecl(f, o);
+        if (d && !this.declUsr.has(`${file}#${d.i}`)) this.declUsr.set(`${file}#${d.i}`, usrKey(o.usr));
+      }
+    }
+  }
+
+  /**
+   * Member ids where the compiler's USR says what is one symbol. A declaration the index has no definition for (an
+   * inactive #if branch, a file the indexed scheme did not compile) is the indexed declaration with its base and
+   * parameter types, else it is known by its spelling only.
+   */
+  private memberIdsByUsr(pm: PendingMember[], usrOf: (c: PendingMember) => string | undefined): string[] {
+    const keyed = new Map<string, string>();
+    for (const c of pm) { const u = usrOf(c); if (u && !keyed.has(`${c.base}|${c.types}`)) keyed.set(`${c.base}|${c.types}`, u); }
+    const cls = pm.map((c) => usrOf(c) ?? keyed.get(`${c.base}|${c.types}`) ?? `t:${c.types}`);
+    const ids = memberIdsBySpelling(pm, (i) => cls[i]!);
+    // one id, several symbols (one file): told apart by what the parameters' spelling does not show
+    const byId = new Map<string, number[]>();
+    ids.forEach((id, i) => (byId.get(id) ?? byId.set(id, []).get(id)!).push(i));
+    const isStatic = (d: SDecl) => (d.mods ?? []).some((m) => m === "static" || m === "class");
+    // static or not; declared in an extension (a protocol's default implementation beside its requirement); return type; generic clause
+    // (an initializer has no return type to tell; generic constraints include the where clauses of the declaration and its extension)
+    const dims: ((c: PendingMember) => string)[] = [(c) => (isStatic(c.d) ? "static" : ""), (c) => (c.parent?.k === "extension" ? "extension" : ""),
+      (c) => (c.d.k === "init" ? "" : `->${(c.d.ret ?? c.d.t ?? "Void").replace(/\s+/g, "")}`),
+      (c) => [c.d.gen, c.d.whereClause, c.parent?.k === "extension" ? c.parent.whereClause : undefined].filter(Boolean).join(" ")];
+    for (const [id, idx] of byId) {
+      const classes = [...new Set(idx.map((i) => cls[i]!))];
+      if (classes.length < 2) continue;
+      const rep = new Map(classes.map((k) => [k, pm[idx.find((i) => cls[i] === k)!]!]));
+      let used = 1;
+      const tag = (k: string) => dims.slice(0, used).map((f) => f(rep.get(k)!)).filter(Boolean).join(" ");
+      while (used < dims.length && new Set(classes.map(tag)).size < classes.length) used++;
+      const tags = classes.map(tag);
+      const final = classes.map((k, j) => (tags.indexOf(tags[j]!) !== tags.lastIndexOf(tags[j]!) ? `${tags[j] ? `${tags[j]} ` : ""}~${hash6(k)}` : tags[j]!));
+      for (const i of idx) {
+        const t = final[classes.indexOf(cls[i]!)]!;
+        if (!t) continue;
+        const fileSuffix = `@${pm[i]!.file}`;
+        ids[i] = id.endsWith(fileSuffix) ? `${id.slice(0, -fileSuffix.length)}{${t}}${fileSuffix}` : `${id}{${t}}`;
+      }
+      this.identityStats.splitByUsr += classes.length - 1;
+    }
+    return ids;
   }
 
   moduleOf(file: string): string { return this.project.fileModule.get(file) ?? this.project.unclaimedModule; }
@@ -186,7 +307,7 @@ export class SymbolTable {
           attrs: d.attrs ?? [], mods: d.mods ?? [], ...(d.gen ? { gen: d.gen } : {}), ...(d.k === "typealias" && d.t ? { aliasOf: d.t } : {}),
           inherits: (d.inh ?? []).map((text) => ({ text, file, line: d.l, viaExtension: false, decl: d.i })), members: [], parts: [{ file, decl: d.i }],
           ...(parentDecl && (isTypeDecl(parentDecl) || parentDecl.k === "extension") ? { parent: `${file}#${parentDecl.i}` } : {}),
-          ...(d.bodyRoot ? { bodyRoot: d.bodyRoot } : {}),
+          // (bodyRoot comes from the body member, set after pass 2)
         });
       }
     }
@@ -205,9 +326,20 @@ export class SymbolTable {
     for (const t of pending) (groups.get(key(t)) ?? groups.set(key(t), []).get(key(t))!).push(t);
     for (const [, g] of groups) {
       const swift = g.filter((t) => t.language === "swift");
-      const objcs = g.filter((t) => t.language === "objc");
-      if (objcs.length > 1) { const keep = objcs.find((t) => t.file.endsWith(".h")) ?? objcs[0]!; for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); } objcs.splice(0, objcs.length, keep); }
-      const all = [...swift, ...objcs];
+      // a C struct or enum defined in a source file (.c, .m, .cpp) belongs to that translation unit: two such definitions
+      // in different files are two types (Damus vendors ccan's tal.c twice), not one declared twice (PG-102)
+      const unit = (t: TypeSym) => (t.declKind === "struct" || t.declKind === "enum") && !/\.(h|hh|hpp|hxx)$/.test(t.file);
+      const local = g.filter((t) => t.language === "objc" && unit(t));
+      const objcs = g.filter((t) => t.language === "objc" && !unit(t));
+      if (objcs.length > 1) {
+        // the header, preferring one a target compiles for a platform other than macOS (a macOS-only declaration of the
+        // same name is AppKit code), then one outside test folders
+        const rank = (t: TypeSym) => (t.file.endsWith(".h") ? 0 : 8) + (otherPlatformOnlyFile(this.project, t.file) ? 4 : 0) + (fileTargetIds(this.project, t.file).length ? 0 : 2) + (/(^|\/)Tests?\//.test(t.file) ? 1 : 0);
+        const keep = objcs.reduce((a, b) => (rank(b) < rank(a) ? b : a));
+        for (const o of objcs) if (o !== keep) { keep.inherits.push(...o.inherits.filter((i) => !keep.inherits.some((k) => k.text === i.text))); }
+        objcs.splice(0, objcs.length, keep);
+      }
+      const all = [...swift, ...objcs, ...local.filter((t, i) => local.findIndex((x) => x.file === t.file) === i)];
       const files = new Set(all.map((t) => t.file));
       for (const t of all) {
         t.id = ids.type(t.module, t.q) + (files.size > 1 && all.length > 1 ? `@${t.file}` : "");
@@ -227,7 +359,7 @@ export class SymbolTable {
       if (t) for (const p of o.protocols) t.inherits.push({ text: p, file: o.file, line: o.line, viaExtension: true });
     }
     // pass 2: extensions → extended type; members
-    const pendingMembers: { file: string; d: SDecl; parent: SDecl | undefined; owner: string | undefined; ownerQ: string | undefined; module: string; base: string; types: string }[] = [];
+    const pendingMembers: PendingMember[] = [];
     for (const [file, f] of this.files) {
       const module = this.moduleOf(file);
       for (const d of f.decls) {
@@ -255,13 +387,39 @@ export class SymbolTable {
       }
     }
     // overloads: declarations with one name and argument labels but different parameter types are different members,
-    // told apart by their parameter types (`f:M/T#f(_:)[Int]`); the same declaration twice (#if branches) stays one
-    const variants = new Map<string, Set<string>>();
-    for (const c of pendingMembers) (variants.get(c.base) ?? variants.set(c.base, new Set()).get(c.base)!).add(c.types);
-    for (const { file, d, parent, owner, ownerQ, module, base, types } of pendingMembers) {
-      const id = (variants.get(base)?.size ?? 1) > 1 ? `${base}[${types}]` : base;
-      const finalId = this.memberById.has(id) && this.memberById.get(id)!.file !== file ? `${id}@${file}` : id;
-      if (this.memberById.has(finalId)) { this.declNode.set(`${file}#${d.i}`, finalId); continue; }
+    // told apart by their parameter types (`f:M/T#f(_:)[Int]`); the same declaration twice (#if branches) stays one.
+    // With an index, the compiler's USR decides what is one symbol: declarations it gives one USR are one member
+    // whatever their spelling (`[Int]` / `Array<Int>`), and declarations in one file the spelling cannot tell apart (a
+    // static and an instance `make()`, overloads by return type or generic constraint) are separate members, told apart
+    // by `{static}`, `{->Int}`, `{<T: A>}` (a hash of the USR as the last resort). Without an index, the spelling decides.
+    const usrOf = (c: PendingMember) => this.declUsr.get(`${c.file}#${c.d.i}`);
+    const bySpelling = memberIdsBySpelling(pendingMembers);
+    const finalIds = this.declUsr.size ? this.memberIdsByUsr(pendingMembers, usrOf) : bySpelling;
+    const st = this.identityStats;
+    const suffixes = (xs: string[]) => {
+      const seen = new Set<string>();
+      let typeSuffixed = 0, fileSuffixed = 0;
+      xs.forEach((id, i) => {
+        if (seen.has(id)) return;
+        seen.add(id);
+        const f = `@${pendingMembers[i]!.file}`;
+        const bare = (id.endsWith(f) ? id.slice(0, -f.length) : id).replace(/\{[^}]*\}$/, "");
+        if (id.endsWith(f)) fileSuffixed++;
+        if (bare.endsWith("]")) typeSuffixed++;
+      });
+      return { distinct: seen.size, typeSuffixed, fileSuffixed };
+    };
+    { // what the spelling alone gives, against the index's answer
+      const usrsOf = new Map<string, Set<string>>();
+      bySpelling.forEach((id, i) => { const u = usrOf(pendingMembers[i]!); if (u) (usrsOf.get(id) ?? usrsOf.set(id, new Set()).get(id)!).add(u); });
+      const a = suffixes(bySpelling), b = suffixes(finalIds);
+      st.bySpelling = { typeSuffixed: a.typeSuffixed, fileSuffixed: a.fileSuffixed, mergedDistinct: [...usrsOf.values()].reduce((n, s) => n + s.size - 1, 0) };
+      st.typeSuffixed = b.typeSuffixed; st.fileSuffixed = b.fileSuffixed;
+      st.mergedByUsr = a.distinct + st.splitByUsr - b.distinct;
+    }
+    pendingMembers.forEach(({ file, d, parent, owner, ownerQ, module }, i) => {
+      const finalId = finalIds[i]!;
+      if (this.memberById.has(finalId)) { this.declNode.set(`${file}#${d.i}`, finalId); return; }
       const m: MemberSym = { id: finalId, kind: d.k as MemberSym["kind"], name: d.n, ...(d.sig ? { sig: d.sig } : {}), ...(owner ? { owner } : {}), ...(ownerQ ? { ownerQ } : {}), module, file, decl: d };
       this.members.push(m);
       this.memberById.set(finalId, m);
@@ -273,6 +431,19 @@ export class SymbolTable {
       } else if (!parent && (d.k === "func")) {
         (this.topFuncs.get(module) ?? this.topFuncs.set(module, []).get(module)!).push(m);
       }
+    });
+    st.members = this.members.length;
+    // the USR of each node the index resolved: a member's, and a type's own declaration's (not an extension's)
+    for (const [k, u] of this.declUsr) {
+      const n = this.declNode.get(k);
+      if (!n || this.nodeUsr.has(n)) continue;
+      const t = this.typeById.get(n);
+      if (this.memberById.has(n) || (t && t.parts[0] && `${t.parts[0].file}#${t.parts[0].decl}` === k)) this.nodeUsr.set(n, u);
+    }
+    // the root call of a view's body: the extractor records it on the `body` property, the type carries it
+    for (const t of this.types) {
+      const root = t.members.find((m) => m.kind === "var" && m.name === "body" && m.decl.bodyRoot)?.decl.bodyRoot;
+      if (root) t.bodyRoot = root;
     }
   }
 
@@ -315,35 +486,77 @@ export class SymbolTable {
     if (parts.length > 1 && (this.projectModules.has(parts[0]!) || MODULE_QUALIFIERS.has(parts[0]!))) {
       const m = parts.shift()!;
       if (!this.projectModules.has(m)) return undefined;
-      return this.uniq(this.byModuleQ.get(m)?.get(parts.join(".")));
+      return this.uniq(this.seen(this.byModuleQ.get(m)?.get(parts.join(".")), ctx));
     }
     if (parts.length > 1) {
       // Outer.Inner: resolve the outermost, then descend by qualified name
       const outer = this.findType(parts[0]!, ctx);
       if (!outer) return undefined;
       const q = [outer.q, ...parts.slice(1)].join(".");
-      return this.uniq(this.byModuleQ.get(outer.module)?.get(q)) ?? this.uniq((this.byQ.get(q) ?? []));
+      return this.uniq(this.seen(this.byModuleQ.get(outer.module)?.get(q), ctx)) ?? this.uniq(this.seen(this.byQ.get(q), ctx));
     }
     // enclosing types, innermost first (nested types of the type and of its extensions in any module)
     for (let i = ctx.typeChain.length - 1; i >= 0; i--) {
       const q = `${ctx.typeChain[i]}.${name}`;
-      const hit = this.uniq(this.byModuleQ.get(ctx.module)?.get(q)) ?? this.uniqVisible(this.byQ.get(q), ctx);
+      const hit = this.uniq(this.seen(this.byModuleQ.get(ctx.module)?.get(q), ctx)) ?? this.uniqVisible(this.byQ.get(q), ctx);
       if (hit) return hit;
     }
-    const same = this.uniq(this.byModuleQ.get(ctx.module)?.get(name));
+    const same = this.uniq(this.inScope(this.byModuleQ.get(ctx.module)?.get(name), ctx));
     if (same) return same;
+    // a type whose file the current module also compiles (a test helper several test targets list) is the module's own (PG-098)
+    const shared = this.uniq(this.inScope(this.byQ.get(name)?.filter((x) => x.module !== ctx.module && this.compiledInto(x.file).has(ctx.module)), ctx));
+    if (shared) return shared;
     const vis = this.uniqVisible(this.byQ.get(name), ctx);
     if (vis) return vis;
     // unclaimed files (no target) see every module
-    if (!ctx.claimed) return this.uniq(this.byQ.get(name));
+    if (!ctx.claimed) return this.uniq(this.seen(this.byQ.get(name), ctx));
     return undefined;
+  }
+  /**
+   * Same-named types of one module, as the compiler scopes them: a `private` / `fileprivate` type is visible only in its
+   * own file, and one declared in the current file wins (two files each with a private `ChildView`).
+   */
+  private inScope(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym[] | undefined {
+    xs = this.seen(xs, ctx);
+    if (!xs || xs.length < 2) return xs;
+    const local = xs.filter((x) => x.file === ctx.file);
+    return local.length ? local : xs;
+  }
+  /** A `private` / `fileprivate` type (or one nested in such a type) is visible only in its own file: Sentry's
+   *  `private enum Error` in one file is not the `Error` of every signature in the module (PG-105). */
+  private seen(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym[] | undefined {
+    if (!xs || !ctx.file) return xs;
+    const v = xs.filter((x) => x.file === ctx.file || !this.filePrivate(x));
+    return v.length ? v : undefined;
+  }
+  private filePrivate(t: TypeSym): boolean {
+    for (let cur: TypeSym | undefined = t, i = 0; cur && i < 8; i++) {
+      if ((cur.mods ?? []).some((m) => m === "private" || m === "fileprivate")) return true;
+      const dot = cur.q.lastIndexOf(".");
+      cur = dot > 0 ? this.uniq(this.byModuleQ.get(cur.module)?.get(cur.q.slice(0, dot))?.filter((x) => x.file === cur!.file)) : undefined;
+    }
+    return false;
   }
   private uniq(xs: TypeSym[] | undefined): TypeSym | undefined { return xs && xs.length >= 1 ? (xs.length === 1 ? xs[0] : xs.find((x) => !x.id.includes("@")) ?? xs[0]) : undefined; }
   private uniqVisible(xs: TypeSym[] | undefined, ctx: Ctx): TypeSym | undefined {
+    xs = this.seen(xs, ctx);
     if (!xs) return undefined;
     const v = xs.filter((x) => ctx.visible.has(x.module));
     if (v.length) return this.uniq(v);
+    // a file several targets compile is declared in each of their modules: visible through any of them (PG-098)
+    const w = xs.filter((x) => [...this.compiledInto(x.file)].some((m) => ctx.visible.has(m)));
+    if (w.length) return this.uniq(w);
     return undefined;
+  }
+  private compiledIntoCache?: Map<string, ReadonlySet<string>>;
+  /** The modules of every target that compiles a file (its node's module is one of them). */
+  compiledInto(file: string): ReadonlySet<string> {
+    if (!this.compiledIntoCache) {
+      this.compiledIntoCache = new Map();
+      const mod = new Map(this.project.targets.map((t) => [t.id, t.moduleName]));
+      for (const [f, ts] of this.project.fileTargets) if (ts.length > 1) this.compiledIntoCache.set(f, new Set(ts.map((t) => mod.get(t)!).filter(Boolean)));
+    }
+    return this.compiledIntoCache.get(file) ?? EMPTY_SET;
   }
 
   /** A project type's global fallback when the import graph is incomplete: unique name across project modules, and not a framework name. */
@@ -359,7 +572,11 @@ export class SymbolTable {
    * the same SDK type identically (the index reports SwiftUI.View as SwiftUICore.View). The real module is an attribute.
    */
   externalId(name: string, module?: string, kind?: string): string {
-    const tableMod = externalType(name)?.module;
+    // the Clang importer names an Objective-C protocol that shares its name with a class <Name>Protocol (NSObject →
+    // NSObjectProtocol): one node for the class and the protocol made `: NSObject <NSObject>` both inherit from and
+    // conform to it, and the disjointness axiom disputed the superclass (PG-092)
+    if (kind === "protocol" && externalType(name)?.kind === "class") name = `${name}Protocol`;
+    const tableMod = knownExternal(name)?.module;
     const id = ids.external(tableMod ?? "ext", name);
     if (!this.externals.has(id)) this.externals.set(id, { module: tableMod ?? module ?? guessModule(name), name, ...(kind ? { kind } : {}) });
     return id;
@@ -377,10 +594,7 @@ export class SymbolTable {
     const ctx = this.ctx(file, decl);
     if (qualifier && MODULE_QUALIFIERS.has(qualifier)) return { id: this.externalId(name, qualifier), external: true, confidence: 0.99, via: "table" };
     const t = this.findType(qualifier ? `${qualifier}.${name}` : name, ctx);
-    if (t) {
-      // a typealias to another type resolves through to it (one level) for supertype purposes; the alias node stays
-      return { id: t.id, external: false, confidence: 0.95, via: "syntax" };
-    }
+    if (t) return { id: t.id, external: false, confidence: 0.95, via: "syntax" }; // a typealias stays itself here: see throughAlias
     if (!qualifier) {
       const ext = externalType(name, ctx.imports);
       if (ext) return { id: this.externalId(name, ext.module, ext.kind), external: true, confidence: 0.95, via: "table" };
@@ -389,6 +603,71 @@ export class SymbolTable {
       return { id: this.externalId(name), external: true, confidence: 0.6, via: "syntax" };
     }
     return undefined;
+  }
+
+  /**
+   * What a resolved name stands for when it is a project typealias: the aliased types, each side of a composition
+   * (`A & B`), resolved from the alias's own declaration, through up to four aliases. A supertype written through an
+   * alias (`typealias Error = Swift.Error`, Realm's `typealias Object = RealmSwiftObject`) is the aliased type, as the
+   * compiler records it (PG-097). Anything else, or an alias whose target does not resolve, comes back as itself.
+   */
+  throughAlias(r: Resolution, text: string, depth = 0): { r: Resolution; text: string }[] {
+    const t = r.external ? undefined : this.typeById.get(r.id);
+    if (!t || t.declKind !== "typealias" || !t.aliasOf || depth > 3) return [{ r, text }];
+    const at = t.parts[0];
+    const out: { r: Resolution; text: string }[] = [];
+    for (const side of splitComposition(t.aliasOf)) {
+      const p = parseTypeText(side);
+      const r2 = p && at ? this.resolveName(p.base, p.qualifier, at.file, at.decl) : undefined;
+      if (!r2 || r2.id === t.id) return [{ r, text }];
+      for (const x of this.throughAlias(r2, side, depth + 1)) out.push({ r: { ...x.r, confidence: Math.min(r.confidence, x.r.confidence) }, text: x.text });
+    }
+    return out.length ? out : [{ r, text }];
+  }
+
+  private bundledBy?: Map<string, Set<string>>;
+  /**
+   * The project class an Interface Builder document names (`customClass`), as the nib loader finds it: in the module the
+   * document records (`customModule`), else in the modules of the targets that bundle the document, else the nearest by
+   * folder; a class before another kind. Several test apps each with a `ViewController` (Sentry) each get their own (PG-103).
+   */
+  ibClass(name: string, docFile: string, customModule?: string): TypeSym | undefined {
+    let xs = this.types.filter((t) => t.name === name);
+    if (xs.length > 1) { const cls = xs.filter((t) => t.declKind === "class"); if (cls.length) xs = cls; }
+    if (xs.length <= 1) return xs[0];
+    const inMods = (mods: ReadonlySet<string>) => xs.filter((t) => mods.has(t.module) || [...this.compiledInto(t.file)].some((m) => mods.has(m)));
+    if (customModule) { const m = inMods(new Set([customModule])); if (m.length) xs = m; }
+    if (xs.length > 1) {
+      if (!this.bundledBy) {
+        this.bundledBy = new Map();
+        for (const tg of this.project.targets) for (const r of tg.resources) (this.bundledBy.get(r) ?? this.bundledBy.set(r, new Set()).get(r)!).add(tg.moduleName);
+      }
+      // a storyboard inside a .lproj folder is listed by its variant group: the target bundles the folder's parent path
+      const mods = this.bundledBy.get(docFile) ?? [...this.bundledBy].find(([r]) => docFile.startsWith(`${r}/`) || r === docFile.replace(/\/[^/]+\.lproj\//, "/"))?.[1];
+      if (mods) { const m = inMods(mods); if (m.length) xs = m; }
+    }
+    if (xs.length > 1) {
+      const common = (a: string, b: string) => { const x = a.split("/"), y = b.split("/"); let i = 0; while (i < x.length - 1 && i < y.length - 1 && x[i] === y[i]) i++; return i; };
+      const best = Math.max(...xs.map((t) => common(t.file, docFile)));
+      xs = xs.filter((t) => common(t.file, docFile) === best);
+    }
+    return xs[0];
+  }
+
+  private aliasIndex?: Map<string, TypeSym[]>;
+  /** Project typealiases that stand for a project type (directly or through other aliases): their extensions extend it. */
+  aliasesOf(id: string): TypeSym[] {
+    if (!this.aliasIndex) {
+      this.aliasIndex = new Map();
+      for (const a of this.types) {
+        if (a.declKind !== "typealias" || !a.aliasOf) continue;
+        for (const { r } of this.throughAlias({ id: a.id, external: false, confidence: 1, via: "syntax" }, a.name)) {
+          if (r.external || r.id === a.id) continue;
+          (this.aliasIndex.get(r.id) ?? this.aliasIndex.set(r.id, []).get(r.id)!).push(a);
+        }
+      }
+    }
+    return this.aliasIndex.get(id) ?? [];
   }
 
   // ---------------------------------------------------------------- index join
@@ -409,6 +688,9 @@ export class SymbolTable {
           if (gen) this.indexConfirmed.add(gen);
           const node = src ?? gen;
           if (node) this.usrNode.set(o.usr, node);
+          // the node's own USR (an index given to the constructor has set it already; an accessor or extension is not the node)
+          if (node && !this.nodeUsr.has(node) && o.kind !== "extension" && !o.rels.some((r) => has(r.roles, ROLE.accessorOf)) && !has(o.roles, ROLE.implicit)) this.nodeUsr.set(node, usrKey(o.usr));
+          else if (gen && !this.nodeUsr.has(gen)) this.nodeUsr.set(gen, usrKey(o.usr));
         }
         for (const r of o.rels) {
           if (has(r.roles, ROLE.accessorOf) && has(o.roles, ROLE.definition)) accessorOf.set(o.usr, r.usr);
@@ -429,6 +711,7 @@ export class SymbolTable {
    * by that class's name (like a Swift extension member of an SDK type). Accessor methods map to their property.
    */
   attachObjcIndex(byFile: Map<string, IOcc[]>) {
+    const declSites = new Map<string, { file: string; line: number }[]>(); // usr → where it is declared or defined (headers decide what a framework exports)
     const found = new Map<string, { o: IOcc; file: string; impl: boolean }>();
     const extent = new Map<string, number>(); // member usr → last line of code it contains, per file of its definition
     for (const [file, occs] of byFile) {
@@ -441,6 +724,7 @@ export class SymbolTable {
           const cur = found.get(o.usr);
           if (!cur || (impl && !cur.impl)) found.set(o.usr, { o, file, impl });
         }
+        if ((o.roles & (ROLE.definition | ROLE.declaration)) && !has(o.roles, ROLE.implicit)) (declSites.get(o.usr) ?? declSites.set(o.usr, []).get(o.usr)!).push({ file, line: o.line });
         for (const r of o.rels) if (has(r.roles, ROLE.containedBy) || has(r.roles, ROLE.calledBy)) { const k2 = `${file}|${r.usr}`; extent.set(k2, Math.max(extent.get(k2) ?? 0, o.line)); }
       }
     }
@@ -450,14 +734,16 @@ export class SymbolTable {
       if (!has(o.roles, ROLE.definition) || has(o.roles, ROLE.implicit)) continue;
       const ok = (o.kind === "enumConstant" && /^c:(?:@N@\w+)*@EA?@\w+@\w+$/.test(o.usr)) || (o.kind === "function" && /^c:(?:[^@]*)(?:@N@\w+)*@F@\w+(?:#.*)?$/.test(o.usr))
         || (CPP_MEMBER_KINDS.has(o.kind) && CPP_MEMBER_USR.test(o.usr));
-      if (ok && !cDefs.has(o.usr)) cDefs.set(o.usr, { o, file });
+      const k = o.kind === "enumConstant" ? `${o.usr}\u0000${file}` : o.usr;
+      if (ok && !cDefs.has(k)) cDefs.set(k, { o, file });
     }
-    for (const [usr, { o, file }] of cDefs) {
+    for (const [, { o, file }] of cDefs) {
+      const usr = o.usr;
       let id: string, sym: ObjcMemberSym;
       if (CPP_MEMBER_KINDS.has(o.kind)) {
         // C++ member function: c:@N@ns@S@Owner@F@name#…
         const m = CPP_MEMBER_USR.exec(usr)!;
-        const owner = this.cTypeOfUsr(`c:@S@${m[1]}`);
+        const owner = this.cTypeOfUsr(`c:@S@${m[1]}`, file);
         const ot = owner ? this.typeById.get(owner) : undefined;
         if (!ot) continue;
         id = ids.func(ot.module, ot.q, o.name);
@@ -465,10 +751,10 @@ export class SymbolTable {
         sym = { id, kind: "func", name: o.name, static: o.kind === "staticMethod", owner: ot.id, ownerQ: ot.q, module: ot.module, file, line: o.line, endLine: Math.max(o.line, extent.get(`${file}|${usr}`) ?? o.line), usr };
       } else if (o.kind === "enumConstant") {
         const m = /^c:(?:@N@\w+)*@(EA?)@(\w+)@\w+$/.exec(usr)!;
-        const owner = this.cTypeOfUsr(`c:@${m[1]}@${m[2]}`);
+        const owner = this.cTypeOfUsr(`c:@${m[1]}@${m[2]}`, file);
         const ot = owner ? this.typeById.get(owner) : undefined;
         if (!ot) continue;
-        id = ids.enumCase(ot.module, ot.q, o.name);
+        id = ids.enumCase(ot.module, ot.q, o.name) + (ot.id.includes("@") ? `@${ot.file}` : "");
         sym = { id, kind: "case", name: o.name, static: true, owner: ot.id, ownerQ: ot.q, module: ot.module, file, line: o.line, endLine: o.line, usr };
       } else {
         const module = this.moduleOf(file);
@@ -479,8 +765,18 @@ export class SymbolTable {
       if (!this.memberById.has(id)) {
         this.objcMembers.push(sym);
         this.memberById.set(id, { id, kind: sym.kind, name: sym.name, ...(sym.owner ? { owner: sym.owner } : {}), ...(sym.ownerQ ? { ownerQ: sym.ownerQ } : {}), module: sym.module, file, decl: { i: -1, k: sym.kind, n: sym.name, q: sym.ownerQ ? `${sym.ownerQ}.${sym.name}` : sym.name, p: -1, l: sym.line, el: sym.endLine } });
+        this.nodeUsr.set(id, usrKey(usr));
       }
       if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
+      this.usrNodeInFile.set(`${usr}\u0000${file}`, id);
+    }
+    // Objective-C / C types: the class, protocol, enum or struct of that name (@interface, @protocol, typedef)
+    for (const [, occs] of byFile) for (const o of occs) {
+      if (!(o.roles & (ROLE.definition | ROLE.declaration)) || has(o.roles, ROLE.implicit) || !/^(class|protocol|enum|struct|typealias)$/.test(o.kind)) continue;
+      const node = this.objcRuntimeType(o.usr);
+      // a typedef's USR names its header: the enum's or struct's own is preferred (it survives a move)
+      const cur = this.nodeUsr.get(node ?? "");
+      if (node && this.typeById.get(node)?.language === "objc" && (!cur || (/@T@/.test(cur) && !/@T@/.test(o.usr)))) this.nodeUsr.set(node, usrKey(o.usr));
     }
     this.mapIntentUsrs(byFile);
     const byOwnerName = new Map<string, string>(); // "ownerUsrPart|property" → property node
@@ -492,17 +788,24 @@ export class SymbolTable {
       const module = ot?.module ?? this.moduleOf(file);
       const kind = flavor === "py" || flavor === "cpy" ? "var" : "func";
       const name = o.name;
-      let id = kind === "var" ? ids.prop(module, ownerName, name) : ids.func(module, ownerName, name);
+      // a class method and an instance method with one selector (`+sharedInstance` / `-sharedInstance`) are two
+      // symbols (two USRs): the class-side one is `+name`
+      const classSide = (flavor === "cm" || flavor === "cpy") && found.has(usr.replace(/\(c(m|py)\)([^()]*)$/, "(i$1)$2").replace("(ipy)", "(py)"));
+      if (classSide) this.identityStats.objcClassSide++;
+      const idName = classSide ? `+${name}` : name;
+      let id = kind === "var" ? ids.prop(module, ownerName, idName) : ids.func(module, ownerName, idName);
       if (this.memberById.has(id) && this.memberById.get(id)!.file !== file) id = `${id}@${file}`;
       if (!this.memberById.has(id)) {
         const endLine = Math.max(o.line, extent.get(`${file}|${usr}`) ?? o.line);
         const sym: ObjcMemberSym = { id, kind, name, static: flavor === "cm" || flavor === "cpy", ...(owner ? { owner } : {}), ownerQ: ownerName, module, file, line: o.line, endLine, usr };
         this.objcMembers.push(sym);
         this.memberById.set(id, { id, kind, name, ...(owner ? { owner } : {}), ownerQ: ownerName, module, file, decl: { i: -1, k: kind, n: name, q: `${ownerName}.${name}`, p: -1, l: o.line, el: endLine } });
+        this.nodeUsr.set(id, usrKey(usr));
       }
       if (!this.usrNode.has(usr)) this.usrNode.set(usr, id);
       if (kind === "var") byOwnerName.set(`${m[1]}|${ownerName}|${name}`, id);
     }
+    for (const m of this.objcMembers) { const s = declSites.get(m.usr); if (s) this.objcDeclSites.set(m.id, s); }
     // accessors: -name and -setName: (and +name for class properties) are the property
     for (const [, occs] of byFile) for (const o of occs) {
       if (this.usrNode.has(o.usr)) continue;
@@ -518,7 +821,13 @@ export class SymbolTable {
   private byUsrWithoutModule?: Map<string, Set<string>>;
   private byUsrWithoutModuleSize = -1;
   /** The workspace node of a USR, also under another target's module spelling. */
-  nodeOfUsr(usr: string): string | undefined { return this.usrNode.get(usr) ?? this.usrInOtherModule(usr) ?? this.objcRuntimeType(usr); }
+  /** `file`: where the USR occurs. Clang gives same-named C types of two translation units one USR (`c:@S@tal_hdr`):
+   *  the file's own declaration is the one meant (PG-102). */
+  nodeOfUsr(usr: string, file?: string): string | undefined {
+    return (file ? this.usrNodeInFile.get(`${usr}\u0000${file}`) : undefined) ?? this.usrNode.get(usr) ?? this.usrInOtherModule(usr) ?? this.objcRuntimeType(usr, file);
+  }
+  /** C members (enum constants, functions) by USR and the file defining them. */
+  private usrNodeInFile = new Map<string, string>();
 
   private objcByName?: Map<string, string[]>;
   /**
@@ -526,9 +835,9 @@ export class SymbolTable {
    * runtime, so its USR is the project type of that name (declared in a header the index of Swift files does not
    * cover), when exactly one project type has it.
    */
-  objcRuntimeType(usr: string): string | undefined {
+  objcRuntimeType(usr: string, file?: string): string | undefined {
     const m = /^c:(?:@M@[^@]+@)?objc\((cs|pl)\)([A-Za-z_]\w*)$/.exec(usr);
-    if (!m) return this.cTypeOfUsr(usr);
+    if (!m) return this.cTypeOfUsr(usr, file);
     if (!this.objcByName) {
       this.objcByName = new Map();
       for (const t of this.types) if ((t.language === "objc" || t.generatedBy === "intentdefinition") && (t.declKind === "class" || t.declKind === "protocol")) (this.objcByName.get(t.name) ?? this.objcByName.set(t.name, []).get(t.name)!).push(t.id);
@@ -539,7 +848,7 @@ export class SymbolTable {
   private cByName?: Map<string, string[]>;
   /** `c:@E@Name` / `c:@EA@Name` (enum), `c:@S@Name` / `c:@SA@Name` (struct), `c:Foo.h@T@Name` (typedef): the project
    *  Objective-C / C enum or struct of that name, when exactly one has it. */
-  cTypeOfUsr(usr: string): string | undefined {
+  cTypeOfUsr(usr: string, file?: string): string | undefined {
     const m = /^c:.*?@(E|EA|S|SA|T)@([A-Za-z_]\w*)$/.exec(usr);
     if (!m) return undefined;
     if (!this.cByName) {
@@ -547,7 +856,10 @@ export class SymbolTable {
       for (const t of this.types) if (t.language === "objc" && (t.declKind === "enum" || t.declKind === "struct")) (this.cByName.get(t.name) ?? this.cByName.set(t.name, []).get(t.name)!).push(t.id);
     }
     const xs = (this.cByName.get(m[2]!) ?? []).filter((id) => m[1] === "T" || this.typeById.get(id)!.declKind === (m[1]!.startsWith("E") ? "enum" : "struct"));
-    return xs.length === 1 ? xs[0] : undefined;
+    if (xs.length === 1) return xs[0];
+    // same-named C types defined in two source files: the one of the file where the USR occurs (PG-102)
+    const own = file ? xs.filter((id) => this.typeById.get(id)!.file === file) : [];
+    return own.length === 1 ? own[0] : undefined;
   }
   /** The node of a project declaration referenced under another target's module spelling of its USR, when unique. */
   usrInOtherModule(usr: string): string | undefined {
@@ -560,7 +872,11 @@ export class SymbolTable {
     }
     const k = usrWithoutModule(usr);
     const nodes = k ? this.byUsrWithoutModule.get(k) : undefined;
-    return nodes?.size === 1 ? [...nodes][0] : undefined;
+    if (!nodes) return undefined;
+    if (nodes.size === 1) return [...nodes][0];
+    // same-named declarations of different targets (RxSwift's two test `RxTest` classes): the USR's module compiles one of them (PG-099)
+    const inMod = [...nodes].filter((n) => { const f = this.typeById.get(n)?.file ?? this.memberById.get(n)?.file; return !!f && (this.moduleOf(f) === mod || this.compiledInto(f).has(mod)); });
+    return inMod.length === 1 ? inMod[0] : undefined;
   }
 
   /**
@@ -619,8 +935,20 @@ export class SymbolTable {
           how = `implicit member on ${t.name}'s ${macro} attribute line`;
         }
         if (!macro) continue;
+        // the owner is where the USR nests the symbol, not the innermost type around the reported line: a member macro on
+        // an outer type (@Reducer on NavigateAndLoad) reports what it generates inside a nested type (Action.AllCasePaths)
+        // on the outer type's attribute line. A USR nesting no project type of this file matches is not guessed.
+        const nest = usrNesting(o.usr);
+        let owner = innermostType(o.line);
+        if (nest && nest.length > 1) {
+          const parent = nest.slice(0, -1).join(".");
+          if (!owner || !(owner.q === parent || owner.q.endsWith(`.${parent}`))) {
+            const fits = (t: TypeSym) => t.module === module && (t.q === parent || t.q.endsWith(`.${parent}`));
+            owner = typesHere.find((t) => t.q === parent || t.q.endsWith(`.${parent}`)) ?? this.types.find(fits) ?? this.generatedTypes.find(fits);
+            if (!owner) continue;
+          }
+        }
         seen.add(o.usr);
-        const owner = innermostType(o.line);
         const source = innermostDecl(o.line) ?? `file:${file}`;
         const qBase = owner ? `${owner.q}.` : "";
         const name = attached || free ? `$${macro.slice(1)}.${readable}(${source.split(/[#/]/).pop()})` : readable;
@@ -630,6 +958,7 @@ export class SymbolTable {
         const g: GeneratedDecl = { id, kind, declKind: declKindOf(o.kind, kind, ownedMember), name, qname: `${qBase}${name}`, module, file, line: o.line, range: [o.line, o.line], macro, source, ...(owner && kind !== "type" ? { owner: owner.id } : owner ? { owner: owner.id } : {}), conformsTo: [], indexName: /.^/, origin: "index", how } as GeneratedDecl;
         this.indexGenerated.push(g);
         this.usrNode.set(o.usr, id);
+        this.nodeUsr.set(id, usrKey(o.usr));
         if (kind === "type") {
           const t: TypeSym = { id, name, q: g.qname, module, file, line: o.line, endLine: o.line, declKind: g.declKind as DeclKind, language: "swift", attrs: [], mods: [], inherits: [], members: [], parts: [], generatedBy: macro };
           this.generatedTypes.push(t);
@@ -647,6 +976,12 @@ export class SymbolTable {
   }
 
   private matchDefinition(file: string, f: SFile, o: IOcc): string | undefined {
+    const best = this.matchDecl(f, o);
+    return best ? this.declNode.get(`${file}#${best.i}`) : undefined;
+  }
+
+  /** The syntax declaration an index definition is: the innermost one with its name whose range contains its line. */
+  private matchDecl(f: SFile, o: IOcc): SDecl | undefined {
     const isType = TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension";
     const name = o.name.replace(/\(.*$/, "");
     // innermost syntax declaration with this name whose range contains the line
@@ -658,7 +993,7 @@ export class SymbolTable {
       if (isType !== isTypeDecl(d)) continue;
       if (!best || d.l >= best.l) best = d;
     }
-    return best ? this.declNode.get(`${file}#${best.i}`) : undefined;
+    return best;
   }
 
   /** Index occurrences at an exact position. */
@@ -671,6 +1006,9 @@ export class SymbolTable {
     if (!TYPE_SYMBOL_KINDS.has(kind)) return undefined;
     const mod = usrModule(usr);
     if (mod && this.projectModules.has(mod)) return undefined; // a project symbol we failed to match: do not invent an external
+    // an Objective-C runtime name of a Swift framework class (c:objc(cs)RealmSwiftObject) is that class
+    const alias = usr.startsWith("c:objc(") ? objcRuntimeAlias(name) : undefined;
+    if (alias) return { id: this.externalId(alias.name, alias.type.module, kind === "protocol" ? "protocol" : "class"), external: true, confidence: 1, via: "index" };
     const ext = externalType(name);
     return { id: this.externalId(name, mod ?? ext?.module, kind === "protocol" ? "protocol" : kind === "class" ? "class" : kind), external: true, confidence: 1, via: "index" };
   }
@@ -702,6 +1040,15 @@ export class SymbolTable {
   }
 
   // ---------------------------------------------------------------- members
+  /** Is the member a requirement of a protocol (an Objective-C USR says (pl); otherwise its owner is a protocol)? */
+  isRequirement(member: string, usr?: string): boolean {
+    // an Objective-C USR names its container's kind; a class and a protocol may share a name (Mantle's MTLModel)
+    if (usr?.startsWith("c:objc(")) return usr.startsWith("c:objc(pl)");
+    const owner = this.memberById.get(member)?.owner;
+    const t = owner ? this.typeById.get(owner) : undefined;
+    if (t) return t.declKind === "protocol";
+    return !!usr && /^c:objc\(pl\)/.test(usr);
+  }
   membersNamed(owner: string, name: string): MemberSym[] { return this.membersByOwner.get(owner)?.get(name) ?? []; }
   topLevelFunc(module: string, name: string): MemberSym[] { return (this.topFuncs.get(module) ?? []).filter((m) => m.name === name); }
 
@@ -726,4 +1073,32 @@ export class SymbolTable {
 
   /** Walk project supertypes (resolved by syntax) of a type, transitively. Used where the index is absent. */
   isProjectType(id: string): boolean { return this.typeById.has(id); }
+}
+
+/**
+ * The nesting names of a Swift USR for a declaration in a type (`s:15NavigateAndLoadV6ActionO12AllCasePathsV` →
+ * NavigateAndLoad, Action, AllCasePaths): identifiers each followed by an entity kind (V struct, C class, O enum, P
+ * protocol, a typealias, v var, F / f function). A leading identifier followed by another identifier is the module and
+ * is left out. Undefined when the USR is not of that simple shape (operators, generics, local or private contexts).
+ */
+export function usrNesting(usr: string): string[] | undefined {
+  if (!usr.startsWith("s:")) return undefined;
+  const out: string[] = [];
+  let i = 2;
+  while (i < usr.length) {
+    const m = /^(\d+)/.exec(usr.slice(i));
+    if (!m) break;
+    const n = Number(m[1]); i += m[1]!.length;
+    const name = usr.slice(i, i + n); i += n;
+    if (name.length !== n) return undefined;
+    // a private (file-scoped) entity: its name is followed by the file's discriminator, `33_<32 hex>LL`
+    const priv = /^(\d+)(_[0-9A-F]+)LL/.exec(usr.slice(i));
+    if (priv && priv[2]!.length === Number(priv[1])) i += priv[0].length;
+    const k = usr[i];
+    if (k && /[VCOPa]/.test(k)) { out.push(name); i++; continue; }
+    if (k && /\d/.test(k)) { if (out.length) return undefined; continue; } // the module name
+    out.push(name);
+    break;
+  }
+  return out.length ? out : undefined;
 }

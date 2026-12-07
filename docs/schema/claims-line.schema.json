@@ -153,6 +153,18 @@
       "inference"
      ]
     },
+    "requires": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
+    "unless": {
+     "type": "array",
+     "items": {
+      "type": "string"
+     }
+    },
     "attrs": {
      "type": "object",
      "propertyNames": {

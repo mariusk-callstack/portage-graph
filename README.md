@@ -14,8 +14,8 @@ The three deliverables of this round:
 
 | Document | What it is |
 |---|---|
-| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog: 262 concepts, 85 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
-| [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 46 classifiers (42 implemented, 4 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
+| [docs/ONTOLOGY.md](docs/ONTOLOGY.md) | Ontology catalog (version 1.2.0): 287 concepts, 119 relationship types, their layers, definitions, endpoints, hierarchies, classifiers, measured status, and the unified ontology with its mapping rules. Generated from `src/ontology/`. |
+| [docs/CLASSIFIERS.md](docs/CLASSIFIERS.md) | Classifier catalog: 64 classifiers (61 implemented, 3 proposed) with inputs, outputs, correlation groups, strategies, alternatives and limits. Generated from `src/classifiers/catalog.ts`. |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Classification and relationship architecture: claim model, classifier contract, composition, confidence, reconciliation and disputes, relationship discovery, unification. |
 
 Measured accuracy on three apps is in [eval/RESULTS.md](eval/RESULTS.md). Highlights:
@@ -42,6 +42,9 @@ npx tsx src/cli/main.ts neighbors ProjectPageViewController --view application  
 npx tsx src/cli/main.ts neighbors CountriesList --types app.navigates-to,app.renders --depth 2
 npx tsx src/cli/main.ts path MainApp CountryDetails
 npx tsx src/cli/main.ts disputes
+npx tsx src/cli/main.ts votes --root path/to/App                 # optional, offline: Apex (thinking off) votes on the roles of types the rules
+                                                                   # left open; cached in .portage/model-votes.json, which the next build reads
+npx tsx src/cli/main.ts votes --root path/to/App --navigation    # the same for navigation calls the rules left unresolved (.portage/model-nav-votes.json)
 npx tsx src/cli/main.ts view --root path/to/App --open                 # explore the built graph in a browser (see Viewer)
 npx tsx src/cli/main.ts ontology --check
 npx tsx src/cli/main.ts docs --out docs                          # regenerate the catalogs (status from eval/emission.json)
@@ -49,11 +52,13 @@ npx tsx src/cli/main.ts docs --out docs                          # regenerate th
 ```
 
 The graph is written to `<root>/.portage/graph/` (or `--out`):
-- `graph.ndjson`: canonical NDJSON (header, nodes with labels, edges with unified type and attributes);
+- `graph.ndjson`: canonical NDJSON (header; the vocabulary: one `v` line per label and relationship type used, and each ancestor, with its written term, name, definition, layer, parents and exclusions, so the file explains itself; nodes with labels; edges with unified type and attributes);
 - `claims.ndjson`: every claim with evidence;
 - `escalations.json`: disputed facts worth a model's or an engineer's time.
 
 Engineer decisions go in `<root>/.portage/decisions.json` and win reconciliation.
+
+Model role votes (`model.roles`) go in `<root>/.portage/model-votes.json`, written by `votes`. A build never calls a model: it reads that file, and uses a type's votes only when all three agree and the type's source is unchanged since. Same code and same file give the same graph; without the file the graph is the rules' alone. Model navigation votes (`ios.model.navigation`) work the same way for push / present / sheet / NavigationLink calls the rules could not resolve: the model picks the screen shown from the candidate screens the enclosing type names, or answers unknown; a unanimous answer on an unchanged excerpt becomes an edge (`attrs.via: "model"`), and back navigation derives presenters from it. The key comes from `PORTAGE_LLM_API_KEY` or, on macOS, the keychain item `portage-apex`; `PORTAGE_LLM_BASE_URL`, `PORTAGE_LLM_MODEL` and `PORTAGE_LLM_REASONING_EFFORT` (default `none`: thinking off) override the endpoint.
 
 As a library:
 
@@ -104,9 +109,14 @@ On iOS, the new ones are:
 **Domain API** (`WorkspaceGraph`):
 - `screens()`;
 - `neighborhood(start, follow, hops)`, a typed breadth-first traversal;
-- `buildContext(focus, { budget })`: the neighborhood an agent needs for a task, ranked nearest and most certain first, cut to a hard token budget (characters / 4), with an *Uncertain* section and the number of reachable nodes left out.
+- `buildContext(focus, { budget, task })`: the neighborhood an agent needs for a task, ranked nearest and most certain first, cut to a hard token budget, with the focus's static behaviour, an *Uncertain* section (disputed labels, inferred or conditional relationships, facts read from syntax only) and the number of reachable nodes left out. `task` is `migrate` (what the focus needs, outgoing; default), `impact` (what needs it, incoming) or `understand` (both ways, 2 hops); several foci share one budget; `offset` (the `nextOffset` of a part) returns the next part;
+- `buildOverview({ budget })`: a map of the whole workspace for an agent to start from — size, index coverage, entry points, screens and where they lead, navigators, state, services and data, most connected first — with counts of what did not fit.
 
-These are available as CLI commands `screens` and `context`, and as MCP tools `screens`, `context` and `changes`.
+- `matchPattern(pattern)`: a path-pattern query for multi-hop questions — start nodes (label, kind, name, not a label), then steps that follow relationship types and their refinements between min and max hops to nodes matching a constraint — answering every (start, end) pair with one shortest witness path ("screens that reach a database within four hops").
+
+These are available as CLI commands `screens`, `context`, `overview` and `match`, and as MCP tools `screens`, `context`, `overview`, `match` and `changes`.
+
+**Token budgets.** Everything an agent reads is cut to a hard token budget: `context` (default 1,000), `overview` (1,500) and every other MCP tool (`budget`, default 4,000; lists are cut in step, `truncated` says how many items were left out and `offset` pages through them). No tokenizer of the current Claude models is public, so tokens are counted with a conservative estimate (`src/graph/budget.ts`): on 957 strings cut from the library's own answers it never under-counts the largest of three public tokenizers (o200k_base, cl100k_base, Anthropic's public tokenizer; lowest ratio 1.065, median 1.27), where characters / 4 under-counted 94% of them by up to 40%. An exact counter can be passed instead.
 
 **Revisions and deltas.** Every snapshot has a `revision`. `build --delta` writes `delta.ndjson`: the added, updated and removed nodes and edges since the previous snapshot. `applyDelta` is idempotent. The MCP server keeps the last rebuild's delta (`changes`).
 
@@ -131,6 +141,8 @@ src/reconcile/    claim store, reconciliation policy, calibration, ontology cons
 src/platform/     platform pack interface, registry, detection, pack composition (extends)
 src/unify/        shared unification engine (rules → unified labels; platforms supply rule conditions)
 src/ios/          the iOS pack: project reader, framework table, symbol table + resolver, extraction, prepare, iOS classifiers
+src/ios/sdk/      the iOS SDK's own types (module, kind, direct supertypes of 13,630 names), generated from the compiler's symbol
+                  graphs by `npx tsx src/ios/sdk/generate.ts` and committed: a graph does not depend on the Xcode installed
 src/graph/        Graphology-backed WorkspaceGraph with label/kind indexes, typed traversal, NDJSON snapshots
 src/viewer/       `view`: read-only HTTP API over the graph, claims and sources; browser app in web/ (plain JS, no build); HTML export
 src/build.ts      pipeline;  src/cli/main.ts  CLI;  src/docs/render.ts  catalog generator

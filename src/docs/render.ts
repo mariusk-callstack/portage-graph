@@ -3,7 +3,8 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { CLASSIFIERS } from "../classifiers/catalog.js";
-import { ARTIFACT_KINDS, CONCEPTS, type Concept, LAYERS, type Layer, ONTOLOGY_VERSION, RELATIONSHIPS, RELATIONSHIP_MAPPINGS, type RelationshipType, UNIFICATION_RULES, conceptDescendants, emissionsOf, familyOf, relationshipAncestors, relationshipDescendants, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
+import { ontologyTurtle } from "../ontology/export.js";
+import { ARTIFACT_KINDS, axiomsOf, CONCEPTS, rigidityOf, type Concept, LAYERS, type Layer, ONTOLOGY_VERSION, RELATIONSHIPS, RELATIONSHIP_MAPPINGS, type RelationshipType, UNIFICATION_RULES, conceptDescendants, emissionsOf, familyOf, relationshipAncestors, relationshipDescendants, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
 
 interface Emission { apps: string[]; labels: Record<string, Record<string, number>>; relationships: Record<string, Record<string, number>> }
 
@@ -63,7 +64,7 @@ function ontologyDoc(em?: Emission): string {
     "L1.language": "Swift / Objective-C declarations and language facts: kinds, attributes, inheritance, conformance, references, calls.",
     "L2.framework": "What a declaration is to a framework: SwiftUI view, UIKit controller, @Observable, SwiftData model, TCA reducer; framework relationships (NavigationLink, push, @StateObject).",
     "L3.architecture": "iOS-specific architectural interpretation: how a screen is shown, which kind of view model, and the iOS evidence for every role the unified layer names (twins `ios.arch.<role>`). With L2 it forms the platform semantic graph.",
-    "L4.application": "Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance. The unified application graph.",
+    "L4.application": "Unified, platform-independent application semantics (screen, navigator, view model, service, navigates-to), only ever derived (`unify.*`) from platform findings or graph structure, with provenance; cross-platform correspondences between workspaces (`x.*`) are asserted, never derived. The unified application graph.",
   };
   for (const l of LAYERS) L.push(`| ${code(l)} | ${LDESC[l]} | ${nC(l)} | ${nR(l)} |`);
   L.push("", "**Scopes.** `ios` concepts are meaningful only for iOS code (Swift and Objective-C language concepts included: this library meets them only in iOS projects). `unified` concepts live in the `app.*` namespace and are platform-independent; another platform's analyzer may emit them from its own evidence without changing their meaning.", "");
@@ -71,7 +72,8 @@ function ontologyDoc(em?: Emission): string {
   L.push("**Rules (enforced):**", "");
   L.push("- Every label and relationship type the library emits is declared here; an undeclared id is a build error, and a classifier may only emit what the ontology lists it as a classifier for.");
   L.push("- IS-A is a DAG with multiple inheritance; a label implies its ancestors. A parent is never on a higher layer than its child.");
-  L.push("- `excludes` are hard constraints used by reconciliation (a screen is not a component).");
+  L.push("- `excludes` are hard constraints used by reconciliation between alternatives of one kind (a screen is not a navigator); roles that co-occur, such as screen and component, do not exclude each other.");
+  L.push("- Relationship characteristics are data (OWL 2 property axioms): `disjointWith` and `functional` are enforced during reconciliation, `acyclic` after the last classifier (a cycle disputes its weakest edge), `inverseFunctional`, cardinalities, `irreflexive`, every relationship's endpoint kinds (domain and range) and every concept's `appliesTo` are checked as shapes on each built graph (src/ontology/shapes.ts; counts in the snapshot header). Concepts carry OntoClean rigidity: L0–L2 kinds are rigid, L3–L4 roles anti-rigid, graph-query answers `derived-query`; a kind never refines a role.");
   L.push("- Relationship refinements (`parent`) are declared only when the platform relationship entails the unified one in every case. A platform relationship without a unified ancestor must say why (`noUnifiedEquivalent`).");
   L.push("- Endpoint labels (`expect`) are consistency checks, never gates: research round 3 measured 6,141 false disputes when derived labels gated relationships.");
   L.push("- Status is measured, never claimed.", "");
@@ -89,7 +91,7 @@ function ontologyDoc(em?: Emission): string {
     L.push("| Concept | Name | Definition | Applies to | Parents | Detection | Classifiers | Status |", "|---|---|---|---|---|---|---|---|");
     for (const c of CONCEPTS.filter((x) => x.layer === l)) {
       const det = c.detection.map((d) => `${d.method}/${d.reliability}: ${d.how}`).join("<br>");
-      const def = esc(c.definition) + (c.notes ? `<br>*${esc(c.notes)}*` : "") + (c.examples.length ? `<br>e.g. ${c.examples.map((x) => code(esc(x))).join(", ")}` : "") + (c.excludes?.length ? `<br>excludes ${c.excludes.map(code).join(", ")}` : "");
+      const def = esc(c.definition) + (c.notes ? `<br>*${esc(c.notes)}*` : "") + (c.examples.length ? `<br>e.g. ${c.examples.map((x) => code(esc(x))).join(", ")}` : "") + (c.excludes?.length ? `<br>excludes ${c.excludes.map(code).join(", ")}` : "") + (rigidityOf(c.id) !== "rigid" ? `<br>rigidity: ${rigidityOf(c.id)}` : "");
       L.push(`| ${code(c.id)} | ${esc(c.name)} | ${def} | ${c.appliesTo.join(", ")} | ${c.parents.map(code).join(", ") || "—"} | ${esc(det)} | ${c.classifiers.map(code).join(", ")} | ${conceptStatus(c, em)} |`);
     }
     L.push("");
@@ -103,7 +105,7 @@ function ontologyDoc(em?: Emission): string {
     for (const r of rs) {
       const end = (e: RelationshipType["source"]) => `${e.kinds.join("/")}${e.expectLabels?.length ? ` (${e.expectLabels.join(", ")})` : ""}`;
       const uni = r.scope === "unified" ? "(unified)" : unifiedRelationship(r.id) ? code(unifiedRelationship(r.id)!) : `none — ${esc(r.noUnifiedEquivalent ?? "")}`;
-      const def = esc(r.definition) + (r.attrs ? `<br>attrs: ${Object.entries(r.attrs).map(([k, v]) => `${k} = ${esc(v)}`).join("; ")}` : "") + (r.notes ? `<br>*${esc(r.notes)}*` : "") + (r.examples.length ? `<br>e.g. ${r.examples.map((x) => code(esc(x))).join(", ")}` : "");
+      const def = esc(r.definition) + (r.attrs ? `<br>attrs: ${Object.entries(r.attrs).map(([k, v]) => `${k} = ${esc(v)}`).join("; ")}` : "") + (r.notes ? `<br>*${esc(r.notes)}*` : "") + (r.examples.length ? `<br>e.g. ${r.examples.map((x) => code(esc(x))).join(", ")}` : "") + axiomText(r.id);
       L.push(`| ${code(r.id)} | ${code(relationshipDisplay(r.id))} | ${familyOf(r.id) ?? "—"} | ${esc(r.name)} | ${def} | ${r.parent ? code(r.parent) : "—"} | ${esc(end(r.source))} → ${esc(end(r.target))} | ${uni} | ${r.classifiers.map(code).join(", ")} | ${relStatus(r, em)} |`);
     }
     L.push("");
@@ -127,7 +129,7 @@ function ontologyDoc(em?: Emission): string {
   L.push("", "### The same relationship at several levels of abstraction", "");
   L.push("| Unified type | Refinements (level) |", "|---|---|");
   for (const u of RELATIONSHIPS.filter((r) => r.scope === "unified")) {
-    const kids = relationshipDescendants(u.id).filter((d) => d !== u.id && !RELATIONSHIPS.find((r) => r.id === d)!.id.startsWith("app."));
+    const kids = relationshipDescendants(u.id).filter((d) => d !== u.id && RELATIONSHIPS.find((r) => r.id === d)!.scope !== "unified");
     if (kids.length) L.push(`| ${code(u.id)} | ${kids.map((k) => `${code(k)} (${RELATIONSHIPS.find((r) => r.id === k)!.layer.split(".")[0]})`).join(", ")} |`);
   }
   void relationshipAncestors;
@@ -142,7 +144,7 @@ const UNIFY_PROSE = `Unification follows the knowledge-graph design: **annotate 
 - **Multi-hop unified relationships** are derived edges with provenance. Example: a view controller calls a coordinator method that pushes a screen. The classifier \`ios.arch.flow\` writes \`app.navigates-to\` with \`via=flow\` and \`derivedFrom\` the push.
 - **No equivalent.** A platform relationship that has no compatible unified meaning keeps \`noUnifiedEquivalent\` with the reason. A unified concept is never introduced because names are similar.
 - **Confidence.** A unified claim's confidence is min(rule ceiling, best platform finding). A derived claim never exceeds its inputs, and classifiers read trusted findings only, so uncertainty propagates instead of being laundered.
-- **Contradictions.** Unified labels carry \`excludes\` (screen vs component vs navigator vs dialog). Reconciliation resolves them by a clear margin or keeps both as \`disputed\`.
+- **Contradictions.** Unified labels carry \`excludes\` (screen vs navigator vs dialog; component vs navigator vs dialog). Reconciliation resolves them by a clear margin or keeps both as \`disputed\`.
 - **New platforms and layers** add their own L2/L3 concepts and map them to the same \`app.*\` concepts with their own rules. Nothing in the unified layer is iOS-specific.`;
 
 function classifierDoc(em?: Emission): string {
@@ -157,7 +159,7 @@ function classifierDoc(em?: Emission): string {
     const e = emissionsOf(k.id);
     L.push(`## ${k.id}`, "", `**${k.name}** — ${k.purpose}`, "");
     L.push(`- Layers: ${k.layers.join(", ")}; scope ${k.scope}; target ${k.target}; status **${k.status}**`);
-    L.push(`- Method: ${k.method}; correlation group: ${code(k.group)}; expected reliability: ${k.reliability}${k.complete ? `; complete for: ${k.complete}` : ""}`);
+    L.push(`- Method: ${k.method}; correlation group: ${code(k.group)}; expected reliability: ${k.reliability}${k.complete ? `; complete for: ${k.complete}` : ""}${k.completeFor ? ` (checked: ${k.completeFor.facts.map(code).join(", ")}; affirm when ${(k.completeFor.affirm ?? []).join(" and ") || "always"}${k.completeFor.deny ? `; deny when ${k.completeFor.deny.join(" and ")}` : ""})` : ""}`);
     L.push(`- Inputs — facts: ${k.inputs.facts.join(", ") || "—"}; labels: ${k.inputs.labels.map(code).join(", ") || "—"}; relationships: ${k.inputs.relationships.map(code).join(", ") || "—"}`);
     L.push(`- Strategy: ${k.strategy}. Alternatives: ${k.alternatives.map((a) => `${a.strategy} (${a.note})`).join("; ") || "—"}`);
     L.push(`- Limitations: ${k.limitations.join(" ") || "—"}`);
@@ -173,8 +175,18 @@ export function renderDocs(dir: string, emissionPath?: string): string[] {
   const path = emissionPath ?? join(process.cwd(), "eval", "emission.json");
   const em = existsSync(path) ? (JSON.parse(readFileSync(path, "utf8")) as Emission) : undefined;
   mkdirSync(dir, { recursive: true });
-  const files = [join(dir, "ONTOLOGY.md"), join(dir, "CLASSIFIERS.md")];
+  const files = [join(dir, "ONTOLOGY.md"), join(dir, "CLASSIFIERS.md"), join(dir, "ontology.ttl")];
   writeFileSync(files[0]!, ontologyDoc(em));
   writeFileSync(files[1]!, classifierDoc(em));
+  // the same ontology in OWL 2 / SKOS / PROV-O (Turtle), for Protégé, reasoners and other RDF tools
+  writeFileSync(files[2]!, ontologyTurtle());
   return files;
+}
+
+function axiomText(id: string): string {
+  const a = axiomsOf(id);
+  if (!a) return "";
+  const parts = [a.functional && "functional", a.inverseFunctional && "inverse functional", a.acyclic && "acyclic", a.transitive && "transitive", a.irreflexive && "irreflexive",
+    a.disjointWith && `disjoint with ${a.disjointWith.map((d) => "`" + d + "`").join(", ")}`, a.inverse && `inverse: ${a.inverse}`].filter(Boolean);
+  return parts.length ? `<br>axioms: ${parts.join("; ")}` : "";
 }

@@ -4,11 +4,16 @@
 import { dimensionOf } from "../ontology/index.js";
 import { serveStdio } from "../mcp/server.js";
 import { VIEW_LAYERS, type GraphView } from "../graph/workspace-graph.js";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { LlmClient, llmConfig } from "../llm/apex.js";
+import { candidates, loadVotes, runVotes, unanimous, VOTES, VOTES_FILE } from "../llm/role-votes.js";
+import { coveredSites, NAV_VOTES, NAV_VOTES_FILE, navSites, navUnanimous, runNavVotes } from "../llm/nav-votes.js";
 import { join, resolve } from "node:path";
 import { build } from "../build.js";
 import { renderDocs } from "../docs/render.js";
-import { buildContext } from "../graph/context.js";
+import { buildContext, type ContextTask } from "../graph/context.js";
+import { buildOverview } from "../graph/overview.js";
+import { matchPattern, type Pattern } from "../graph/query.js";
 import { jsonSchemas } from "../graph/schema.js";
 import { detectPlatforms, resolvePacks } from "../platform/registry.js";
 import type { PlatformId } from "../ontology/types.js";
@@ -28,7 +33,7 @@ const fail = (code: number, msg: string): never => { process.stderr.write(msg + 
 const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; detected per workspace)
 
   detect [--root <dir>]                                 which platforms the workspace holds (and recognised ones not supported yet)
-  prepare [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
+  prepare (iOS) [--extra-schemes N | --one-scheme] [--extra-minutes M] [--no-setup] [--root <dir>] [--scheme S] [--workspace W | --project P] [--configuration C] [--trust-macros] [--prune] [--yes]
                                                        in a terminal without --scheme: pick from the detected schemes (--yes: take the recommended one)
                                                        build the compiler index into ~/.portage-graph/derived (runs xcodebuild:
                                                        the project's build scripts, package plugins and macros; downloads packages)
@@ -37,20 +42,30 @@ const USAGE = `portage-graph — workspace knowledge graph (platforms: iOS; dete
   nodes --label <label> [--include-disputed]            nodes carrying a label (or a descendant); id or written form (swiftui:View, ViewModel)
   node <id|name>                                       labels with status, classifiers and evidence; edges
   screens                                              every Screen (disputed ones listed apart)
-  context <id|name> [--budget 1000] [--hops 3] [--follow t1,t2]
-                                                       a token-budgeted Markdown neighborhood for an agent: ranked, uncertainty listed
+  overview [--budget 1500] [--with-tests]                 a token-budgeted Markdown map of the workspace for an agent: entry points,
+                                                       screens and where they lead, navigators, state, services, data
+  context <id|name>[,<id|name>…] [--task migrate|impact|understand] [--budget 1000] [--hops n] [--direction out|in|both]
+          [--follow t1,t2] [--offset n]                a token-budgeted Markdown neighborhood for an agent: ranked, uncertainty
+                                                       listed; --offset (the nextOffset printed) gives the next part
   neighbors <id|name> [--types t1,t2] [--direction out|in|both] [--depth n]
   path <from> <to> [--types t1,t2]
+  match '<pattern json>'                               path-pattern query: {"from":{"label":"Screen"},"steps":[{"types":["app.depends-on"],"max":4,"to":{"label":"app.data.source.database"}}]}
   disputes                                             disputed and conditional findings (escalations)
   stats
   ontology [--check]                                   vocabulary sizes; --check validates
-  docs --out <dir>                                     regenerate the catalogs from the ontology data
+  docs --out <dir>                                     regenerate the catalogs and the OWL 2 / SKOS / PROV-O export (ontology.ttl) from the ontology data
   schema [--out docs/schema]                           JSON Schemas of the snapshot, claims and delta formats (from the Zod contract)
   view [--root <dir> | --graph <file>] [--start <id|name>] [--port 4173] [--host 127.0.0.1] [--open]
                                                        explore the built graph in a browser: search, expand on demand, labels with
                                                        claims and evidence, relationships by type, paths, unknowns, source snippets
   view --html <file> [--start <id|name>] [--depth 2] [--max-nodes 400] [--view v]
                                                        a self-contained HTML explorer of one subgraph (no server)
+  votes [--root <dir>] [--roles | --navigation] [--max 400] [--max-sites 2000] [--batch 10] [--parallel 4] [--dry-run]
+                                                       ask a language model (Apex, thinking off; PORTAGE_LLM_* or the keychain item
+                                                       portage-apex) for the roles of types the rules left open, 3 blind votes each;
+                                                       answers go to <root>/.portage/model-votes.json, which builds read (never the model);
+                                                       --navigation: unresolved forward navigation calls, the screen shown picked from the
+                                                       candidate screens the graph offers (.portage/model-nav-votes.json)
   mcp [--root <dir>] [--index <store>]                  MCP server on stdio: builds once, answers from memory, rebuilds incrementally after changes
   build ... [--no-cache]                                incremental by default: unchanged files and an unchanged index store are reused (<root>/.portage/cache)
 Common: --graph <graph.ndjson> (default <root>/.portage/graph/graph.ndjson), --json,
@@ -80,12 +95,22 @@ async function main() {
         ...(flag("scheme") ? { scheme: flag("scheme")! } : {}), ...(flag("workspace") ? { workspace: flag("workspace")! } : {}), ...(flag("project") ? { project: flag("project")! } : {}),
         ...(flag("configuration") ? { configuration: flag("configuration")! } : {}), trustMacros: bool("trust-macros"), prune: bool("prune"),
         ...(flag("stall-minutes") ? { stallMinutes: Number(flag("stall-minutes")) } : {}), log: (m: string) => process.stderr.write(m + "\n"),
+        ...(flag("extra-schemes") ? { extraSchemes: Number(flag("extra-schemes")) } : {}), ...(bool("one-scheme") ? { extraSchemes: 0 } : {}),
+        ...(flag("extra-minutes") ? { extraMinutes: Number(flag("extra-minutes")) } : {}), ...(bool("no-setup") ? { setup: false } : {}),
         // a picker only in an interactive terminal; pipes, CI and agents get the automatic choice (or --scheme)
         ...(process.stdin.isTTY && process.stderr.isTTY && !bool("yes") ? {
           chooseScheme: async (cands: { name: string; files: number; targets: string[] }[], auto: string, total: number) => {
             const choices = cands.map((c) => ({ value: c.name, label: c.name + (c.name === auto ? "  (recommended)" : ""), detail: `${c.files}${total ? `/${total}` : ""} Swift files · ${c.targets.slice(0, 4).join(", ")}${c.targets.length > 4 ? ` +${c.targets.length - 4}` : ""}` }));
             try { return await select("Scheme to build for the index:", choices, Math.max(0, cands.findIndex((c) => c.name === auto))); }
             catch { fail(130, "prepare cancelled"); return auto; }
+          },
+          // the setup a fresh clone needs runs the project's own tools (pod install downloads and runs pods): ask first
+          confirmSetup: async (steps: { kind: string; cwd: string; command?: string[]; from?: string; to?: string }[], cannot: string[]) => {
+            for (const c of cannot) process.stderr.write(`setup prepare cannot do: ${c}\n`);
+            if (!steps.length) return true;
+            process.stderr.write(`setup before the build:\n${steps.map((x) => `  ${x.command ? x.command.join(" ") : `copy ${x.from} → ${x.to}`}${x.cwd ? ` (in ${x.cwd})` : ""}`).join("\n")}\n`);
+            try { return (await select("Run these setup steps?", [{ value: "yes", label: "yes, run them" }, { value: "no", label: "no, build without them" }], 0)) === "yes"; }
+            catch { fail(130, "prepare cancelled"); return false; }
           },
         } : {}),
       };
@@ -114,6 +139,57 @@ async function main() {
       out({ header: r.header, files: r.files, timings: r.timings, escalations: r.escalations.length }, () => `${r.graph.order} nodes, ${r.graph.size} edges, ${r.store.size.claims} claims → ${r.files?.graphFile ?? "(not written)"}\n${r.escalations.length} escalations; timings ${JSON.stringify(r.timings)}`);
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "escalations.json"), JSON.stringify(r.escalations, null, 1));
       if (r.files) writeFileSync(join(r.files.graphFile, "..", "review.json"), JSON.stringify(r.review, null, 1));
+      return;
+    }
+    case "votes": {
+      // offline, explicit: asks the model (Apex, thinking off) and writes .portage/model-votes.json; the next build reads it
+      const { header, graph } = await loadGraph();
+      const root = header.root;
+      const reviewFile = join(flag("graph") ? resolve(flag("graph")!, "..") : join(resolve(flag("root") ?? "."), ".portage", "graph"), "review.json");
+      const review = existsSync(reviewFile) ? JSON.parse(readFileSync(reviewFile, "utf8")) : [];
+      const graphDir = flag("graph") ? resolve(flag("graph")!, "..") : join(resolve(flag("root") ?? "."), ".portage", "graph");
+      // what to ask: --roles, --navigation, or both (neither flag)
+      const doRoles = bool("roles") || !bool("navigation"), doNav = bool("navigation") || !bool("roles");
+      if (doNav) {
+        const covered = await coveredSites(join(graphDir, "claims.ndjson"));
+        const sites = navSites(root, graph, covered);
+        const nmax = Number(flag("max-sites") ?? 2000);
+        if (bool("dry-run")) out({ navigationSites: Math.min(sites.length, nmax), byKind: Object.fromEntries([...new Set(sites.map((x) => x.kind.id))].map((k) => [k, sites.filter((x) => x.kind.id === k).length])), maxCalls: Math.ceil(Math.min(sites.length, nmax) / 8) * NAV_VOTES },
+          () => `${Math.min(sites.length, nmax)} unresolved navigation site(s) with candidates, at most ${Math.ceil(Math.min(sites.length, nmax) / 8) * NAV_VOTES} model calls`);
+        else {
+          let client: LlmClient;
+          try { client = new LlmClient(llmConfig()); } catch (e) { return fail(2, (e as Error).message); }
+          const log = (m: string) => process.stderr.write(m + "\n");
+          log(`navigation: asking ${client.cfg.model} (reasoning ${client.cfg.reasoningEffort ?? "default"}) about ${Math.min(sites.length, nmax)} site(s), ${NAV_VOTES} votes each`);
+          const r = await runNavVotes(root, graph, join(graphDir, "claims.ndjson"), client, { max: nmax, parallel: Number(flag("parallel") ?? 4), log });
+          const tally = { unanimousTarget: 0, unanimousUnknown: 0, split: 0 };
+          for (const e of r.cache.entries) { if (navUnanimous(e)) tally.unanimousTarget++; else if (e.votes.every((v) => v === "unknown")) tally.unanimousUnknown++; else tally.split++; }
+          const { cache: _c, ...run } = r; void _c;
+          out({ navigation: { ...run, ...tally, usage: client.usage, file: NAV_VOTES_FILE(root) } }, () => `navigation: ${r.sites} site(s); asked ${r.asked}, reused ${r.reused}; ${r.calls} calls, ${r.failedCalls} failed\n` +
+            `cache: ${tally.unanimousTarget} unanimous target(s), ${tally.unanimousUnknown} unanimous "unknown", ${tally.split} split (not used)\n→ ${NAV_VOTES_FILE(root)}`);
+        }
+        if (!doRoles) return;
+      }
+      const max = Number(flag("max") ?? 400), batch = Number(flag("batch") ?? 10);
+      if (bool("dry-run")) {
+        const cs = candidates(graph, review).slice(0, max);
+        const cached = loadVotes(root);
+        out({ candidates: cs.length, confirm: cs.filter((c) => c.reason === "confirm").length, cachedEntries: cached?.entries.length ?? 0, maxCalls: Math.ceil(cs.length / batch) * VOTES },
+          () => `${cs.length} type(s) to ask (${cs.filter((c) => c.reason === "confirm").length} confirmations), at most ${Math.ceil(cs.length / batch) * VOTES} model calls; ${cached?.entries.length ?? 0} cached answer(s)`);
+        return;
+      }
+      let client: LlmClient;
+      try { client = new LlmClient(llmConfig()); } catch (e) { return fail(2, (e as Error).message); }
+      const log = (m: string) => process.stderr.write(m + "\n");
+      log(`asking ${client.cfg.model} at ${new URL(client.cfg.baseUrl).host} (reasoning ${client.cfg.reasoningEffort ?? "default"}), ${VOTES} votes per type`);
+      const r = await runVotes(root, graph, review, client, { max, batch, parallel: Number(flag("parallel") ?? 4), log });
+      const tally = { unanimousRole: 0, unanimousNone: 0, split: 0 };
+      for (const e of r.cache.entries) { const u = unanimous(e.votes); if (u === "none") tally.unanimousNone++; else if (u) tally.unanimousRole++; else tally.split++; }
+      const { cache: _c, ...run } = r; void _c;
+      out({ ...run, ...tally, usage: client.usage, file: VOTES_FILE(root) }, () => `asked ${r.asked}, reused ${r.reused} cached (${r.stale} re-asked: code changed); ${r.calls} calls, ${r.failedCalls} failed\n` +
+        `cache: ${tally.unanimousRole} unanimous role(s), ${tally.unanimousNone} unanimous "no role", ${tally.split} split (not used)\n` +
+        `tokens: ${client.usage.inputTokens} in, ${client.usage.outputTokens} out, ${client.usage.reasoningTokens} reasoning; model ${client.usage.models.join(", ") || "?"}\n` +
+        `→ ${VOTES_FILE(root)}; rebuild (portage-graph build) to apply`);
       return;
     }
     case "view": {
@@ -181,9 +257,27 @@ async function main() {
     }
     case "context": {
       const { graph } = await loadGraph();
-      const n = graph.resolve(argv[1] ?? fail(2, "context needs a node"))[0] ?? fail(1, `not found: ${argv[1]}`);
-      const c = buildContext(graph, graph.view("application", { tests: !bool("with-tests") }), n.id, { budget: Number(flag("budget") ?? 1000), hops: Number(flag("hops") ?? 3), ...(flag("follow") ? { follow: flag("follow")!.split(",") } : {}) });
-      out(c, () => `${c.markdown}\n\n(${c.tokens} tokens; ${c.shown} of ${c.reachable} reachable shown)`);
+      const refs = (argv[1] ?? fail(2, "context needs a node")).split(",");
+      const ids = refs.map((x) => (graph.resolve(x)[0] ?? fail(1, `not found: ${x}`)).id);
+      const task = flag("task");
+      if (task && !["migrate", "impact", "understand"].includes(task)) fail(2, "--task must be migrate, impact or understand");
+      const c = buildContext(graph, graph.view("application", { tests: !bool("with-tests") }), ids, {
+        budget: Number(flag("budget") ?? 1000), ...(task ? { task: task as ContextTask } : {}), ...(flag("hops") ? { hops: Number(flag("hops")) } : {}),
+        ...(flag("direction") ? { direction: flag("direction") as "out" | "in" | "both" } : {}), ...(flag("follow") ? { follow: flag("follow")!.split(",") } : {}), ...(flag("offset") ? { offset: Number(flag("offset")) } : {}),
+      });
+      out(c, () => `${c.markdown}\n\n(${c.tokens} tokens; ${c.shown} of ${c.reachable} reachable shown${c.nextOffset !== undefined ? `; next part: --offset ${c.nextOffset}` : ""})`);
+      return;
+    }
+    case "overview": {
+      const { graph } = await loadGraph();
+      const o = buildOverview(graph, graph.view("application", { tests: bool("with-tests") }), { budget: Number(flag("budget") ?? 1500), tests: bool("with-tests") });
+      out(o, () => `${o.markdown}\n\n(${o.tokens} tokens)`);
+      return;
+    }
+    case "match": {
+      const { graph } = await loadGraph();
+      const res = matchPattern(graph, JSON.parse(argv[1] ?? fail(2, "match needs a pattern (JSON)")) as Pattern);
+      out(res, () => [...res.matches.map((m) => `${m.start} → ${m.end}  (${m.path.map((e) => e.type).join(" · ")})`), `${res.matches.length} matches from ${res.examined} of ${res.starts} start nodes${res.capped ? " (capped)" : ""}`].join("\n"));
       return;
     }
     case "neighbors": {

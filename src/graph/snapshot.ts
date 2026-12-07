@@ -1,17 +1,27 @@
 // Canonical NDJSON snapshots: one object per line (a single JSON document fails at ~500k nodes in V8), sorted keys and
-// a stable order so the same graph gives the same bytes. graph.ndjson holds the header, nodes and edges; claims.ndjson
-// holds every claim with its evidence (the provenance behind each finding).
+// a stable order so the same graph gives the same bytes. graph.ndjson holds the header, the vocabulary (the definition
+// of every label and relationship type it uses), nodes and edges; claims.ndjson holds every claim with its evidence (the
+// provenance behind each finding).
 import type { PlatformId } from "../ontology/types.js";
-import { closeSync, createReadStream, mkdirSync, openSync, readSync, writeFileSync } from "node:fs";
+import { closeSync, createReadStream, mkdirSync, openSync, readSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { createInterface } from "node:readline";
 import type { Claim } from "../model/claims.js";
+import { axiomsOf, concept, conceptAncestors, dimensionOf, rigidityOf, familyOf, GRAPH_OF_LAYER, labelDisplay, relationship, relationshipAncestors, relationshipDisplay, unifiedRelationship } from "../ontology/index.js";
 import { WorkspaceGraph, type MaterialEdge, type MaterialNode } from "./workspace-graph.js";
 
 /** A node id that stays unique when graphs of several workspaces are merged (ids are workspace-local). */
 export const globalId = (header: Pick<SnapshotHeader, "workspace">, id: string): string => `${header.workspace}:${id}`;
+/**
+ * The workspace and local id of a global id (`<workspace>:<id>`), or of a foreign node id standing for one
+ * (`xw:<workspace>:<id>`). The workspace name ends at the first ":".
+ */
+export function parseGlobalId(g: string): { workspace: string; id: string } | undefined {
+  const s = g.startsWith("xw:") ? g.slice(3) : g, i = s.indexOf(":");
+  return i > 0 && i < s.length - 1 ? { workspace: s.slice(0, i), id: s.slice(i + 1) } : undefined;
+}
 
-export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; /** increases by one with every snapshot written to the same place */ revision: number; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
+export interface SnapshotHeader { format: "portage-graph/1"; ontologyVersion: string; /** ontologyDigest() of the vocabulary the graph was built with */ ontologyDigest?: string; createdAt: string; root: string; /** first part of global ids: `<workspace>:<node id>` */ workspace: string; /** increases by one with every snapshot written to the same place */ revision: number; platforms: PlatformId[]; unsupported?: { id: string; name: string; evidence: string }[]; stats: Record<string, unknown> }
 
 function canonical(v: unknown): string {
   if (Array.isArray(v)) return `[${v.map(canonical).join(",")}]`;
@@ -19,15 +29,66 @@ function canonical(v: unknown): string {
   return JSON.stringify(v);
 }
 
+/** One vocabulary entry (`v` line): what a label or relationship type means. */
+export interface VocabularyEntry {
+  id: string; kind: "label" | "relationship"; term: string; name: string; definition: string; layer?: string; graph?: string; dimension?: string;
+  parents: string[]; excludes?: string[]; unified?: string; family?: string; notes?: string;
+  /** Labels: OntoClean rigidity (rigid kind, anti-rigid role, or a derived graph-query answer). */
+  rigidity?: "rigid" | "anti-rigid" | "derived-query";
+  /** Relationships: their logical characteristics (PG-006). */
+  axioms?: { disjointWith?: string[]; functional?: boolean; inverseFunctional?: boolean; acyclic?: boolean; transitive?: boolean; irreflexive?: boolean; inverse?: string };
+}
+
+/** The definitions of every label and relationship type the graph uses, and of their ancestors (sorted by kind, id). */
+export function vocabularyOf(graph: WorkspaceGraph): VocabularyEntry[] {
+  const labels = new Set<string>(), rels = new Set<string>();
+  for (const n of graph.nodes()) for (const l of n.labels) for (const a of conceptAncestors(l.label)) labels.add(a);
+  for (const e of graph.edges()) for (const a of relationshipAncestors(e.type)) rels.add(a);
+  const out: VocabularyEntry[] = [];
+  for (const id of [...labels].sort()) {
+    const c = concept(id);
+    if (!c) continue;
+    out.push({ id, kind: "label", term: labelDisplay(id), name: c.name, definition: c.definition, layer: c.layer, graph: GRAPH_OF_LAYER[c.layer], dimension: dimensionOf(id),
+      parents: c.parents, ...(c.excludes?.length ? { excludes: c.excludes } : {}), ...(c.notes ? { notes: c.notes } : {}), rigidity: rigidityOf(id) });
+  }
+  for (const id of [...rels].sort()) {
+    const r = relationship(id);
+    if (!r) continue;
+    const u = unifiedRelationship(id);
+    out.push({ id, kind: "relationship", term: relationshipDisplay(id), name: r.name, definition: r.definition, layer: r.layer, graph: GRAPH_OF_LAYER[r.layer],
+      parents: r.parent ? [r.parent] : [], ...(u && u !== id ? { unified: u } : {}), ...(familyOf(id) ? { family: familyOf(id) } : {}), ...(axiomsOf(id) ? { axioms: axiomsOf(id)! } : {}) });
+  }
+  return out;
+}
+
+/**
+ * Lines to a file in ~1 MB writes: a snapshot is never held as one string (Kickstarter: 170 MB each for graph and
+ * claims, which as line arrays, joined strings and UTF-8 buffers raised the build's peak from 2.1 to 3.9 GB).
+ * Same bytes as `lines.join("\n") + "\n"`.
+ */
+function lineWriter(file: string): { line(s: string): void; close(): void } {
+  const fd = openSync(file, "w");
+  let buf: string[] = [], size = 0, any = false;
+  const flush = () => { if (buf.length) { writeSync(fd, buf.join("\n") + "\n"); buf = []; size = 0; } };
+  return {
+    line(s) { buf.push(s); size += s.length; any = true; if (size >= 1 << 20) flush(); },
+    close() { if (!any) writeSync(fd, "\n"); flush(); closeSync(fd); },
+  };
+}
+
 export function writeSnapshot(dir: string, header: SnapshotHeader, graph: WorkspaceGraph, claims: Claim[]): { graphFile: string; claimsFile: string } {
   mkdirSync(dir, { recursive: true });
-  const lines = [canonical({ h: header })];
-  for (const n of graph.nodes().sort((a, b) => a.id.localeCompare(b.id))) lines.push(canonical({ n: { ...n, labels: [...n.labels].sort((a, b) => a.label.localeCompare(b.label)) } }));
-  for (const e of graph.edges().sort((a, b) => a.id.localeCompare(b.id))) lines.push(canonical({ e }));
   const graphFile = join(dir, "graph.ndjson");
-  writeFileSync(graphFile, lines.join("\n") + "\n");
+  const g = lineWriter(graphFile);
+  try {
+    g.line(canonical({ h: header }));
+    for (const v of vocabularyOf(graph)) g.line(canonical({ v }));
+    for (const n of graph.nodes().sort((a, b) => a.id.localeCompare(b.id))) g.line(canonical({ n: { ...n, labels: [...n.labels].sort((a, b) => a.label.localeCompare(b.label)) } }));
+    for (const e of graph.edges().sort((a, b) => a.id.localeCompare(b.id))) g.line(canonical({ e }));
+  } finally { g.close(); }
   const claimsFile = join(dir, "claims.ndjson");
-  writeFileSync(claimsFile, claims.map((c) => canonical({ c })).join("\n") + "\n");
+  const c = lineWriter(claimsFile);
+  try { for (const x of claims) c.line(canonical({ c: x })); } finally { c.close(); }
   return { graphFile, claimsFile };
 }
 
@@ -40,19 +101,21 @@ export function readHeader(file: string): SnapshotHeader | undefined {
   } catch { return undefined; }
 }
 
-export async function readSnapshot(file: string): Promise<{ header: SnapshotHeader; graph: WorkspaceGraph }> {
+export async function readSnapshot(file: string): Promise<{ header: SnapshotHeader; graph: WorkspaceGraph; vocabulary: VocabularyEntry[] }> {
   const graph = new WorkspaceGraph();
   let header: SnapshotHeader | undefined;
+  const vocabulary: VocabularyEntry[] = [];
   const edges: MaterialEdge[] = [];
   const rl = createInterface({ input: createReadStream(file), crlfDelay: Infinity });
   for await (const line of rl) {
     if (!line) continue;
     const o = JSON.parse(line);
     if (o.h) header = o.h;
+    else if (o.v) vocabulary.push(o.v as VocabularyEntry);
     else if (o.n) graph.addNode(o.n as MaterialNode);
     else if (o.e) edges.push(o.e as MaterialEdge);
   }
   for (const e of edges) graph.addEdge(e);
   if (!header) throw new Error(`${file}: no header`);
-  return { header, graph };
+  return { header, graph, vocabulary };
 }

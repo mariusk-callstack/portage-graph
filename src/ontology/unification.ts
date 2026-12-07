@@ -15,15 +15,20 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   // ---- screens ----
   { id: "u.screen.swiftui", target: "app.screen", from: ["ios.arch.screen.swiftui-destination"], condition: "the view is not a navigator and is not only a thin wrapper whose screen was passed to its single child", preserved: ["route kind (link, destination, sheet, cover, popover, tab, stack root, scene root)", "the presenting artifact"], ceiling: 0.95 },
   { id: "u.screen.uikit", target: "app.screen", from: ["ios.arch.screen.view-controller"], condition: "the controller is not a container (navigation / tab / split / page) and not an alert", preserved: ["presentation (push, modal, segue, root)", "storyboard scene id"], ceiling: 0.95 },
+  { id: "u.screen.storyboard", target: "app.screen", from: ["ios.arch.screen.storyboard-scene"], condition: "always (the scene of a container or alert class is never labelled)", preserved: ["scene element and class", "storyboard identifier"], ceiling: 0.95 },
   { id: "u.screen.hosted", target: "app.screen", from: ["ios.arch.screen.hosted-view"], condition: "the hosting controller is shown", preserved: ["hosting controller", "bridge uikit→swiftui"], ceiling: 0.9 },
   { id: "u.screen.wrapped", target: "app.screen", from: ["ios.arch.screen.wrapped-controller"], condition: "the representable is a screen", preserved: ["representable", "bridge swiftui→uikit"], ceiling: 0.85 },
   // ---- components ----
   {
     id: "u.component", target: "app.component",
     from: ["ios.swiftui.view", "ios.uikit.view", "ios.arch.embedded-controller", "ios.swiftui.representable", "ios.texture.node", "ios.uikit.view-controller"],
-    condition: "no screen, navigator or dialog finding on the artifact; for a plain view controller only when it is embedded or held by another UI type", preserved: ["toolkit (SwiftUI, UIKit, Texture)", "embedding route"],
+    condition: "no navigator or dialog finding on the artifact; a screen only when another UI type composes it into its content (not from previews or tests, and not from a parent that also navigates to or hosts it); a plain view controller only when it is embedded or held by another UI type", preserved: ["toolkit (SwiftUI, UIKit, Texture)", "embedding route"],
     lossy: "the unified label does not say which toolkit; read the L2 label", ceiling: 0.9,
   },
+  { id: "u.component.composed", target: "app.component", from: ["ios.swiftui.view-modifier", "ios.swiftui.toolbar-content", "ios.swiftui.style", "ios.swiftui.layout"], condition: "not test or preview code", preserved: ["modifier, toolbar content, style or layout"], lossy: "a modifier wraps the content it is applied to; the unified label does not say so", ceiling: 0.9 },
+  { id: "u.component.ib-control", target: "app.component", from: ["ios.ib.control"], condition: "always", preserved: ["element (button, bar button item, …) and title"], lossy: "the control's scene is in the storyboard, not in this label", ceiling: 0.95 },
+  { id: "u.ui.builder.data-source", target: "app.ui.builder", from: ["ios.uikit.data-source"], condition: "the type is not UI itself (a controller or view being its own data source is that UI) and not test code", preserved: ["the data source protocol"], ceiling: 0.9 },
+  { id: "u.ui.builder", target: "app.ui.builder", from: ["ios.swiftui.view-builder"], condition: "the member's owner is not a UI type (its UI belongs to that type), and it is not test or preview code", preserved: ["@ViewBuilder vs `some View`", "owner (route enum, tab enum, View extension)"], ceiling: 0.9 },
   // ---- navigators ----
   { id: "u.nav.stack", target: "app.navigator.stack", from: ["ios.arch.container.navigation-stack"], condition: "always", preserved: ["UIKit subclass vs SwiftUI NavigationStack body"], ceiling: 0.95 },
   { id: "u.nav.tabs", target: "app.navigator.tabs", from: ["ios.arch.container.tabs"], condition: "always", preserved: ["UIKit subclass vs SwiftUI TabView body"], ceiling: 0.95 },
@@ -45,7 +50,7 @@ export const UNIFICATION_RULES: UnificationRule[] = [
     // ---- reach ----
   { id: "u.entry.app", target: "app.entry.app", from: ["ios.swiftui.app", "ios.uikit.app-delegate"], condition: "a SwiftUI App, or an app delegate that is the @main / @UIApplicationMain entry (an extension's @main bundle or a command-line @main is not the app entry)", preserved: ["SwiftUI App vs UIKit app delegate lifecycle"], ceiling: 0.99 },
   { id: "u.entry.lifecycle", target: "app.entry.lifecycle", from: ["ios.uikit.app-delegate", "ios.uikit.scene-delegate"], condition: "not test code", preserved: ["app vs scene"], ceiling: 0.99 },
-  { id: "u.entry.extension", target: "app.entry.extension", from: ["ios.extension.principal", "ios.widgetkit.widget-bundle"], condition: "always", preserved: ["extension point"], ceiling: 0.95 },
+  { id: "u.entry.extension", target: "app.entry.extension", from: ["ios.extension.principal", "ios.widgetkit.widget-bundle", "ios.widgetkit.widget"], condition: "always", preserved: ["extension point"], ceiling: 0.95 },
   { id: "u.entry.intent", target: "app.entry.intent", from: ["ios.appintents.intent"], condition: "not test code", preserved: [], ceiling: 0.95 },
   { id: "u.test", target: "app.test", from: ["ios.xctest.case", "ios.swift-testing.suite"], condition: "always", preserved: ["XCTest vs Swift Testing"], ceiling: 0.99 },
   // ---- one-to-one: roles whose iOS evidence is the unified role ----
@@ -65,6 +70,7 @@ export const RELATIONSHIP_MAPPINGS: RelationshipMapping[] = [
   { platform: "ios.swiftui.wraps-uikit", unified: "app.renders", attrs: { via: "representable", bridge: "swiftui→uikit" }, compatibility: "A representable renders the UIKit object it returns." },
   { platform: "ios.swiftui.navigation-link", unified: "app.navigates-to", attrs: { presentation: "push" }, compatibility: "Exact: a link pushes its destination." },
   { platform: "ios.swiftui.navigation-destination", unified: "app.navigates-to", attrs: { presentation: "push" }, compatibility: "Destination registered on a stack; the push happens when a matching value is appended. Scoped to the enclosing stack (kept as source)." },
+  { platform: "ios.swiftui.route-push", unified: "app.navigates-to", attrs: { presentation: "push" }, compatibility: "Exact: the pushed route value's registered destination is shown." },
   { platform: "ios.swiftui.sheet", unified: "app.navigates-to", attrs: { presentation: "sheet" }, compatibility: "Modal presentation in a new context; a sheet usually starts its own stack." },
   { platform: "ios.swiftui.full-screen-cover", unified: "app.navigates-to", attrs: { presentation: "full-screen" }, compatibility: "Modal presentation covering the screen." },
   { platform: "ios.swiftui.popover", unified: "app.navigates-to", attrs: { presentation: "popover" }, compatibility: "Popover; a sheet on compact width." },

@@ -86,6 +86,123 @@
   {
    "type": "object",
    "properties": {
+    "v": {
+     "type": "object",
+     "properties": {
+      "id": {
+       "type": "string"
+      },
+      "kind": {
+       "type": "string",
+       "enum": [
+        "label",
+        "relationship"
+       ]
+      },
+      "term": {
+       "type": "string"
+      },
+      "name": {
+       "type": "string"
+      },
+      "definition": {
+       "type": "string"
+      },
+      "layer": {
+       "type": "string",
+       "enum": [
+        "L0.filesystem",
+        "L1.language",
+        "L2.framework",
+        "L3.architecture",
+        "L4.application"
+       ]
+      },
+      "graph": {
+       "type": "string"
+      },
+      "dimension": {
+       "type": "string"
+      },
+      "parents": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "excludes": {
+       "type": "array",
+       "items": {
+        "type": "string"
+       }
+      },
+      "unified": {
+       "type": "string"
+      },
+      "family": {
+       "type": "string"
+      },
+      "notes": {
+       "type": "string"
+      },
+      "rigidity": {
+       "type": "string",
+       "enum": [
+        "rigid",
+        "anti-rigid",
+        "derived-query"
+       ]
+      },
+      "axioms": {
+       "type": "object",
+       "properties": {
+        "disjointWith": {
+         "type": "array",
+         "items": {
+          "type": "string"
+         }
+        },
+        "functional": {
+         "type": "boolean"
+        },
+        "inverseFunctional": {
+         "type": "boolean"
+        },
+        "acyclic": {
+         "type": "boolean"
+        },
+        "transitive": {
+         "type": "boolean"
+        },
+        "irreflexive": {
+         "type": "boolean"
+        },
+        "inverse": {
+         "type": "string"
+        }
+       },
+       "additionalProperties": false
+      }
+     },
+     "required": [
+      "id",
+      "kind",
+      "term",
+      "name",
+      "definition",
+      "parents"
+     ],
+     "additionalProperties": false
+    }
+   },
+   "required": [
+    "v"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "object",
+   "properties": {
     "n": {
      "type": "object",
      "properties": {
@@ -135,10 +252,7 @@
       },
       "language": {
        "type": "string",
-       "enum": [
-        "swift",
-        "objc"
-       ]
+       "pattern": "^[a-z][a-z0-9+#-]*$"
       },
       "declKind": {
        "type": "string"
@@ -149,6 +263,9 @@
         "type": "string"
        },
        "additionalProperties": {}
+      },
+      "usr": {
+       "type": "string"
       },
       "labels": {
        "type": "array",

@@ -4,7 +4,7 @@
 // manifest (`Package(name:, products:, dependencies:, targets:)` with literals, enum-like members, calls,
 // arrays, top-level `let` constants). Whatever it cannot read becomes an issue, never a guess and never a run.
 
-export interface ManifestTarget { name: string; type: string; path?: string; dependencies: string[] }
+export interface ManifestTarget { name: string; type: string; path?: string; /** paths relative to the target folder that are not its sources (`exclude:`) */ exclude?: string[]; dependencies: string[]; /** C-family targets: the folder of public headers, relative to the target (SwiftPM default `include`) */ publicHeadersPath?: string }
 export interface ManifestProduct { name: string; type: string; targets: string[] }
 export interface ManifestDependency { url?: string; path?: string; requirement?: string }
 export interface ManifestFacts {
@@ -113,6 +113,9 @@ type Val =
   | { k: "call"; name: string; args: Arg[] }
   | { k: "array"; items: Val[] }
   | { k: "range"; lo: Val; hi: Val; op: string }
+  /** Arrays joined: `a + [..]`, both branches of `c ? [..] : [..]`, and a variable's later `+=` / `.append` (a static
+   *  reading lists everything the manifest can declare, whatever its conditions). */
+  | { k: "concat"; parts: Val[] }
   | { k: "unknown"; text: string };
 interface Arg { label?: string; value: Val }
 
@@ -173,10 +176,18 @@ class Parser {
       const op = (this.peek() as { v: string }).v;
       this.i++;
       left = { k: "range", lo: left, hi: this.postfix(), op };
-    } else if (this.isOp("+") || this.isOp("+=")) {
-      // string/array concatenation: keep the left side, say the rest was not read
+    } else if (this.isOp("+")) {
+      // array concatenation: both sides are read; a side that is not data (`XcodeSupport.targets`) is reported when used
+      this.i++;
+      left = { k: "concat", parts: [left, this.expr()] };
+    } else if (this.isOp("+=")) {
       const text = this.skipUntilBalanced();
       this.problems.push(`an expression with an operator (${text}) was not evaluated`);
+    } else if (this.isOp("?")) {
+      // `condition ? [] : [...]`: the condition is not evaluated; both branches are what the manifest can declare
+      this.i++;
+      const then = this.expr();
+      if (this.eatOp(":")) left = { k: "concat", parts: [then, this.expr()] };
     }
     return left;
   }
@@ -312,6 +323,14 @@ export function parsePackageManifest(source: string, fallbackName: string): Mani
       packageCall = { k: "call", name: "Package", args: parser.args(")") };
       continue;
     }
+    // `targets += [...]` / `targets.append(...)` on a manifest variable (also inside `if` blocks: not evaluated, read)
+    if (t.t === "id" && env.has(t.v) && (parser.isOp("+=", 1) || (parser.isOp(".", 1) && (parser.peek(2) as { v?: string })?.v === "append" && parser.isOp("(", 3)))) {
+      const appendCall = !parser.isOp("+=", 1);
+      parser.i += appendCall ? 4 : 2;
+      const added: Val = appendCall ? { k: "array", items: parser.args(")").map((a) => a.value) } : parser.expr();
+      env.set(t.v, { k: "concat", parts: [env.get(t.v)!, added] });
+      continue;
+    }
     // `package.targets.append(...)`, `package.dependencies += [...]`, functions, imports, …
     if (t.t === "id" && (t.v === "package" || t.v === "Package") && parser.isOp(".", 1)) {
       issues.push("the manifest changes the package after creating it (e.g. `package.targets.append`); that is not evaluated");
@@ -336,6 +355,7 @@ export function parsePackageManifest(source: string, fallbackName: string): Mani
     const r = resolve(v);
     if (!r) return [];
     if (r.k === "array") return r.items.map((x) => resolve(x)!).filter(Boolean);
+    if (r.k === "concat") return r.parts.flatMap((x) => list(x, what));
     issues.push(`${what}: not an array literal`);
     return [];
   };
@@ -367,7 +387,9 @@ export function parsePackageManifest(source: string, fallbackName: string): Mani
     if (!tName) continue;
     const path = arg(c, "path") ? str(arg(c, "path"), `target ${tName} path`) : undefined;
     const deps = list(arg(c, "dependencies"), `target ${tName} dependencies`).map(targetRefName).filter((d): d is string => !!d);
-    targets.push({ name: tName, type, ...(path ? { path } : {}), dependencies: deps });
+    const publicHeadersPath = arg(c, "publicHeadersPath") ? str(arg(c, "publicHeadersPath"), `target ${tName} publicHeadersPath`) : undefined;
+    const exclude = arg(c, "exclude") ? list(arg(c, "exclude"), `target ${tName} exclude`).map((x) => (x.k === "str" && !x.interpolated ? x.v : undefined)).filter((x): x is string => !!x) : [];
+    targets.push({ name: tName, type, ...(path ? { path } : {}), ...(exclude.length ? { exclude } : {}), dependencies: deps, ...(publicHeadersPath ? { publicHeadersPath } : {}) });
   }
 
   const products: ManifestProduct[] = [];

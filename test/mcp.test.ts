@@ -36,7 +36,7 @@ describe("MCP server", () => {
   }, 120_000);
 
   it("answers from memory with revision, classifications per dimension and uncertainty", async () => {
-    const found = await tool("find_nodes", { label: "Screen", view: "application" });
+    const found = await tool("find_nodes", { label: "Screen", budget: 100000, view: "application" });
     expect((found.items as { id: string }[]).map((x) => x.id)).toContain("t:MiniApp/SettingsScreenController");
     const node = await tool("get_node", { node: "SettingsScreenController" });
     const c = node.classifications as Record<string, { label: string; confidence: number | null; basis?: string }[]>;

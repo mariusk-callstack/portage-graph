@@ -34,7 +34,7 @@ export const L3_CONCEPTS: Concept[] = [
     definition: "A SwiftUI view constructed as the destination of NavigationLink, the content of .navigationDestination, .sheet, .fullScreenCover or .popover, a NavigationStack / TabView root, or a WindowGroup root.",
     parents: ["ios.arch.screen"], detection: [S("the view is the target of an ios.swiftui navigation / hosting edge")], classifiers: ["ios.arch.screens"],
     examples: ["NavigationLink(destination: CountryDetails(country: c))", ".sheet(item: $route) { ReportView(...) }"],
-    notes: "A view inside the destination's body is a component, not a screen. A destination that is only a thin wrapper (its body is one other view) passes the screen to that view.",
+    notes: "A view inside the destination's body is a component, not a screen. A destination that is only a thin wrapper (its body is one other view) passes the screen to that view, unless that view is a container generic over its View content (it lays out what it is given) or other UI also renders it as a part (a reused component the screen shows).",
   }),
   arch({
     id: "ios.arch.screen.view-controller", name: "Shown view controller",
@@ -42,6 +42,12 @@ export const L3_CONCEPTS: Concept[] = [
     parents: ["ios.arch.screen"],
     detection: [S("target of an ios.uikit navigation edge, a hosting/root edge, or a segue"), S("an app view controller not built or embedded by another UI type (fallback, 0.5)", "medium")],
     classifiers: ["ios.arch.screens"], examples: ["navigationController?.pushViewController(ProjectPageViewController.configuredWith(...), animated: true)"],
+  }),
+  arch({
+    id: "ios.arch.screen.storyboard-scene", name: "Storyboard screen scene", appliesTo: ["resource"],
+    definition: "A storyboard scene of a content controller (viewController, tableViewController, collectionViewController, hostingController, …) that a segue or relationship reaches, the initial scene, a scene with a storyboard identifier, or one that starts segues: the screen as laid out in the storyboard, whatever its class. Its class, when it has a project one, is a shown view controller too.",
+    parents: ["ios.arch.screen"], detection: [S("ios.ib.scene with a content controller element, target of ios.ib.segue / ios.ib.embed, initial, identified or starting segues; not of a container or alert class")], classifiers: ["ios.arch.screens"],
+    examples: ["<tableViewController id=\"A9g-sp-S6T\" customClass=\"AddTSDPrinterViewController\"> reached by a show segue"],
   }),
   arch({
     id: "ios.arch.screen.hosted-view", name: "Hosted SwiftUI screen",
@@ -63,23 +69,23 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.container.navigation-stack", name: "iOS navigation stack container",
-    definition: "A UINavigationController subclass, or a SwiftUI view whose body root is NavigationStack / NavigationView and that hosts other screens.",
-    parents: [], detection: [R("UINavigationController supertype"), S("body root call is NavigationStack / NavigationView")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UINavigationController subclass or storyboard navigationController scene, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens.",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UINavigationController supertype"), S("body root call is NavigationStack / NavigationView whose first content (not its arguments) constructs a project view")], classifiers: ["ios.arch.containers"], examples: [],
   }),
   arch({
     id: "ios.arch.container.tabs", name: "iOS tab container",
-    definition: "A UITabBarController subclass, or a SwiftUI view whose body root is TabView.",
-    parents: [], detection: [R("UITabBarController supertype"), S("body root call is TabView")], classifiers: ["ios.arch.containers"], examples: ["struct AppView: View { var body: some View { TabView { ... } } }"],
+    definition: "A UITabBarController subclass or storyboard tabBarController scene, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs.",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UITabBarController supertype"), S("body root call is TabView without .tabViewStyle(.page)"), S("two or more ios.swiftui.tab edges")], classifiers: ["ios.arch.containers"], examples: ["struct AppView: View { var body: some View { TabView { ... } } }"],
   }),
   arch({
     id: "ios.arch.container.split", name: "iOS split container",
-    definition: "A UISplitViewController subclass, or a SwiftUI view whose body root is NavigationSplitView.",
-    parents: [], detection: [R("UISplitViewController supertype"), S("body root call is NavigationSplitView")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UISplitViewController subclass or storyboard splitViewController scene, or a SwiftUI view whose body root is NavigationSplitView.",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UISplitViewController supertype"), S("body root call is NavigationSplitView")], classifiers: ["ios.arch.containers"], examples: [],
   }),
   arch({
     id: "ios.arch.container.pager", name: "iOS pager container",
-    definition: "A UIPageViewController subclass (pages are hosted children).",
-    parents: [], detection: [R("UIPageViewController supertype")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UIPageViewController subclass or storyboard pageViewController scene (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages).",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UIPageViewController supertype"), S("body root call is TabView with .tabViewStyle(.page) / PageTabViewStyle() hosting project views")], classifiers: ["ios.arch.containers"], examples: ["TabView { PrintersView(); CamerasView() }.tabViewStyle(.page)"],
   }),
 
   // ---- state ---------------------------------------------------------------------------------------------
@@ -122,8 +128,8 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.route", name: "SwiftUI route value",
-    definition: "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination.",
-    parents: [], detection: [S("the for: type of a navigationDestination")], classifiers: ["ios.arch.coordinators"], examples: ["enum RouterDestination: Hashable"],
+    definition: "A value type used in .navigationDestination(for: T.self) (or appended to a navigation path) to name a destination, or an enum whose values pick what an item-driven sheet, cover or popover shows.",
+    parents: [], detection: [S("the for: type of a navigationDestination"), S("the item type of .sheet / .fullScreenCover / .popover(item:) whose cases build the presented views")], classifiers: ["ios.arch.coordinators"], examples: ["enum RouterDestination: Hashable", "enum SheetDestination: Identifiable"],
   }),
 
   // ---- persistence -----------------------------------------------------------------------------------------
@@ -137,39 +143,46 @@ export const L3_CONCEPTS: Concept[] = [
 export const L4_CONCEPTS: Concept[] = [
   // ---- UI ---------------------------------------------------------------------------------------------------
   app({
-    id: "app.ui", appliesTo: ["type", "function", "file"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog.",
+    id: "app.ui", appliesTo: ["type", "function", "property", "file", "resource"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog and UI builder.",
     parents: [], detection: [D("any platform UI construct")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.screen", appliesTo: ["type", "function", "file"], name: "Screen",
-    definition: "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root. Being a view or a view controller is not enough.",
+    id: "app.screen", appliesTo: ["type", "function", "file", "resource"], name: "Screen",
+    definition: "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root, a storyboard scene a segue reaches. Being a view or a view controller is not enough.",
     parents: ["app.ui", "app.navigation-destination"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("from ios.arch.screen.* (any route)")], classifiers: ["unify.labels"],
     examples: ["CountryDetails (pushed by NavigationLink)", "ProjectPageViewController (pushed)"],
-    notes: "If an artifact is used both as a screen and inside another screen, it is a screen (screen takes precedence over component).",
+    notes: "Screen and component are roles, not kinds: an artifact navigated to as a whole and also composed into another UI artifact's content carries both labels. A consumer that needs one role per artifact takes screen as the primary one.",
   }),
   app({
-    id: "app.component", appliesTo: ["type", "function", "file"], name: "Component",
-    definition: "A reusable UI piece composed into screens and never itself shown as a screen.",
+    id: "app.component", appliesTo: ["type", "function", "file", "resource"], name: "Component",
+    definition: "A UI piece composed into another UI artifact's content (a view in a body, a subview, a child controller, a cell). It may also be a screen elsewhere: an artifact can play both roles. A wrapper that shows a screen (a hosting controller, a representable) does not make that screen a component.",
     parents: ["app.ui"], excludes: ["app.navigator", "app.dialog"],
-    detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence")], classifiers: ["unify.labels"],
-    examples: ["StatusRowView", "ProjectCardView"],
+    detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence"), D("a screen that another UI type composes into its content (not from previews or tests, and not from a parent that also navigates to or hosts it)"), D("a SwiftUI view modifier, toolbar content type, style or custom layout (outside tests and previews): UI a view applies to or places in its own content")], classifiers: ["unify.labels"],
+    examples: ["StatusRowView", "ProjectCardView", "CardBackgroundModifier", "ToolbarTab (ToolbarContent)", "a storyboard bar button item sending addPrinter:"],
   }),
   app({
-    id: "app.navigator", appliesTo: ["type", "function", "file"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
+    id: "app.navigator", appliesTo: ["type", "function", "file", "resource"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.dialog"], detection: [D("from ios.arch.container.*")], classifiers: ["unify.labels"], examples: [],
   }),
-  app({ id: "app.navigator.stack", appliesTo: ["type", "function", "file"], name: "Stack navigator", definition: "Push / pop navigation.", parents: ["app.navigator"], detection: [D("from ios.arch.container.navigation-stack")], classifiers: ["unify.labels"], examples: [] }),
-  app({ id: "app.navigator.tabs", appliesTo: ["type", "function", "file"], name: "Tab navigator", definition: "Sibling screens switched by tabs.", parents: ["app.navigator"], detection: [D("from ios.arch.container.tabs")], classifiers: ["unify.labels"], examples: ["AppView (TabView)"] }),
-  app({ id: "app.navigator.split", appliesTo: ["type", "function", "file"], name: "Split navigator", definition: "Master / detail columns.", parents: ["app.navigator"], detection: [D("from ios.arch.container.split")], classifiers: ["unify.labels"], examples: [] }),
-  app({ id: "app.navigator.pager", appliesTo: ["type", "function", "file"], name: "Pager", definition: "Swipeable pages.", parents: ["app.navigator"], detection: [D("from ios.arch.container.pager")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.stack", appliesTo: ["type", "function", "file", "resource"], name: "Stack navigator", definition: "Push / pop navigation.", parents: ["app.navigator"], detection: [D("from ios.arch.container.navigation-stack")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.tabs", appliesTo: ["type", "function", "file", "resource"], name: "Tab navigator", definition: "Sibling screens switched by tabs.", parents: ["app.navigator"], detection: [D("from ios.arch.container.tabs")], classifiers: ["unify.labels"], examples: ["AppView (TabView)"] }),
+  app({ id: "app.navigator.split", appliesTo: ["type", "function", "file", "resource"], name: "Split navigator", definition: "Master / detail columns.", parents: ["app.navigator"], detection: [D("from ios.arch.container.split")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.pager", appliesTo: ["type", "function", "file", "resource"], name: "Pager", definition: "Swipeable pages.", parents: ["app.navigator"], detection: [D("from ios.arch.container.pager")], classifiers: ["unify.labels"], examples: [] }),
   app({
     id: "app.dialog", appliesTo: ["type", "function", "file"], name: "Dialog", definition: "A transient window over a screen that is not a screen: an alert, action sheet or confirmation dialog type.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator"], detection: [D("from ios.uikit.view-controller.alert")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.preview", name: "Preview", definition: "Design-time preview code; not part of runtime behaviour.",
-    parents: [], appliesTo: ["type", "file"], detection: [D("from ios.swiftui.preview-provider / ios.swiftui.preview")], classifiers: ["unify.labels"], examples: [],
+    id: "app.ui.builder", appliesTo: ["function", "property", "type"], name: "UI builder",
+    definition: "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`); or a table / collection data source object that builds its view's cells (`final class MovieCreditsDataSource: NSObject, UICollectionViewDataSource`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get.",
+    parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator", "app.dialog"],
+    detection: [D("from ios.swiftui.view-builder on a member whose owner is not a UI type (view, view modifier, toolbar content, style, layout, app, scene, controller), outside tests and previews")], classifiers: ["unify.labels"],
+    examples: ["AppTab.makeContentView()", "View.withSheetDestinations(sheetDestinations:routerPath:)"],
+  }),
+  app({
+    id: "app.preview", name: "Preview", definition: "Design-time preview code; not part of runtime behaviour. It is UI (it renders the views it previews), but not the app's own.",
+    parents: ["app.ui"], appliesTo: ["type", "file"], detection: [D("from ios.swiftui.preview-provider / ios.swiftui.preview")], classifiers: ["unify.labels"], examples: [],
   }),
 
   // ---- navigation logic -------------------------------------------------------------------------------------
@@ -200,14 +213,14 @@ export const L4_CONCEPTS: Concept[] = [
 
   // ---- logic and data -----------------------------------------------------------------------------------------
   app({
-    id: "app.service", name: "Service", definition: "A non-UI object that performs work for others (networking, persistence, business logic) and is not itself state the UI observes.",
+    id: "app.service", name: "Service", definition: "A non-UI object that performs work for others (networking, persistence, business logic). It may also be a state holder: an observable store or a reactive view model that performs work for others plays both roles.",
     parents: [], detection: [S("behaviour: a class/actor with methods that uses two or more project types and is used by others; no UI, state or data-model evidence", "medium"), N("name ends Service / Manager / Client / Provider")],
     classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["CountriesWebRepository", "StreamWatcher"],
   }),
   app({ id: "app.service.use-case", name: "Use case / interactor", definition: "A service that implements one business operation (Clean Architecture interactor / use case).", parents: ["app.service"], detection: [N("name ends Interactor / UseCase"), S("called by a state holder, calls a repository")], classifiers: ["ios.arch.services", "ios.naming.roles"], examples: ["RealCountriesInteractor"] }),
   app({ id: "app.data.repository", name: "Repository", definition: "A service that wraps one or more data sources behind a domain-facing interface.", parents: ["app.service"], detection: [S("wraps a data source (holds or calls a data.source type)"), N("name ends Repository")], classifiers: ["ios.arch.data", "ios.naming.roles"], examples: ["RealCountriesDBRepository"] }),
   app({ id: "app.data.source", name: "Data source", definition: "A service that talks to a storage or transport directly.", parents: ["app.service"], detection: [S("uses a transport / storage API directly")], classifiers: ["ios.arch.data"], examples: [] }),
-  app({ id: "app.data.source.api", name: "API client", definition: "A data source that performs network requests.", parents: ["app.data.source"], detection: [S("calls URLSession / Alamofire / Apollo / a generated API client directly")], classifiers: ["ios.arch.data"], examples: ["Service (KsApi)"] }),
+  app({ id: "app.data.source.api", name: "API client", definition: "A data source that performs network requests itself (through URLSession, an HTTP or GraphQL client). The endpoint descriptions and request / GraphQL operation values it sends are not API clients (an operation with its payload types is a DTO).", parents: ["app.data.source"], detection: [S("calls URLSession / Alamofire / Apollo / a generated API client directly")], classifiers: ["ios.arch.data"], examples: ["Service (KsApi)"] }),
   app({ id: "app.data.source.database", name: "Database", definition: "A data source over a database (Core Data, SwiftData, GRDB, Realm, SQLite).", parents: ["app.data.source"], detection: [D("from ios.arch.persistence-stack"), S("fetches / saves through a context")], classifiers: ["ios.arch.data", "unify.labels"], examples: [] }),
   app({ id: "app.data.source.key-value", name: "Key-value store", definition: "A data source over UserDefaults, Keychain or iCloud KVS.", parents: ["app.data.source"], detection: [S("wraps UserDefaults / Keychain (SecItem*) / NSUbiquitousKeyValueStore")], classifiers: ["ios.arch.data"], examples: [] }),
   app({ id: "app.data.source.file", name: "File store", definition: "A data source over files (FileManager, Data(contentsOf:), write(to:)).", parents: ["app.data.source"], detection: [S("reads / writes files through FileManager")], classifiers: ["ios.arch.data"], examples: [] }),
@@ -231,14 +244,14 @@ export const L4_CONCEPTS: Concept[] = [
   app({ id: "app.entry", name: "Entry point", definition: "Where the system starts running app code.", parents: [], appliesTo: ["type", "target"], detection: [D("from entry-point constructs")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.entry.app", name: "App entry", definition: "The process entry (@main App / UIApplicationMain app delegate).", parents: ["app.entry"], detection: [D("from ios.swiftui.app + swift.main-entry, or the @main app delegate")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.entry.lifecycle", name: "Lifecycle delegate", definition: "An app or scene lifecycle delegate.", parents: ["app.entry"], detection: [D("from ios.uikit.app-delegate / ios.uikit.scene-delegate")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
-  app({ id: "app.entry.extension", name: "Extension entry", definition: "The principal class or @main type of an app extension (widget bundle, share extension, notification service).", parents: ["app.entry"], detection: [D("from ios.extension.principal / ios.widgetkit.widget-bundle")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
+  app({ id: "app.entry.extension", name: "Extension entry", definition: "The principal class or @main type of an app extension (widget bundle, share extension, notification service), or a widget the system instantiates and renders (each Widget of a bundle).", parents: ["app.entry"], detection: [D("from ios.extension.principal / ios.widgetkit.widget-bundle / ios.widgetkit.widget")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.entry.intent", name: "Intent entry", definition: "An App Intent the system can invoke.", parents: ["app.entry"], detection: [D("from ios.appintents.intent")], classifiers: ["unify.reach", "unify.labels"], examples: [] }),
   app({ id: "app.root-view", appliesTo: ["type", "function", "file"], name: "Root view", definition: "The first UI a scene shows.", parents: [], detection: [S("target of a scene-root edge")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.navigation-destination", appliesTo: ["type", "function", "file"], name: "Navigation destination", definition: "Something the user can be taken to: every screen (by IS-A), and any other target of a navigation edge.", parents: [], detection: [S("in-degree of app.navigates-to > 0")], classifiers: ["unify.reach"], examples: [] }),
   app({ id: "app.deeplink-handler", name: "Deep-link handler", definition: "Code that receives an opened URL or user activity.", parents: [], appliesTo: ["type", "function"], detection: [S("source of app.handles-deeplink")], classifiers: ["unify.reach"], examples: [] }),
-  app({ id: "app.test-only", name: "Test-only", definition: "Reachable only from test code.", parents: [], appliesTo: ["type", "file"], detection: [S("all incoming references come from test code")], classifiers: ["unify.reach"], examples: [] }),
+  app({ id: "app.test-only", rigidity: "derived-query", name: "Test-only", definition: "Reachable only from test code.", parents: [], appliesTo: ["type", "file"], detection: [S("all incoming references come from test code")], classifiers: ["unify.reach"], examples: [] }),
   app({
-    id: "app.unreachable", name: "Unreachable", definition: "Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).",
+    id: "app.unreachable", rigidity: "derived-query", name: "Unreachable", definition: "Not referenced from any entry point, any other workspace code, or the framework (by supertype or attribute).",
     parents: [], appliesTo: ["type"], detection: [S("no incoming dependency edges and no framework entry evidence", "medium")], classifiers: ["unify.reach"], examples: [],
     notes: "Reflection, selectors, storyboards and string-keyed instantiation can reach code statically invisible; treat as a review hint.",
   }),
@@ -273,6 +286,23 @@ for (const id of TWINS) {
   u.detection = [D(`from the platform twin (<platform>.arch.${id.slice(4)})`), ...u.detection.filter((d) => d.method === "derived")];
 }
 for (const c of L4_CONCEPTS) c.classifiers = c.classifiers.filter((k) => k.startsWith("unify."));
+
+/**
+ * The unified roles a language model may vote for (classifier model.roles, src/llm/role-votes.ts): a separate
+ * correlation group whose cached, unanimous answers fill types the rules left without a role and confirm single-group
+ * role findings.
+ */
+export const MODEL_ROLE_CHOICES = [
+  "app.screen", "app.component", "app.navigator", "app.dialog", "app.navigation.coordinator", "app.route",
+  "app.state.holder.view-model", "app.state.holder.store", "app.service", "app.service.use-case", "app.data.repository",
+  "app.data.source.api", "app.data.source.database", "app.data.source.key-value", "app.data.source.file",
+  "app.data.model", "app.data.model.dto", "app.data.model.entity", "app.data.model.error", "app.di.container",
+] as const;
+for (const id of MODEL_ROLE_CHOICES) {
+  const u = L4_CONCEPTS.find((c) => c.id === id)!;
+  u.classifiers = [...u.classifiers, "model.roles"];
+  u.detection = [...u.detection, { method: "model", reliability: "medium", how: "unanimous cached votes of a language model (Apex) on the type's source; only where the rules gave no role, or naming the role they gave" }];
+}
 
 /** Domain dimension: the business feature an artifact belongs to. The written form of an instance is domain:<name>. */
 L4_CONCEPTS.push({

@@ -33,3 +33,12 @@ describe("framework table", () => {
     expect(concept("ios.uikit.delegate")?.parents).toContain("ios.framework.delegate");
   });
 });
+
+describe("Objective-C runtime names of Swift framework classes (PG-087)", () => {
+  it("<Module><Name> resolves to the table's Swift class; table names and non-matches do not", async () => {
+    const { objcRuntimeAlias } = await import("../src/ios/frameworks.js");
+    expect(objcRuntimeAlias("RealmSwiftObject")).toMatchObject({ name: "Object", type: { module: "RealmSwift" } });
+    expect(objcRuntimeAlias("UIViewController")).toBeUndefined();
+    expect(objcRuntimeAlias("MyAppObject")).toBeUndefined();
+  });
+});

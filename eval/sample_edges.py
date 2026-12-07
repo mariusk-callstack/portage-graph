@@ -6,7 +6,7 @@ ROOTS = {"countries": "../research/ios-apps/clean-architecture-swiftui", "icecub
          "signal-ios": "../research/discovery-3/apps/signal-ios", "wikipedia-ios": "../research/ios-apps/wikipedia-ios", "pocket-casts-ios": "../research/ios-ontology/heldout/work/pocket-casts-ios"}
 if len(sys.argv) > 3: ROOTS = {a: ROOTS[a] for a in sys.argv[3].split(",")}  # optional app list
 GROUPS = {
-  "navigation": {"ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.ib.segue"},
+  "navigation": {"ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.route-push", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.ib.segue"},
   "navigation-flow": {"app.navigates-to", "ios.arch.navigates-via-call"},
   "renders": {"ios.swiftui.body-child", "ios.uikit.add-subview", "ios.uikit.add-child", "ios.uikit.registers-cell", "ios.swiftui.hosts-root-view", "ios.swiftui.wraps-uikit"},
   "hosts": {"ios.swiftui.tab", "ios.swiftui.stack-root", "ios.swiftui.scene-root", "ios.uikit.root", "ios.ib.embed"},

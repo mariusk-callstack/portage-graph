@@ -23,7 +23,9 @@ export function readObjcDelegates(root: string, file: string): ObjcDelegateSite[
     const prop = new RegExp(`@property\\s*(?:\\([^)]*\\))?\\s*(?:IBOutlet\\s+)?(?:__\\w+\\s+)?([A-Z]\\w*)\\s*(?:<[^>]*>)?\\s*\\*\\s*(?:const\\s+)?_?${n}\\s*;`).exec(decls)?.[1];
     if (prop) return prop;
     const local = [...before.matchAll(new RegExp(`\\b([A-Z]\\w*)\\s*(?:<[^>]*>)?\\s*\\*\\s*_?${n}\\s*[=;]`, "g"))].at(-1)?.[1];
-    return local;
+    if (local) return local;
+    // an instance variable declared in the header's `@interface X : Y { UITextField *_name; }` block
+    return new RegExp(`\\b([A-Z]\\w*)\\s*(?:<[^>]*>)?\\s*\\*\\s*${name.startsWith("_") ? name : `_?${n}`}\\s*;`).exec(header)?.[1];
   };
   const impls = [...src.matchAll(/@implementation\s+([A-Za-z_]\w*)/g)].map((m) => ({ name: m[1]!, start: m.index! }));
   const ends = [...src.matchAll(/@end\b/g)].map((m) => m.index!);

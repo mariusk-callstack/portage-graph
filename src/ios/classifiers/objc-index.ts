@@ -9,6 +9,7 @@ import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType } from "../frameworks.js";
 import { has, ROLE, TYPE_SYMBOL_KINDS, type IOcc } from "../index/indexstore.js";
+import { accessModel, exportAttrs, exportConstruct } from "../access.js";
 import { ev } from "./structure.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -76,14 +77,21 @@ export const objcTextReferences: Classifier<IosFacts> = {
 export const objcIndexReferences: Classifier<IosFacts> = {
   id: "objc.index.references",
   after: ["objc.text.decls", "objc.text.references"],
+  // it re-checks only references every claim of which is Objective-C text; Swift syntax output is irrelevant to it
+  before: ["swift.syntax.references"],
   run(ctx: Ctx) {
     const { index, sym } = ctx.facts;
     if (!index) return;
+    const access = accessModel(ctx.facts);
     for (const m of sym.objcMembers) {
       const e = [ev(m.file, m.line, m.kind === "var" ? "@property (index)" : m.kind === "case" ? "enum constant (index)" : m.c ? "C function (index)" : "method (index)", m.name)];
       ctx.label(m.id, m.kind === "var" ? "objc.property" : m.kind === "case" ? "objc.enum-case" : m.c ? "objc.function" : "objc.method", 1, e, { complete: true });
       if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e, { complete: true });
       if (m.c) ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e, { complete: true });
+      // the module's Objective-C interface: a public header of a framework or library target declares it
+      const x = access.objcMemberExport(m, sym.objcDeclSites.get(m.id) ?? []);
+      const mod = ids.module(x?.module ?? m.module);
+      if (x && ctx.nodes.has(mod)) ctx.edge(mod, "lang.exports", m.id, 1, [ev(x.file, x.line, exportConstruct(x), m.name)], { attrs: exportAttrs(x) });
     }
     // class / category extension usr → class usr, for protocols a category adopts
     const extOf = new Map<string, string>();
@@ -93,8 +101,8 @@ export const objcIndexReferences: Classifier<IosFacts> = {
       if (!KEEP_EXTERNAL(n)) return undefined;
       return ensureExternal(ctx.nodes, sym, sym.externalId(n, externalType(n)?.module, kind === "protocol" ? "protocol" : "class"));
     };
-    const typeTarget = (o: IOcc) => {
-      const n = sym.nodeOfUsr(o.usr);
+    const typeTarget = (o: IOcc, file?: string) => {
+      const n = sym.nodeOfUsr(o.usr, file);
       if (n && sym.typeById.has(n)) return n;
       if (n) return undefined;
       return external(o.name, o.kind);
@@ -122,13 +130,19 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           if (type) ctx.edge(dt.id, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index baseOf relation", o.name)], { complete: true });
           continue;
         }
+        // overrides and protocol implementations: clang records overrideOf on a method's declaration and definition (Swift parity, PG-090)
+        if (o.roles & (ROLE.definition | ROLE.declaration)) for (const r of o.rels) {
+          if (!has(r.roles, ROLE.overrideOf)) continue;
+          const a = sym.nodeOfUsr(o.usr), b = sym.nodeOfUsr(r.usr);
+          if (a && b && a !== b && ctx.nodes.has(a) && ctx.nodes.has(b)) ctx.edge(a, sym.isRequirement(b, r.usr) ? "lang.implements-requirement" : "lang.overrides", b, 1, [ev(file, { l: o.line, c: o.col }, "index overrideOf relation", o.name)], { complete: true });
+        }
         if (!has(o.roles, ROLE.reference) || has(o.roles, ROLE.implicit) || (o.roles & (ROLE.definition | ROLE.declaration))) continue;
         if (o.rels.some((r) => has(r.roles, ROLE.extendedBy))) continue;
         const src = container(o);
         const at = [ev(file, { l: o.line, c: o.col }, "index occurrence", o.name)];
         const srcNode = ctx.nodes.get(src);
         if (TYPE_SYMBOL_KINDS.has(o.kind) && o.kind !== "extension") {
-          const target = typeTarget(o);
+          const target = typeTarget(o, file);
           if (!target || target === src) continue;
           ctx.edge(src, srcNode?.kind === "property" ? "lang.has-type" : "lang.references", target, 1, at, { complete: true });
         } else if (o.kind === "constructor" && has(o.roles, ROLE.call)) {
@@ -147,7 +161,9 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           if (!node || node === src || !ctx.nodes.has(node)) continue;
           const k = ctx.nodes.get(node)!.kind;
           if (k === "property") ctx.edge(src, /^set[A-Z]\w*:$/.test(o.name) ? "lang.writes" : "lang.reads", node, 1, at, { complete: true });
-          else if (k === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true });
+          // a message send is dispatched at run time: the index resolves it to the receiver's declared type, and
+          // performSelector:, swizzling and responder-chain targets are invisible to it (basis inference, not fact)
+          else if (k === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true, ...(has(o.roles, ROLE.dynamic) ? { basis: "inference" as const, attrs: { dispatch: "dynamic" } } : {}) });
         } else if (o.kind === "instanceProperty" || o.kind === "classProperty") {
           const node = sym.nodeOfUsr(o.usr);
           if (!node || node === src || ctx.nodes.get(node)?.kind !== "property") continue;
@@ -157,7 +173,7 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           if (node && node !== src && ctx.nodes.get(node)?.kind === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true });
           else if (!node && IO_FUNCTIONS[o.name]) ctx.edge(src, "lang.calls", ensureExternal(ctx.nodes, sym, sym.externalId(o.name, IO_FUNCTIONS[o.name], "function")), 1, at, { complete: true });
         } else if (o.kind === "enumConstant") {
-          const node = sym.nodeOfUsr(o.usr);
+          const node = sym.nodeOfUsr(o.usr, file);
           if (node && ctx.nodes.get(node)?.kind === "enum-case") ctx.edge(src, "lang.reads", node, 1, at, { complete: true });
         }
       }
@@ -195,6 +211,53 @@ function inIfBranch(facts: IosFacts, file: string, line: number): boolean {
     ifSpans.set(`${facts.root}|${file}`, spans);
   }
   return spans.some(([a, b]) => line > a && line < b);
+}
+
+/**
+ * Where a lexical Objective-C site belongs, as objc.text.references attributes it: the method (an index node), else
+ * its class (a category on a class only when the name is unique), else the file. Also the method a selector names on
+ * a class or its project superclasses (`Class|selector`; class methods `+selector`).
+ */
+export function objcSites(facts: IosFacts) {
+  const { sym } = facts;
+  const byName = new Map<string, string[]>();
+  for (const t of sym.types) (byName.get(t.name) ?? byName.set(t.name, []).get(t.name)!).push(t.id);
+  const unique = (name: string) => { const xs = byName.get(name) ?? []; if (xs.length === 1) return xs[0]; const o = xs.filter((x) => sym.typeById.get(x)?.language === "objc"); return o.length === 1 ? o[0] : undefined; };
+  const memberOf = new Map<string, string>();
+  for (const m of sym.objcMembers) if (m.kind === "func" && !m.c) {
+    if (m.static) memberOf.set(`${m.ownerQ}|+${m.name}`, m.id);
+    if (!memberOf.has(`${m.ownerQ}|${m.name}`) || !m.static) memberOf.set(`${m.ownerQ}|${m.name}`, m.id);
+  }
+  const source = (s: { owner: string; category: boolean; selector?: string; file: string }) => (s.selector && memberOf.get(`${s.owner}|${s.selector}`)) || (s.category && !unique(s.owner) ? undefined : unique(s.owner)) || ids.file(s.file);
+  /** The method `selector` names on class `cls` (Objective-C, or a Swift @objc method by its selector), walking project superclasses. */
+  const method = (cls: string, selector: string, classSide = false): string | undefined => {
+    for (let c: string | undefined = cls, n = 0; c && n < 12; n++) {
+      const id = memberOf.get(`${c}|${classSide ? "+" : ""}${selector}`) ?? memberOf.get(`${c}|${selector}`);
+      if (id) return id;
+      const t = unique(c);
+      const ty = t ? sym.typeById.get(t) : undefined;
+      if (ty?.language === "swift") return swiftSelectorMethod(facts, ty.id, selector);
+      c = ty?.inherits.find((i) => /^[A-Z]\w*$/.test(i.text) && sym.typeById.get(unique(i.text) ?? "")?.declKind === "class")?.text;
+    }
+    return undefined;
+  };
+  return { source, method, unique };
+}
+
+/** A Swift method of type `typeId` (or its project superclasses) by Objective-C selector: `reload` → reload(), `didTap:` → didTap(_:), `loadWithURL:` → load(url:) / loadWithURL(_:). */
+export function swiftSelectorMethod(facts: IosFacts, typeId: string, selector: string): string | undefined {
+  const { sym } = facts;
+  const parts = selector.split(":");
+  const base = parts[0]!, args = parts.length - 1;
+  const withArg = /^(\w+?)With([A-Z]\w*)$/.exec(base);
+  for (let t = sym.typeById.get(typeId), n = 0; t && n < 12; n++) {
+    const cands = t.members.filter((m) => m.kind === "func" && ((m.name === base && (m.decl.params?.length ?? 0) === args) || (withArg && m.name === withArg[1] && (m.decl.params?.length ?? 0) === args && (m.decl.params?.[0]?.l ?? m.decl.params?.[0]?.n)?.toLowerCase() === withArg[2]!.toLowerCase())));
+    if (cands.length === 1) return cands[0]!.id;
+    if (cands.length > 1) return undefined; // overloads: which one the selector names is not decidable here
+    const sup = t.inherits.map((i) => sym.resolveTypeText(i.text, i.file, -1)).find((r) => r && !r.external && sym.typeById.get(r.id)?.declKind === "class");
+    t = sup ? sym.typeById.get(sup.id) : undefined;
+  }
+  return undefined;
 }
 
 /** Selector names (first keyword, `setObject:forKey:` → setObject) each Objective-C owner sends to SDK classes, for I/O access. */

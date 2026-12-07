@@ -8,6 +8,312 @@ Three apps, as asked: one simple, one medium, one complex. They were built with 
 | IceCubes | 431 Swift files, 13 local packages, 4 extensions | SwiftUI, Observation, router | 395 / 431 |
 | Kickstarter | 2,050 Swift files, storyboards | UIKit MVVM (ReactiveSwift), some SwiftUI, Apollo | 2,022 / 2,050 |
 
+## Completeness round: PG-097 … PG-111 (2026-12-04)
+
+The goal was finding every file, symbol and link of an iOS project. Each fix has a test that fails on the library
+before it. Each was checked on Discovery 6 (45 projects) and Discovery 7 (20 projects) with `regress.py`, scoring both
+graphs against the same truth. Regressions in any scored category: 0 at every step. Final scores of all 65 projects
+(found / truth; truth is `truth.py`'s, so this is recall, not precision):
+
+| Group | Found / truth | % |
+|---|---|---|
+| Imports & modules | 68,419 / 68,424 | 99.99 |
+| Types | 54,822 / 54,831 | 99.98 |
+| Files | 36,486 / 36,496 | 99.97 |
+| Roles (constructs) | 18,627 / 18,654 | 99.86 |
+| Resources (assets, string keys, entities) | 27,185 / 27,303 | 99.57 |
+| Interface Builder | 2,052 / 2,069 | 99.18 |
+| Targets, entitlements, intents | 1,367 / 1,390 | 98.35 |
+| Behaviour links | 4,852 / 5,401 | 89.84 |
+| — navigation | 1,194 / 1,367 | 87.3 |
+| — back navigation | 489 / 847 | 57.7 |
+| — delegate wiring | 933 / 950 | 98.2 |
+| — I/O | 2,236 / 2,237 | 99.96 |
+| **All** | **213,810 / 214,568** | **99.65** |
+
+| Fix | Change | Measured |
+|---|---|---|
+| PG-097 | supertypes / extensions through a project `typealias` | bitwarden error types 22 → 113 / 114 |
+| PG-098 | a file several targets compile is declared in each module | bitwarden XCTest cases 665 → 770 / 770 |
+| PG-099 | an index USR matching several nodes goes to its own module's | rxswift XCTest cases 132 → 253 / 253 |
+| PG-100 | C-family imports from C++ headers and sources | realm imports 133 → 196 / 196 |
+| PG-101 | the SDK's type hierarchy generated from the compiler (`src/ios/sdk/generate.ts`, 13,630 types) | ≈4,000 `sendable`, ≈2,000 ObjC-exposed labels |
+| PG-102 | same-named C structs / enums in different .c files are separate types | damus C structs 83 → 91 / 91 |
+| PG-103 | an IB class is looked up in customModule, then the bundling target's module | 26 class links retargeted |
+| PG-104 | I/O in an extension of an SDK type | element-x 53/53, xdrip 276/276 |
+| PG-105 | a parenthesised type `(any P)?` | bitwarden delegate wiring 12/12 |
+| PG-106 | a private / fileprivate type is visible only in its file | ≈520 wrong references removed |
+| PG-107 | a private member is the calling file's own | 218 wrong calls removed, 861 resolved |
+| PG-108 | a local made by a static factory has its return type | woocommerce delegate wiring 150 → 152 / 155 |
+| PG-109 | a route enum that builds its own views | damus navigation 27 → 38 / 44 |
+| PG-110 | a project `NavigationLink` init taking such a route | mlem navigation 6 → 29 / 43 |
+| PG-111 | an unlabelled parameter matched by an unlabelled argument | woocommerce +1 back navigation |
+
+Remaining gaps:
+- Back navigation: woocommerce, mlem, bitwarden, nextcloud.
+- Bitwarden's coordinator navigation.
+- A navigation wrapper is followed to its callers only when its name starts with a navigation verb. The extractor
+  records no other call sites (`siteCallees` / `siteRegex` in swiftsyntax-extract).
+- Scoring artifacts, not graph errors: escaped quotes in string keys, `@file`-suffixed scene class ids,
+  old Core Data model versions, and imports inside comments.
+
+## Discovery 7 gaps: targets and navigation (2026-12-03, PG-095, PG-096)
+
+Discovery 7's three largest gaps after PG-094 were targets 335/415 (81%), navigation 624/784 (80%) and back navigation
+248/519 (48%). Baseline: the library before PG-095 on the 20 projects (run `d7-pg090`; `d7-pg095` for PG-096), scored with
+`research/Discovery 7/scripts/regress.py` against the same truth for both graphs.
+
+| Category | Before | After PG-095 | After PG-096 |
+|---|---|---|---|
+| targets | 335 / 415 | **403 / 415** | 403 / 415 |
+| navigation | 624 / 784 | 624 / 784 | **633 / 784** |
+| back navigation | 248 / 519 | 248 / 519 | **252 / 519** |
+| I/O, delegate wiring | 1,280 / 1,289; 388 / 398 | unchanged | unchanged |
+
+Regressions in any scored category: 0 for both steps.
+
+**PG-095: manifest targets.** Two Package.swift manifests declared most of the targets through expressions: woocommerce
+(`targets += [...]` on variables, ternaries) and sentry (`path: "Sources"` with `exclude:` lists, nested target
+folders). The manifest reader now evaluates concatenation, ternaries (both branches), `+=` and `append` on top-level
+variables, and file ownership follows `exclude:` and the most specific target folder.
+- woocommerce targets went from 12/60 to 59/60, and sentry from 48/77 to 69/77.
+- The first attempt ignored `exclude:` and moved 1,276 sentry Swift sites into the ObjC target. That was caught by the
+  edge diff before commit.
+- On the 45-project Discovery 6 corpus, every truth score is unchanged. The only lost edges are 15 `build.bundles`
+  edges to files the manifests exclude, such as Alamofire's `Info.plist` and `Test Plans`.
+
+**PG-096: model navigation votes.** These cover navigation calls the rules could not resolve, such as a controller
+taken from a dictionary or a closure, or one handed through a signal.
+- `portage-graph votes --navigation` asks Apex (thinking off) three blind votes per call, using the same contract as
+  role votes.
+- The model picks the screen shown from the screens the enclosing type names, or answers unknown. A unanimous answer
+  on an unchanged excerpt becomes an edge with `via: model`.
+- Back navigation is not asked. It gains presenters from these edges.
+
+Precision was measured with two model judges (Opus, Sonnet):
+
+| Version | Asked sites | Edges | Judged right by both | Main error |
+|---|---|---|---|---|
+| nav@2 | 527 | 296 | 68 / 80 | the container (`UINavigationController`) named instead of its root (3); the label of a value `NavigationLink` (2); a route enum that is itself a View, judged right on review (5) |
+| nav@3 + candidate rules | 426 | 268 | 80 / 80 | about 60 of 80 were alerts the rules already record as `present-dialog`; they were re-made as `present` edges |
+| **final** | **211** | **59** | **58 / 59 (census, both judges agree)** | a storyboard sibling named when the container's root is not a candidate |
+
+The rules that made the difference are general, not tuned to items:
+- Containers and the bare `UIViewController` are never candidates.
+- NavigationLink value forms (`value:`, a leading route value) are not asked.
+- A site the rules already resolved as a dialog is covered.
+- An alert answer becomes `present-dialog`, as the rules record it.
+
+The calibration cell is 0.95, the lower Wilson bound of the census. Cost: 225 calls for the first full pass and
+0 reasoning tokens. Re-asks after the rule changes reused every unchanged entry.
+
+Why navigation moves only +9 and back navigation +4:
+- 139 of the 211 asked sites are unanimously unknown. The target is a parameter or a route value whose destination
+  lies elsewhere, and the model correctly declines to guess.
+- Most of the remaining navigation misses are in types with no navigation call of their own: coordinators,
+  modifiers and helpers that the truth attributes navigation to.
+- Most back-navigation misses are dismiss / pop calls whose presenter no forward edge names.
+
+The 296 nav@2 edges counted +25 navigation types, but the scoring credits an edge from the right type whatever its
+target is. The extra gains were container or label targets, and those are now gone.
+
+## Model role votes: Apex fills role gaps from a cache (2026-12-03, PG-094)
+
+**Gap.** The rules leave most project types without a role: 22,049 of 43,219 in Discovery 7 (51%). On the three evaluation apps, 1,181 types are open (no role, not test, preview, vendored or macro-generated code).
+
+**What runs.** `portage-graph votes` asks Apex (`reasoning_effort: none`: thinking off, 0 reasoning tokens in every call) three blind votes per type and caches them in `.portage/model-votes.json`. The build reads only that file and emits a role when all three votes agree on an unchanged excerpt. Cost on the three apps: 357 calls, about 1.1M input tokens, a few minutes.
+
+**Roles against truth** (right / all; truth sets as in §4):
+
+| App | Rules only | With votes |
+|---|---|---|
+| Countries (hand) | 32 / 44 | 34 / 44 |
+| IceCubes (Apex-made, older prompt) | 22 / 28 | 23 / 28 |
+| Kickstarter (Apex-made, older prompt) | 21 / 29 | 22 / 29 |
+
+Precision on labelled truth types stays at 1.00 on Countries and IceCubes. On Kickstarter one more label disagrees with the truth: `AppEnvironment` is a DI container in the votes and a store in the older truth. Its code fits the ontology's definition of a DI container (an environment struct that hands out dependencies). No other score in `score.py` changed.
+
+**Precision of the 230 added roles.** Two model judges (Opus, Sonnet) rated a seeded sample of 80 against the ontology's definitions.
+
+| Prompt | Roles added | Both judges right | Main error |
+|---|---|---|---|
+| roles@1 | 256 | 63 / 80 (79%) | endpoint enums and GraphQL operations called API clients (8); tab descriptors called components (3) |
+| roles@2 | 151 | (sample reused) | over-corrected: GraphQL operations, which are DTOs, became "no role" |
+| **roles@3** | **230** | **73 / 80 (91%, CI 0.83–0.96)**, fresh sample, κ 0.57 | none systematic: 2 adapter structs called DTOs, an AppIntent called a service, a ButtonStyle called a component |
+
+The 0.91 replaces the research value 0.9 in the `model.roles` calibration cell. The fix was general: the API-client definition in the ontology now says that endpoint descriptions and operations are not clients, and the prompt adds "judge what the type is, not what it builds". roles@3 was measured on items never judged before, so the tuning does not inflate the number.
+
+**Reproducibility.**
+- A second build with the same cache gives byte-identical `graph.ndjson` and `claims.ndjson` (IceCubes); only the revision and timings in the header differ.
+- Without the cache file, the build is unchanged: on the 45-project corpus, 0 edges were lost and 0 gained against the previous round's graphs.
+- An edited declaration makes its votes stale; they are ignored until `votes` asks again.
+
+## Ontology-consistency round (2026-12-02, PG-084 … PG-093)
+
+An audit of the graphs' consistency with their own ontology: every declared axiom, endpoint and `appliesTo` checked
+against the 45 corpus graphs, plus the agent-facing views and engineer decisions. Baseline = the library at `55c0518`,
+rebuilt the same way (`research/Discovery 6/archive/base-55c0518`); final = `0c0eeb4` (`archive/final-0c0eeb4`).
+Discovery 7's 20 projects were rebuilt with both libraries as a second, never-tuned set.
+
+| Finding (measured on the baseline) | Fix |
+|---|---|
+| A functional denial was undone by any later edge on the same pair: 1 corpus class kept two trusted superclasses (Bark), 40 more in Nextcloud | PG-084 (store), PG-087 (`@objc(RealmSwiftObject)` resolves to `RealmSwift.Object`: one agreed edge) |
+| Application view: 111 duplicate edges (a lifted member edge and its type's own edge had different ids) | PG-085 |
+| Domain, range, `appliesTo` and `irreflexive` were never checked on built graphs | PG-086 (shapes); found 152 enum-case edges outside their domain → PG-088 |
+| `lang.overrides` meant "overrides" for 16% of its edges: 5,697 of 6,768 point at a protocol requirement | PG-089: `lang.implements-requirement` |
+| No Objective-C project had an override edge (clang records them: SDWebImage 291, IRCCloud 889 sites) | PG-090: +1,601 overrides, +1,509 implementations |
+| 30 of the corpus's 35 disputed edges: `NSObject` class and protocol shared one node, so `: NSObject <NSObject>` disputed the superclass (15 classes) | PG-092: the protocol is `NSObjectProtocol` |
+| Contradicting engineer decisions were settled by file order; one mistyped decision aborted the build | PG-091 |
+| `ontologyVersion` stayed 1.0.0 through 51 new concepts and 45 new relationships | PG-093: vocabulary digest in the header, pinned to the version (now 1.1.0) |
+
+**No regression.** 45-project corpus: 0 categories lower (navigation 526, back navigation 234, delegate wiring 542, I/O
+944, unchanged); Discovery 7: 0 lower; the three evaluation apps: identical score tables. Trusted-edge changes are the
+intended ones: 5,697 overrides relabelled, +7,206 implementations, +1,601 overrides, +15 superclasses and +216
+conformances no longer disputed, 209 references renamed to `NSObjectProtocol`. Checked and left alone (no data for a
+change): context traversal never reached its 2,000-node cap (max 1,077); no node was shown through an untrusted edge
+when a trusted one existed (0 of 22,401); conflicting attribute values among a finding's claims, 11 cases.
+**Left:** 5 `@Test`-generated helpers in Home Assistant carry `swift.property` and `swift.method` on one node (a
+macro-expansion identity merge, reported by the new `applies-to:` shape); Chanify's iOS / watchOS `CHLogic` (known limit).
+
+## Discovery 7: 20 complex projects never touched (2026-12-02)
+
+10 apps (Element X, Bitwarden, Nextcloud, Damus, Mlem, GoMap, xDrip4iOS, Kodi Remote, Monal, WooCommerce) and 10 SDKs
+(Sentry, RxSwift, Apollo, Texture, Realm, Supabase, PINRemoteImage, CareKit, Eureka, AudioKit), selected by heldout-1's
+criteria and frozen with their truth before any run; fresh clone, clean `.portage`, fresh `prepare`, library `d1fb27d`.
+**135,957 / 136,985 items (99.25%)**, macro-average 0.9913 (Discovery 6: 99.66%, 0.9958); apps 99.30%, SDKs 99.08%.
+Weak: back navigation 248 / 519 (47.8%), navigation 624 / 784 (79.6%), targets 335 / 415 (80.7%). Seven `prepare`
+problems found (XcodeGen spec names, over-eager example `pod install`, `.xcodeproj` built instead of the CocoaPods
+workspace, a scheme from outside the workspace, a dependency's package scheme, an incomplete deployment-target raise, no
+`mint` bootstrap). Full report: `research/Discovery 7/REPORT.md`.
+
+## Knowledge-graph design alignment, token budgets and recall round (2026-12-02)
+
+The round checked the library against the design deck (`research/Portage-Knowledge-Graph-Notes.pdf`), with the AI token budget as the priority, and did the open items of the last round. Library at `d1fb27d`; baseline = the library at `0a59f05`, rebuilt the same way at the start of the round (`research/Discovery 6/archive/baseline-0a59f05`).
+
+**Design deck vs library.** Already in place: typed property multigraph; six dimensions with per-classification confidence; platform graphs with a derived unified graph; independent analyzers reconciled with conflicts kept; namespaced, stable, position-free ids; secondary indexes; Zod contract with JSON Schemas; NDJSON snapshots; revisioned deltas; typed traversal; a token-budgeted context with an uncertainty section. Gaps found and closed: the budget was not hard (below), only the context had a budget, the context had one task, could not page and always said "behavior: unknown", there was no workspace overview, deltas were not small, revisions were not checked, there was no real-repository benchmark, and provenance was not in PROV-O terms. Out of scope by design: React Native / Expo packs (this library is the iOS pack); canonical concept nodes (approach B), since cross-platform `corresponds-to` already exists and no concept yet spans several artifacts.
+
+**Token budget (PG-015 … PG-017, PG-074).** Measured with o200k_base, cl100k_base and the public Anthropic tokenizer:
+
+| | Before | After |
+|---|---|---|
+| Real tokens of a "1,000-token" context | up to 1,310 (characters / 4 under-counts 899 of 957 strings, by up to 40%) | the estimate never under-counts (lowest ratio 1.065, median 1.27) |
+| MCP answers with a token budget | context only (neighbors depth 2: median 30k, max 39k tokens; Claude Code refuses > 25k) | every tool (`budget`, default 4,000; `truncated`, `offset` paging) |
+| Answers over budget, six apps, budgets 300–16,000 (whole JSON answer) | — | 0 of 912, by all three tokenizers |
+| Nodes shown in a 1,000-token context | 8.0 | 9.8 (no implied or duplicate labels, uncertainty grouped) |
+
+New: task contexts (`migrate`, `impact` incoming, `understand` both ways), several foci sharing one budget, paging by `offset`, the focus's static behaviour, syntax-only facts marked; `overview` (a budgeted map of the workspace); `match` path-pattern queries (PG-072). Reproduce: `npx tsx eval/budget.ts out.jsonl <graph.ndjson>…` then `python3 eval/tokens.py out.jsonl` (needs tiktoken).
+
+**Runtime on real graphs (PG-019, `eval/bench.ts`).** Signal 95k nodes / 305k edges: 237 MB snapshot, 1.0 s load, 454 MB heap, typed two-hop query 2.5 µs median (p95 19 µs), context 0.07 ms. Home Assistant 80k / 250k: 464 MB, 2.4 µs, 0.22 ms. About 1.7× the deck's synthetic graph, because real nodes carry claims and evidence. **Deltas (PG-018):** adding one function to NetNewsWire gave a 24 MB delta touching 6,690 nodes and 28,418 edges (insertion-numbered claim ids, unsorted labels); now 1,989 bytes. Deltas apply only at their revision (PG-070).
+
+**45-project corpus** (all 45 rebuilt; 0 build failures; same truth for both):
+
+| Category | Baseline | Final |
+|---|---|---|
+| Back navigation → back edge | 209 / 328 | **234 / 328** |
+| Delegate wiring → delegate edge | 484 / 552 | **542 / 552** |
+| Navigation calls → edge | 518 / 583 | **526 / 583** |
+| I/O → I/O edge | 943 / 948 | 944 / 948 |
+| UIKit views | 713 / 715 | 712 / 715 |
+| All items | 76,914 / 77,265 | **77,005 / 77,265** (macro-average 0.9943 → 0.9958) |
+
+The one category that went down is right: Chanify's macOS `CHFormHeaderView` is declared `: UICollectionReusableView`, which `CHUI.h` `#define`s to `NSView` for the macOS target that compiles it (PG-033); the text-scan truth reads it as UIKit. Trusted edges +27,221 / −2,383: the losses are syntax-only edges replaced by index edges in the nine projects with new indexes, architecture-dependency edges to generated code (SwiftGen `L10n`, a generated icon catalog: no role by definition, PG-060), containers now resolved to the controller they wrap (PG-034), notification names joined on their value (PG-061), misowned macro members (PG-075) and wrong Info.plist roots (PG-079). None was lost for a wrong reason, so no fix was removed.
+
+**Held-out set** (12 never-tuned projects; fresh `prepare` with this round's prepare, then the final library; truth frozen): 36,808 → **36,831 / 37,108** (macro-average 0.9898 → 0.9905; every project the same or higher). Back navigation 61 → 69 / 173, navigation 192 → 194 / 274, delegate wiring 127 → 140 / 144; nothing lower. The first held-out run found a crash (Habitica, def-use on an argument with no chain); fixed from the stack trace without reading the held-out source, and a classifier that throws now loses only its own claims (PG-080 / PG-081).
+
+**Index coverage and build setup (PG-040 … PG-048).** Swift files indexed: ResearchKit 69 → 306 / 318, TCA 67 → 194 / 318, Alamofire 47 → 92 / 96, MessageKit 99 → 133 / 135, Kingfisher 110 → 139 / 149, Critical Maps 135 → 166 / 169 (test plans indexed with their tests; up to 8 more schemes into the same store). `prepare` runs `pod install`, `xcodegen` / `tuist generate` and template copies (Bark, Basic-Car-Maintenance from fresh downloads). Kickstarter's peak memory 3.71 → 2.32 GB (the peak was snapshot writing, now streamed in 1 MB chunks), Chanify 4.44 → 0.49 GB.
+
+**Runtime traces (T14, PG-050).** A logging dylib injected on the simulator plus a generic XCUITest crawler (`research/runtime-traces`) traced 7 corpus apps. Of 39 observed transitions the graph explains 24 (0.62), the same before and after this round; misses are split-view columns collapsed into pushes on iPhone (static: hosted columns, not navigation calls), SwiftUI pushes from list rows, and Go Cycling's context-menu presents. The `ios.runtime.trace` classifier is designed (README) but not built.
+
+**Precision audit of what the round added** (`eval/audit.py sample-gained`; 355 trusted items the baseline lacks, 10 per new type, seed 20261202; two judges of different families, blind to confidence and classifiers, each item with its type's ontology definition): raw agreement 0.97, **Cohen's kappa 0.87**, 9 disagreements adjudicated by definition, none to a human. Every new navigation, back-navigation, delegate, notification, KVO, swizzling, selector-call and concurrency type (async, awaits, main actor, nonisolated, tasks, unchecked Sendable) scored 10/10 or all-of-pool right. Overall 315 / 355 right (0.89, unweighted over strata). The wrong ones were fixed and rebuilt: misowned `@Reducer` macro members (Sendable 2/10, PG-075), Swift labels on Objective-C classes (objc-exposed 1/5, PG-076), C-helper and `if let` swizzle sites (dynamic-reference 8/10, PG-077), watchOS / iOS same-named classes (PG-078), test bundles, other modules' scene delegates and tvOS storyboards as Info.plist roots (6/10 and 7/10, PG-079), presenters as services (3/9, PG-082), nested types as unreachable (3/8, PG-083). Left: a loading HUD presented over full screen is labelled a screen (1 item), and web-socket value types named in tests count as network use (3 items, `URLSessionWebSocketTask.Message` is recorded as the outer API type).
+
+**Not done, and why.** Streaming the index per file (no longer the memory peak; it changes the cross-file USR joins); inline-content presentations (need a new anonymous-screen node kind, ARCHITECTURE §12); switch-dispatch wrapper cases as screens (changes labels corpus-wide); the `ios.runtime.trace` classifier (designed); a learned label model (still too little judged data); calibration of more cells (this audit stratified by new type, 10 per cell, under the 50-item threshold).
+
+## Precision audit, held-out set and calibration (2026-12-01)
+
+**Precision audit (PG-004).** `eval/audit.py` sampled 211 trusted items from the 45-project corpus run (seed 20261201, library at 8bb21d5) in 11 strata. Two model judges of different families (Opus, Sonnet), each blind to the other and to the graph's confidence and classifiers, judged every item from the source with one brief that quotes the ontology's definitions. Raw agreement 0.96, **Cohen's kappa 0.79**. All 8 disagreements were TCA `@ObservableState` types: the brief paraphrased `ios.observation.observable` as "@Observable" while the ontology's definition includes `@ObservableState`; adjudicated right against the definition (the macro synthesises `Observation.Observable`, tca ObservableStateMacro.swift:616) and the brief now quotes the definition. No item was unsure, so none went to a human.
+
+| Stratum (pool) | n | Right | Precision, 95% Wilson | Stated confidence (mean) |
+|---|---|---|---|---|
+| Navigation, SwiftUI (623) | 25 | 24 | 0.96 [0.80, 0.99] | 0.90 |
+| Navigation, UIKit (470) | 25 | 15 | **0.60 [0.41, 0.77]** | 0.89 |
+| Navigation, Objective-C (252) | 20 | 20 | 1.00 [0.84, 1.00] | 0.80 |
+| Objective-C L1 edges from the index (53,400) | 40 | 40 | 1.00 [0.91, 1.00] | 0.99 |
+| Screens, `app.screen` (1,073) | 60 | 55 | 0.92 [0.82, 0.96] | 0.80 |
+| Construct "extras" the text-scan truth lacks (226) | 41 | 40 | 0.98 [0.87, 1.00] | 0.99 |
+| **All** | 211 | 194 | **0.92 [0.87, 0.95]** | 0.90 |
+
+- The 226 construct extras are almost all **truth gaps, not library errors**: 40 of 41 sampled are right (TCA `@ObservableState` types, AppIntent refinements, Error types, UIKit subclasses through project bases). The one wrong is a macOS-only Objective-C header in Chanify whose base class is a platform macro (`NSViewController` on macOS) that resolves through the iOS definition: not fixed, listed under known limits.
+- Objective-C parity: its navigation edges and index L1 edges are the most precise strata measured (the first Objective-C edge precision figure).
+- Every wrong navigation and screen item was traced; all but one are fixed (commits 9985959, 183e005, 8c2a1d1 and its follow-up):
+  - UIKit (9 of 10 wrong): Home Assistant's render tests call a harness, `SwiftUIScreenDriver.show(View())`, read as UIKit's `show(_:sender:)`; one was `ErrorHandler.present(self)`. UIKit's show now needs `sender:`, and a static helper is navigation only when its own body navigates.
+  - SwiftUI (1): two file-private `ChildView` types in TCA's examples; private types are now visible only in their own file.
+  - Screens (5): 3 were views hosted by test code (now excluded), 1 a toolbar button inside a sheet's inline content (a part, now excluded from presentation targets), 1 a dispatcher view switching over the presented case (`AC_Helper/Sheet`): judged wrong (a generic wrapper around the presented screens) and not changed, because whether a switch-dispatch wrapper or each case is the screen is a definition question this round left open.
+- **Calibration (T8, `eval/calibrate.py`).** Expected calibration error over all judged items 0.077, Brier 0.088. By cell: UIKit push (n = 17) stated 0.80 vs observed 0.47 (the harness case, fixed); `unify.labels|app.screen` (n = 60) stated 0.80 vs observed 0.92, the only cell with n >= 50, so it is fitted (isotonic, PAV) and enters the calibration table as accuracy 0.917. On the 5 eval apps the cell changes no finding's status, only its confidence. Every other cell has n < 50 and is reported, not fitted.
+
+**Held-out set (PG-009).** 12 projects never inspected by the people tuning the library (`research/heldout-1/`: 8 apps, 4 SDKs; 3 Objective-C-only or mixed; SwiftUI and UIKit; selection criteria, corpus list and truth frozen with sha256 before the first build, `FROZEN.txt`). Baseline at e86eb42: macro-average over 61 categories **0.9751 [0.9624, 0.9826]** (BCa over projects), semantic rows 0.7298 [0.6622, 0.7732]; weakest rows back navigation 0.353 and navigation 0.708. Scored at this round's intermediate commit 9eebd1a, one category moved: Core Data managed-object 11/13 → 7/13 on one project. It was located by bisecting commits on aggregate scores only (no held-out graph read) to PG-006's functional superclass check, whose cause was then reproduced in general terms and fixed (two resolutions of one superclass name are not rivals); the held-out set itself was not read to find it.
+
+**Final scores of this round (library at 2f83165).**
+
+| Measurement | Before this round | After | Note |
+|---|---|---|---|
+| Held-out macro-average, 61 categories | 0.9751 [0.9624, 0.9826] | 0.9749 [0.9622, 0.9825] | identical within the interval |
+| Held-out items found | 36,810 / 37,108 | 36,808 / 37,108 | −2: navigation 194 → 192 / 274 |
+| Corpus navigation (types with navigation calls → an edge) | 520 / 583 | 518 / 583 | see below |
+| Corpus back navigation, delegate wiring, I/O | 209 / 328, 484 / 552, 943 / 948 | unchanged | |
+| Corpus trusted edges | — | 39,766 gained, 2,106 lost | gained: 36,194 `lang.exports` (member-level API), split overloads; lost: edges moved to split overload nodes (PG-011), 24 wrong macro superclasses (Chanify), wrong navigation targets |
+
+The navigation recall loss is the precision fixes showing through a recall-only metric (PG-004). Home Assistant's
+TagApprovalSheet, AssistPipelinePicker, IconPicker and ImprovDiscoverView present sheets whose content is written
+inline; the only project view inside is a toolbar `CloseButton`, which was their navigation target before. The graph
+now has no edge for them (there is no separate screen to point at), and the corpus metric, which accepts any target,
+counts that as a miss. Octopod's tooltip segues, found before only through a wrong self-presentation, are now real
+segue edges to their storyboard scenes. The two held-out navigation items are most likely the same mechanism; the
+held-out graphs were not read to confirm it.
+
+
+## Intervals and macro-averages (2026-11-30, PG-005)
+
+Every sampled figure in this file is a proportion from a small sample, so each one is given here with its n and a 95% Wilson interval (`eval/stats.py`; Brown, Cai & DasGupta 2001). `eval/score.py` now prints the same intervals on every precision and recall row, and leads each table with the macro-average (every concept or role counts once). Read a difference between two runs as real only when it is larger than these widths: most ablation decisions in §00 are inside them.
+
+**Corpus (Discovery 6, 45 projects)**, rebuilt from the existing indexes at commit aba1b00 (scores identical to the 224a114 baseline built the same way; 0 regressions, 0 trusted edges lost or gained). The macro-average counts every category once; its interval is a BCa bootstrap over projects (items of one project are not independent). Per-category intervals are item-level Wilson intervals, which ignore that clustering and are therefore too narrow.
+
+| Figure | Value | 95% interval |
+|---|---|---|
+| **Macro-average over 59 categories** | **98.85%** | 98.69–99.01% (BCa) |
+| **Macro-average, semantic rows** (navigation, back navigation, delegate wiring, I/O) | **85.0%** | 83.0–87.5% (BCa) |
+| Micro-average over items (the former headline; dominated by string keys, Swift files and assets) | 76,696 / 77,045 = 99.55% | — |
+| Back navigation: types with back navigation → back edge | 209 / 328 = 63.7% | 58.4–68.7% |
+| Delegate wiring: types wiring a delegate → delegate edge | 484 / 552 = 87.7% | 84.7–90.2% |
+| Navigation: types with navigation calls → an edge | 520 / 583 = 89.2% | 86.4–91.5% |
+| Targets | 426 / 437 = 97.5% | 95.5–98.6% |
+
+These are recall figures only: the corpus truth has no precision side for navigation, and navigation counts a type as found when it has any navigation edge, whatever the target (PG-004, not fixed yet). Reproduce: `python3 -I "research/Discovery 6/scripts/aggregate.py" <results-dir>`.
+
+**Sampled figures** (all labels model- or assistant-made, one labeller per set; no inter-annotator agreement measured yet):
+
+| Measurement | n | Right | 95% Wilson |
+|---|---|---|---|
+| Roles, held-out (Signal + Pocket Casts), right / labelled | 52 | 43 (83%) | 70–91% |
+| Roles, Wikipedia, right / labelled | 39 | 37 (95%) | 83–99% |
+| Semantic edges, seed 11 (tuned on) | 50 | 49 (98%) | 90–100% |
+| Semantic edges, seed 23 (fresh when judged, since tuned on) | 30 | 28 (93%) | 79–98% |
+| Semantic edges, seed 47, tuning apps | 39 | 35 (90%) | 76–96% |
+| Semantic edges, seed 47, Wikipedia | 30 | 29 (97%) | 83–99% |
+| Semantic edges, seed 47, Signal | 15 | 15 (100%) | 80–100% |
+| Semantic edges, seed 47, Pocket Casts | 15 | 15 (100%) | 80–100% |
+| Screen-also-component labels (D1, judged against the source, 5 apps) | 15 | 13 (87%) | 62–96% |
+| Nodes whose screen / navigator / component labels changed with body roots and hosted-screen fixes (a6e775f..e0a5956), 5 apps, judged against the source | 12 | 11 (92%) | 65–99% |
+| Same, the 45-project corpus (every changed node) | 32 | 28 (88%) | 72–95% |
+| Truth-maintenance patterns from simulated engineer decisions (icecubes, kickstarter), real dependencies | 48 | 48 (100%) | 93–100% |
+
+Of the 5 wrong body-root / hosted nodes, 2 are screens now missed because only test code hosted them in a way the
+classifier resolves (Home Assistant's AssistView, built by a static factory, and ImprovDiscoverView, held in a property
+before it is shown); 3 come from inputs that were wrong before: two sheets owning their stack whose presentation is not
+detected (presented from UIKit through a project hosting subclass, or with `.sheet(item:content: T.init)`), so they read
+as navigators, and a toast whose wrapper was already a screen.
+
+Per group, the seed samples have n = 3–10 and intervals 40–60 points wide (`python3 -I eval/stats.py judgments eval/edge-judgments-*.json`).
+
 ## 0. Held-out apps: Signal and Pocket Casts (2026-11-24)
 
 **Not clean held-out apps:** Signal (discovery-3 corpus) and Wikipedia (discovery rounds) appear in the earlier research that shaped the methods; Pocket Casts was a research held-out app. The first-pass rows predate any fix made from Signal or Pocket Casts in this library. **Reset:** the first runs reused existing checkouts; all three were repeated from fresh clones at the same commits with empty build folders, and every construct and role number was identical. Indexes come from `prepare` (build-for-testing), text and index truth were regenerated, and role labels (40 types per app) were made blind from source by one model each. Two apps is a small sample. Firefox was dropped (needs its bootstrap). Pocket Casts needed `make external_contributor`, `RBENV_VERSION`, and two scheme-picker fixes.
@@ -280,7 +586,16 @@ Swift files without index data are all outside the shipped app: IceCubes 23 (tes
 
 ## 7. Known limits
 
+- **Added 2026-12-01.** A presentation whose content is written inline (no project view inside except parts) has no navigation edge: the graph has no node for "this view's own inline content". A switch-dispatch wrapper presented by a sheet (`AC_Helper/Sheet`) is labelled the screen; whether it or each case's view is the screen is not settled. Multi-platform Objective-C headers (macOS-only files whose base class is a platform macro) resolve through the iOS definition (Chanify's CHMainViewController). Calibration is fitted for one cell only (`unify.labels|app.screen`); every other cell has fewer than 50 judged items.
+
 - **Index preparation** (`portage-graph prepare`) runs one standard `xcodebuild`. Projects needing extra steps (pods, generated projects, special flags) must be built by hand and passed with `--index`.
-- **Objective-C** is read for declarations and supertypes only.
+- **Objective-C** method bodies are read from the index (`objc.index.references`: sends, references, constructions, property reads / writes); without an index, declarations, supertypes and lexical references only. Objective-C edge precision is not measured yet.
 - **`unreachable` / `test-only`** are hints: reflection, selectors and string keys reach code invisibly.
+- **Presentation not seen**: a hosting controller held in a property before it is shown, a root view built by a static
+  factory (`AssistView.build(...)`), a project hosting subclass (`PCHostingController(rootView:)`) and
+  `.sheet(item:content: T.init)` make no presentation edge, so such screens are missed, and a sheet owning its stack
+  reads as a navigator.
+- **Truth maintenance does not see edge-only dependencies**: supertype closures, conformance rules, index relations and
+  UIKit navigation read edges, not labels, so an engineer's denial of an inheritance or call edge does not reach what was
+  derived from it unless the claim names the edge in `derivedFrom`.
 - **Not decided by evidence here.** The "state value" role, ToolbarContent as a UI concept, and calibrated confidences per (classifier, fact) cell. The last needs more gold labels than three apps provide.

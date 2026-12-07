@@ -7,7 +7,7 @@ root = json.loads(open(graph).readline())["h"]["root"]
 NAV = re.compile(r"\.(pushViewController|present|show|showDetailViewController|setViewControllers)\(\s*([^,)]*)")
 types = {"ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.uikit.present-dialog", "app.navigates-to", "ios.arch.navigates-via-call", "app.presents-dialog", "ios.uikit.root"}
 hit = set()
-NAVT = types | {"ios.swiftui.navigation-link", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-destination"}
+NAVT = types | {"ios.swiftui.navigation-link", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.navigation-destination", "ios.swiftui.route-push"}
 for line in open(graph.replace("graph.ndjson", "claims.ndjson")):
     c = json.loads(line).get("c")
     if c and c["fact"]["kind"] == "edge" and c["polarity"] == "affirm" and (c["fact"]["type"] in NAVT):

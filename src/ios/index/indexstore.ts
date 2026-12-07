@@ -33,6 +33,14 @@ export function usrWithoutModule(usr: string): string | undefined {
   return m[1] + usr.slice(m[0].length + len);
 }
 
+/**
+ * The form of a USR a node keeps as its secondary key: without its module where the USR starts with one (Swift `s:`,
+ * `@objc` `c:@M@…`), as the cross-target join above uses it, so a declaration compiled into two targets, or moved to
+ * another target, keeps one key; other USRs (Objective-C `c:objc(cs)…`, C, members of extensions of SDK types) as
+ * they are. The readable id carries the module, so (module, key) stays unique where the key alone may not be.
+ */
+export const usrKey = (usr: string): string => usrWithoutModule(usr) ?? usr;
+
 export function usrModule(usr: string): string | undefined {
   const c = /^c:@M@([^@]+)@/.exec(usr);
   if (c) return c[1];
@@ -60,6 +68,25 @@ export function findDataStore(p: string): string | undefined {
 export async function readIndex(store: string, root: string, absFiles: string[], log: (m: string) => void = () => {}): Promise<Map<string, IOcc[]>> {
   const bin = ensureTool("indexstore-extract", log);
   const out = new Map<string, IOcc[]>();
-  await runTool<IFile>(bin, [store, root], absFiles, (f) => { if (f.occurrences.length) out.set(f.file, f.occurrences); });
+  // JSON.parse makes a new string for every USR, name, kind and module: the same few hundred thousand strings arrive
+  // millions of times (Kickstarter: 610k occurrences and their relations). One copy each keeps the index ~half the size.
+  const pool = new Map<string, string>();
+  const one = (s: string) => { const hit = pool.get(s); if (hit !== undefined) return hit; pool.set(s, s); return s; };
+  await runTool<IFile>(bin, [store, root], absFiles, (f) => {
+    if (!f.occurrences.length) return;
+    for (const o of f.occurrences) {
+      o.usr = one(o.usr); o.name = one(o.name); o.kind = one(o.kind); o.module = one(o.module);
+      for (const r of o.rels) { r.usr = one(r.usr); r.name = one(r.name); r.kind = one(r.kind); }
+    }
+    out.set(f.file, f.occurrences);
+  });
+  return out;
+}
+
+/** The files (relative to the root) the store has occurrences for: what an index covers, without reading it. */
+export async function coveredFiles(store: string, root: string, files: string[], log: (m: string) => void = () => {}): Promise<Set<string>> {
+  const bin = ensureTool("indexstore-extract", log);
+  const out = new Set<string>();
+  await runTool<{ file: string; count: number }>(bin, [store, root, "--count"], files.map((f) => `${root}/${f}`), (f) => { if (f.count) out.add(f.file); });
   return out;
 }
