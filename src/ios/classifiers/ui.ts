@@ -748,8 +748,11 @@ export function argTarget(ctx: Ctx, file: string, s: SSite, a: SArg, accept: (id
     // a navigation / hosting controller built from another controller or view: the screen is what it wraps
     const wrapperId = b?.ctor ? byName(b.ctor) : undefined;
     const isNavWrapper = !!wrapperId && (ctx.hasLabel(wrapperId, "ios.uikit.view-controller.navigation") || ctx.hasLabel(wrapperId, "ios.swiftui.hosting-controller"));
-    if (b?.ctor && (/^(UINavigationController|UIHostingController)$|HostingController$|NavigationController$/.test(b.ctor) && !ok(wrapperId) || isNavWrapper)) {
-      const inner = f.sites.find((x) => x.d === s.d && x.callee === b.ctor && x.l >= b.l && x.l <= b.l + 3);
+    const innerSite = b?.ctor ? f.sites.find((x) => x.d === s.d && x.callee === b.ctor && x.l >= b.l && x.l <= b.l + 3) : undefined;
+    // a project container handed its root in the binding (`let c = BarkSnackbarController(rootViewController: …)`) (PG-125)
+    const rootHolder = !!wrapperId && ctx.hasLabel(wrapperId, "ios.uikit.view-controller") && !!innerSite?.args.some((x) => x.label === "rootViewController");
+    if (b?.ctor && (/^(UINavigationController|UIHostingController)$|HostingController$|NavigationController$/.test(b.ctor) && !ok(wrapperId) || isNavWrapper || rootHolder)) {
+      const inner = innerSite;
       const ia = inner?.args.find((x) => x.label === "rootViewController" || x.label === "rootView") ?? inner?.args[0];
       if (inner && ia) { const t = argTarget(ctx, file, inner, ia, accept); if (t) return { ...t, how: `${b.ctor} wrapping ${t.how}` }; }
       if (/Hosting/.test(b.ctor)) for (const r of f.refs) {
@@ -856,12 +859,14 @@ function sourceLine(facts: IosFacts, file: string, line: number): string {
 /** The `rootViewController:` argument of a navigation controller constructed inline on the site's line. */
 function navRootArg(ctx: Ctx, file: string, s: SSite, ctor: string): { site: SSite; arg: SArg } | undefined {
   const facts = ctx.facts;
-  let nav = /^UINavigationController$|NavigationController$/.test(ctor);
-  if (!nav) { const p = parseTypeText(ctor); const r = p ? facts.sym.resolveName(p.base, p.qualifier, file, s.d) : undefined; nav = !!r && !r.external && ctx.hasLabel(r.id, "ios.uikit.view-controller.navigation"); }
-  if (!nav) return undefined;
   const site = facts.files.get(file)!.sites.find((x) => x !== s && x.d === s.d && x.callee === ctor && x.l === s.l);
   const arg = site?.args.find((x) => x.label === "rootViewController");
-  return site && arg ? { site, arg } : undefined;
+  if (!site || !arg) return undefined;
+  // a navigation controller, or any project container handed its root (`BarkSnackbarController(rootViewController:
+  // BarkNavigationController(rootViewController: X()))`): the screen is the root it holds (PG-125)
+  let nav = /^UINavigationController$|NavigationController$/.test(ctor);
+  if (!nav) { const p = parseTypeText(ctor); const r = p ? facts.sym.resolveName(p.base, p.qualifier, file, s.d) : undefined; nav = !!r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view-controller.navigation") || ctx.hasLabel(r.id, "ios.uikit.view-controller")); }
+  return nav ? { site, arg } : undefined;
 }
 
 /** The result type of a closure type: `() -> X`, `@escaping (A) -> X?` → `X`. */
@@ -1073,7 +1078,15 @@ export const uikitNavigation: Classifier<IosFacts> = {
     const wrappers = new Map<string, Wrapper>();
     for (const [file, f] of facts.files) for (const s of f.sites) {
       if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
-      const src = siteSource(facts, file, s.d);
+      let src = siteSource(facts, file, s.d);
+      /** The container a construction builds: its project type (≠ the enclosing type), undefined to keep the
+       * enclosing type as the source, null when the construction is UIKit's own inside a UI type that is no container. */
+      const containerType = (callee: string): string | undefined | null => {
+        const r = facts.sym.resolveName(callee, undefined, file, s.d);
+        if (r && !r.external) return r.id !== src && isVC(ctx, r.id) ? r.id : undefined;
+        const screen = (isVC(ctx, src) || isView(ctx, src)) && !["navigation", "tab-bar", "split", "page"].some((k) => ctx.hasLabel(src, `ios.uikit.view-controller.${k}`));
+        return screen ? null : undefined;
+      };
       if (s.callee === ".performSegue") { performSegue(ctx, segueTo, file, s, src); continue; }
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
         if (!a) return;
@@ -1092,6 +1105,14 @@ export const uikitNavigation: Classifier<IosFacts> = {
         // every alternative, not the first construction written
         const flowed = hasAlternatives(f, s, a) ? flow() : 0;
         if (flowed > 1) return;
+        // `let nav = NavigationController(rootViewController: target); present(nav)` with `target` a parameter: what is
+        // shown is the caller's controller, resolved at each call site; the container is not the destination (PG-125)
+        const lb0 = a.ident ? localBinding(f, s.d, a.ident, s.l) : undefined;
+        const heldRoot = lb0?.ctor ? f.sites.find((x) => x.d === s.d && x.callee === lb0.ctor && x.l >= lb0.l && x.l <= lb0.l + 3)?.args.find((x) => x.label === "rootViewController") : undefined;
+        if (heldRoot?.ident && f.decls[s.d]?.params?.some((p) => p.n === heldRoot.ident) && !localBinding(f, s.d, heldRoot.ident, s.l)) {
+          if (attrs.via !== "wrapper") recordWrapper(ctx, wrappers, file, s, heldRoot, type, attrs);
+          return;
+        }
         const t = argTarget(ctx, file, s, a, accept);
         if (attrs.via !== "wrapper") for (const c of a.ctors ?? []) { const ia = navRootArg(ctx, file, s, c); if (ia?.arg.ident) recordWrapper(ctx, wrappers, file, s, ia.arg, type, attrs); }
         if (!t && (flowed || flow())) return;
@@ -1151,10 +1172,22 @@ export const uikitNavigation: Classifier<IosFacts> = {
       } else if (PUSH.has(s.callee) && (s.callee === ".pushViewController" || s.args.some((a) => a.label === "sender"))) emit("ios.uikit.push", first, s.callee === ".pushViewController" ? 0.95 : 0.85, { presentation: "push" });
       else if (PRESENT.has(s.callee)) emit("ios.uikit.present", first, 0.95, { presentation: "modal" });
       else if (s.callee === ".showDetailViewController") emit("ios.uikit.show-detail", first, 0.95, { presentation: "detail" });
-      else if (s.callee === "UINavigationController" || s.callee === "UISplitViewController" || (s.args.some((a) => a.label === "rootViewController") && /^[A-Z]/.test(s.callee))) emit("ios.uikit.root", s.args.find((a) => a.label === "rootViewController") ?? s.args[0], 0.92, { slot: "root" });
-      else if (s.callee === ".setViewControllers" || s.callee === "=viewControllers") {
+      else if (s.callee === "UINavigationController" || s.callee === "UISplitViewController" || (s.args.some((a) => a.label === "rootViewController") && /^[A-Z]/.test(s.callee))) {
+        // a container built here holds the root: the edge is the container's when it is a project type (PG-113's
+        // SwiftUI wrapper); UIKit's own container built inside a screen to present or push it adds nothing to the
+        // navigation edge that shows it (whose target is the wrapped root): no hosting by the screen (PG-125)
+        const c = containerType(s.callee);
+        if (c === null) continue;
+        src = c ?? src;
+        emit("ios.uikit.root", s.args.find((a) => a.label === "rootViewController") ?? s.args[0], 0.92, { slot: "root" });
+      } else if (s.callee === ".setViewControllers" || s.callee === "=viewControllers") {
         const a = s.args[0];
         if (!a) continue;
+        // `splitVC.viewControllers = [rootVC, detailNavVC]` on a project container held in a local: that container's
+        // tabs / columns (PG-125)
+        const recv = s.base?.replace(/[?!]$/, "");
+        const held = recv && recv !== "self" ? typeOfIdent(facts, file, s.d, recv, s.l) : undefined;
+        if (held && held.id !== src && isVC(ctx, held.id)) src = held.id;
         for (const c of a.ctors ?? []) emit("ios.uikit.root", { ...a, ctors: [c], ident: undefined as unknown as string, ch: undefined }, 0.9, { slot: isVC(ctx, src) && ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
         for (const id of a.text.replace(/^\[|\]$/g, "").split(",").map((x) => x.trim()).filter((x) => /^([a-z_]\w*|\$\d)$/.test(x))) emit("ios.uikit.root", { label: undefined, text: id, ident: id } as SArg, 0.88, { slot: ctx.hasLabel(src, "ios.uikit.view-controller.tab-bar") ? "tab" : "root" });
       } else if (s.callee === "=rootViewController") emit("ios.uikit.root", s.args[0], 0.92, { slot: overlayWindow(facts.files.get(file)!, s) ? "overlay" : "root" });

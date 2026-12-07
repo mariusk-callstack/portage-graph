@@ -336,6 +336,9 @@ export const flow: Classifier<IosFacts> = {
       if (typeof fn !== "string" || !sym.memberById.has(fn)) continue;
       if (routed.has(`${fn}|${obj(f)}`)) continue;
       const owner = sym.memberById.get(fn)!.owner;
+      // a container the function builds holds its root (`SplitViewController().viewControllers = [tabs, detail]` in
+      // a factory): the container's structure, not navigation the function's callers perform (PG-125)
+      if (typ(f) === "ios.uikit.root" && subj(f) !== owner && subj(f) !== fn) continue;
       if (owner && isUI(ctx, owner) && !ctx.hasLabel(owner, "ios.uikit.view-controller") && f.attrs?.presenter !== "parameter") continue;
       (performs.get(fn) ?? performs.set(fn, []).get(fn)!).push(f);
     }

@@ -379,3 +379,32 @@ final class AssistViewTests: XCTestCase {
     expect(fromTests.map((e) => e.type)).toEqual([]);
   }, 300_000);
 });
+
+describe("PG-125 a container holds its root; a screen wrapping what it presents hosts nothing", () => {
+  it("Spend Stack / SwiftHub / Bark: inline and held containers, a root handed in as a parameter", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/VCs.swift": `import UIKit
+final class AppNavigationController: UINavigationController {}
+final class SnackbarController: UIViewController { init(rootViewController: UIViewController) { super.init(nibName: nil, bundle: nil) }; required init?(coder: NSCoder) { nil } }
+final class EditViewController: UIViewController {}
+final class ServerListViewController: UIViewController {}
+final class ListViewController: UIViewController {
+  func edit() { present(UINavigationController(rootViewController: EditViewController()), animated: true) }
+  func servers() {
+    let c = SnackbarController(rootViewController: AppNavigationController(rootViewController: ServerListViewController()))
+    present(c, animated: true)
+  }
+}
+final class Navigator {
+  func show(target: UIViewController, sender: UIViewController) {
+    let nav = AppNavigationController(rootViewController: target)
+    sender.present(nav, animated: true)
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.uikit.root")).toEqual(["AppNavigationController -> ServerListViewController", "SnackbarController -> ServerListViewController"]);
+    expect(edges(r, "ios.uikit.present")).toEqual(["ListViewController -> EditViewController", "ListViewController -> ServerListViewController"]);
+  }, 300_000);
+});
