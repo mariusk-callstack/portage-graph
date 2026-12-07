@@ -66,6 +66,32 @@ export interface Classifier<F> {
 
 export class ContractViolation extends Error {}
 
+/**
+ * The classifiers without the disabled ones, keeping the order the full set implies: a classifier that ran after a
+ * disabled one now runs after what that one ran after (and likewise for `before`), so disabling the middle of a chain
+ * (ios.arch.tests → ios.arch.services → ios.naming.roles) does not leave its ends unordered.
+ */
+export function withoutClassifiers<C extends { id: string; after?: string[]; before?: string[] }>(all: readonly C[], disabled: ReadonlySet<string>): C[] {
+  if (!disabled.size) return [...all];
+  const byId = new Map(all.map((c) => [c.id, c]));
+  const bridge = (ids: string[] | undefined, dir: "after" | "before"): string[] | undefined => {
+    if (!ids) return ids;
+    const out = new Set<string>(), seen = new Set<string>();
+    const visit = (id: string) => {
+      if (seen.has(id)) return;
+      seen.add(id);
+      if (!disabled.has(id)) { out.add(id); return; }
+      for (const next of byId.get(id)?.[dir] ?? []) visit(next);
+    };
+    for (const id of ids) visit(id);
+    return [...out];
+  };
+  return all.filter((c) => !disabled.has(c.id)).map((c) => {
+    const touches = (xs?: string[]) => xs?.some((x) => disabled.has(x));
+    return touches(c.after) || touches(c.before) ? { ...c, ...(c.after ? { after: bridge(c.after, "after") } : {}), ...(c.before ? { before: bridge(c.before, "before") } : {}) } : c;
+  });
+}
+
 /** Runs classifiers in dependency order against one claim store, enforcing that each emits only what the ontology says it may. */
 /** Does cited evidence exist (the file, and the line within it)? Claims whose every cited position fails are set aside. */
 export type EvidenceCheck = (file: string, line?: number) => boolean;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ContractViolation, orderIssues, topoSort, type Classifier } from "../src/classifiers/contract.js";
+import { ContractViolation, orderIssues, topoSort, withoutClassifiers, type Classifier } from "../src/classifiers/contract.js";
 import { iosPack } from "../src/ios/pack.js";
 import { unifyClassifiers } from "../src/unify/unify.js";
 
@@ -9,6 +9,14 @@ const k = (id: string, extra: Partial<Classifier<unknown>> = {}): Classifier<unk
 describe("PG-002 classifier order against declared inputs", () => {
   it("PG-002 every emitter of a declared input is ordered against its reader", () => {
     expect(orderIssues(all)).toEqual([]);
+  });
+  it("disabling any one classifier keeps the rest ordered (the order is bridged across it)", () => {
+    const bad = all.flatMap((c) => orderIssues(withoutClassifiers(all, new Set([c.id]))).map((m) => `--disable ${c.id}: ${m}`));
+    expect(bad).toEqual([]);
+    // the chain the bug was found on: tests → services → naming.roles
+    const rest = withoutClassifiers(all, new Set(["ios.arch.services"]));
+    const order = topoSort(rest).map((c) => c.id);
+    expect(order.indexOf("ios.arch.tests")).toBeLessThan(order.indexOf("ios.naming.roles"));
   });
   it("PG-002 an unordered emitter / reader pair is reported", () => {
     // ios.arch.flow reads ios.uikit.push, which ios.uikit.navigation emits

@@ -2,7 +2,7 @@
 // reconcile (findings) → validate → materialise → snapshot.
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { basename, isAbsolute, join, resolve } from "node:path";
-import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
+import { runClassifiers, withoutClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { parseGlobalId, readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
 import { deltaToNdjson, diffClaims, diffGraphs } from "./graph/delta.js";
@@ -160,8 +160,9 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const navVotes = opts.disable?.includes("ios.model.navigation") || !packs.some((p) => p.id === "ios") ? undefined : loadNavVotes(root);
   const navStats: NavApplication = { emitted: 0, unknown: 0, split: 0, stale: 0, missingNode: 0, wrongKind: 0 };
   const disabled = new Set(opts.disable ?? []);
-  const own = packs.flatMap((p) => p.classifiers.filter((c) => !disabled.has(c.id)).map((c) => bindFacts(c, facts.get(p.id)))) as Classifier<PackFacts>[];
-  const classifiers = [...own, ...unifyClassifiers(packs).filter((c) => !disabled.has(c.id)), ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : []), ...(votes?.entries.length ? [modelRolesClassifier<PackFacts>(root, votes, nodes, voteStats, log)] : []), ...(navVotes?.entries.length ? [modelNavigationClassifier<PackFacts>(root, navVotes, nodes, navStats, log)] : [])];
+  // disabled ones are left out with the order kept across them (one list: a unify rule may run after a pack's classifier)
+  const own = withoutClassifiers([...packs.flatMap((p) => p.classifiers.map((c) => bindFacts(c, facts.get(p.id)))) as Classifier<PackFacts>[], ...unifyClassifiers(packs)], disabled);
+  const classifiers = [...own, ...(opts.classifiers ?? []), ...(decisions.length ? [human] : []), ...(domains.length ? [domainClassifier] : []), ...(votes?.entries.length ? [modelRolesClassifier<PackFacts>(root, votes, nodes, voteStats, log)] : []), ...(navVotes?.entries.length ? [modelNavigationClassifier<PackFacts>(root, navVotes, nodes, navStats, log)] : [])];
   const t1 = performance.now();
   const lookups = packs.flatMap((p) => (p.occurrence ? [p.occurrence(facts.get(p.id))] : [])) as OccurrenceLookup[];
   const occurrence: OccurrenceLookup = (file, line, col) => { for (const l of lookups) { const o = l(file, line, col); if (o) return o; } return undefined; };
