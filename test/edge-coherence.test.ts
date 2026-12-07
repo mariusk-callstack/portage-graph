@@ -546,3 +546,30 @@ final class PrintersViewController: UITableViewController {
     expect(labels(r, action.source)).toEqual(expect.arrayContaining(["ios.ib.control", "app.component"]));
   }, 300_000);
 });
+
+describe("PG-131 a stack no navigator owns: previews and route builders render their content", () => {
+  it("ACHNBrowserUI: `Route.makeSheetView()` → `NavigationStack { DodoCodeListView() }`; a preview wrapping its view in a stack", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Views.swift": `import SwiftUI
+struct DodoCodeListView: View { var body: some View { Text("d") } }
+struct ChoreListView: View { var body: some View { Text("c") } }
+enum Route: Identifiable {
+  case dodo
+  var id: Int { 0 }
+  @ViewBuilder func makeSheetView() -> some View {
+    switch self { case .dodo: NavigationStack { DodoCodeListView() } }
+  }
+}
+struct Root: View {
+  @State var route: Route?
+  var body: some View { Text("r").sheet(item: $route) { $0.makeSheetView() } }
+}
+struct ChoreListView_Previews: PreviewProvider { static var previews: some View { NavigationStack { ChoreListView() } } }
+`,
+    });
+    expect(edges(r, "ios.swiftui.stack-root")).toEqual([]);
+    expect(edges(r, "ios.swiftui.body-child")).toEqual(expect.arrayContaining(["ChoreListView_Previews#previews -> ChoreListView", "Route#makeSheetView() -> DodoCodeListView"]));
+    expect(labels(r, "t:Kit/ChoreListView")).not.toContain("app.screen");
+  }, 300_000);
+});

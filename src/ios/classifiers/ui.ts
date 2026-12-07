@@ -231,6 +231,15 @@ export const swiftuiComposition: Classifier<IosFacts> = {
         }
         for (const { t: target, conf: k } of targets) {
         let src = uiSource(ctx, file, r.d);
+        // a stack no navigator owns (PG-131): one a preview wraps its view in (design time), or one a non-view builder
+        // returns (`Route.makeSheetView()` → `NavigationStack { DodoCodeListView() }`), whose output is hosted or presented
+        // by whoever uses it; the content is the builder's rendering, as a presented view's own stack root is (PG-114)
+        const anonymousStack = (id: string) => {
+          const m = facts.sym.memberById.get(id);
+          const owner = m?.owner ?? id;
+          if (ctx.hasLabel(owner, "ios.swiftui.preview-provider") || ctx.hasLabel(id, "ios.swiftui.preview")) return true;
+          return !!m && !isView(ctx, owner) && !isComposedUI(ctx, owner) && !ctx.hasLabel(owner, "ios.swiftui.app") && !ctx.hasLabel(owner, "ios.swiftui.scene");
+        };
         if (src === target.id) continue;
         const slot = slotOf(facts, r.path);
         // content handed to a project wrapper that places it in a stack or tab (`NavigationTab { X() }`, whose body is
@@ -246,7 +255,7 @@ export const swiftuiComposition: Classifier<IosFacts> = {
         const attrs: Record<string, string | boolean> = { via: decl?.n === "body" ? "body" : "builder" };
         if (!isView(ctx, target.id)) { if (r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs }); }
         else if (cont === "TabView" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.tab", target.id, 0.95 * k, e, { attrs: { slot: "tab" } });
-        else if ((cont === "NavigationStack" || cont === "NavigationView") && !slot && shown.has(src) && r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs: { ...attrs, within: cont } });
+        else if ((cont === "NavigationStack" || cont === "NavigationView") && !slot && (shown.has(src) || anonymousStack(src)) && r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs: { ...attrs, within: cont } });
         else if ((cont === "NavigationStack" || cont === "NavigationView" || cont === "NavigationSplitView") && rendersFrom(src)) ctx.edge(src, "ios.swiftui.stack-root", target.id, 0.9 * k, e, { attrs: { slot: cont === "NavigationSplitView" ? "column" : "root" } });
         else if (cont && SCENE_CONTAINERS.has(cont) && (ctx.hasLabel(src, "ios.swiftui.app") || ctx.hasLabel(src, "ios.swiftui.scene") || ctx.hasLabel(src, "ios.widgetkit.widget"))) ctx.edge(src, "ios.swiftui.scene-root", target.id, 0.97 * k, e, { attrs: { slot: ctx.hasLabel(src, "ios.widgetkit.widget") ? "widget" : "scene-root" } });
         else if (r.k === "construct" && rendersFrom(src)) ctx.edge(src, "ios.swiftui.body-child", target.id, (r.cond ? 0.85 : 0.9) * k, e, { attrs });
