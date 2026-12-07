@@ -491,3 +491,27 @@ final class InboxController: UIViewController {}
     expect(labels(r, "t:Kit/InboxController")).toContain("app.screen");
   }, 300_000);
 });
+
+describe("PG-128 a menu screen pushing one of many controllers it builds reaches each", () => {
+  it("compositional-layouts: `let vc: UIViewController?; switch item { case .jokes: vc = JokesViewController() … }` then push(vc)", async () => {
+    const names = ["A", "B", "C", "D", "E", "F", "G", "H"].map((x) => `${x}ViewController`);
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Menu.swift": `import UIKit
+${names.map((n) => `final class ${n}: UIViewController {}`).join("\n")}
+enum Item { ${names.map((_, i) => `case k${i}`).join(", ")} }
+final class MenuViewController: UIViewController {
+  func open(_ item: Item) {
+    let vc: UIViewController?
+    switch item {
+${names.map((n, i) => `    case .k${i}: vc = ${n}()`).join("\n")}
+    }
+    guard let viewController = vc else { return }
+    navigationController?.pushViewController(viewController, animated: true)
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.uikit.push")).toEqual(names.map((n) => `MenuViewController -> ${n}`).sort());
+  }, 300_000);
+});

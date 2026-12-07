@@ -9,6 +9,9 @@ import { findMember, localBinding, ownerTypeOf, typeOfIdent } from "./language.j
 
 const WRAPPER = /(NavigationController|HostingController)$/;
 const MAX = 6;
+/** More possibilities are kept when each is a controller built in the function itself (a menu screen's `switch` assigning
+ * one controller per item to a local it then pushes): each is a destination the selection picks (PG-128). */
+const MAX_DIRECT = 24;
 // the def-use evaluator of the outermost call, shared by the calls it makes back into this function (one memo, one budget)
 let active: ReturnType<typeof chainValues> | undefined;
 let nest = 0;
@@ -24,6 +27,7 @@ export function flowTargets(facts: IosFacts, file: string, d: number, arg: SArg,
 function flowTargetsIn(facts: IosFacts, file: string, d: number, arg: SArg, accept: (id: string) => boolean, line: number, ext: Set<string> | undefined, dv: ReturnType<typeof chainValues>): Map<string, number> {
   const { sym } = facts;
   const out = new Map<string, number>();
+  const direct = new Set<string>();
   const seen = new Set<string>();
   const put = (id: string, conf: number) => out.set(id, Math.max(out.get(id) ?? 0, conf));
   const putVal = (v: Val, conf: number) => { for (const [id, c] of v.ids) put(id, conf * c); for (const x of v.ext) ext?.add(x); };
@@ -55,7 +59,7 @@ function flowTargetsIn(facts: IosFacts, file: string, d: number, arg: SArg, acce
     return true;
   };
   const walk = (f: string, at: number, a: SArg, depth: number, conf: number, at_l: number) => {
-    if (depth > 5 || out.size > MAX) return;
+    if (depth > 5 || out.size > MAX_DIRECT) return;
     const key = `${f}#${at}#${a.text}#${a.ident ?? ""}#${a.call ?? ""}#${a.ident ? at_l : ""}`;
     if (seen.has(key)) return;
     seen.add(key);
@@ -74,7 +78,7 @@ function flowTargetsIn(facts: IosFacts, file: string, d: number, arg: SArg, acce
         if (!out.size && id && accept(id)) put(id, conf * 0.9);
         return;
       }
-      if (id && accept(id)) put(id, conf);
+      if (id && accept(id)) { put(id, conf); if (f === file && at === d) direct.add(id); }
       return; // a construction is its own value; never look inside its arguments
     }
     const owner = ownerTypeOf(facts, f, at);
@@ -113,7 +117,8 @@ function flowTargetsIn(facts: IosFacts, file: string, d: number, arg: SArg, acce
     if (!isParam && owner) property(owner, a.ident, depth, conf);
   };
   walk(file, d, arg, 0, 0.8, line);
-  if (out.size > MAX) out.clear(); // too many possibilities is no information
+  // too many possibilities is no information, unless every one is built right here
+  if (out.size > MAX_DIRECT || (out.size > MAX && [...out.keys()].some((id) => !direct.has(id)))) out.clear();
   return out;
 }
 
