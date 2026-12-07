@@ -207,15 +207,23 @@ export function expandMacros(sym: SymbolTable, files: Map<string, SFile>): Macro
   }
 
   // ---- freestanding declaration macros
-  for (const [file, f] of files) for (const mac of f.macros) {
-    if (mac.n === "Playground") {
-      add({ kind: "type", declKind: "struct", name: `$Playground(${file.split("/").pop()}:${mac.l})`, qname: `$Playground(${file.split("/").pop()}:${mac.l})`, module: sym.moduleOf(file), file, line: mac.l, macro: "#Playground", source: ids.file(file), conformsTo: [], indexName: /Playground/ });
-      continue;
+  // a freestanding #Preview / #Playground is named by its file and its ordinal there (1, 2, …), as the compiler numbers
+  // the expansions (`…PreviewfMf_`, `…PreviewfMf0_`): not by its line, which every edit above it would change (the
+  // old harness measured 10.6 renames per 1,000 symbol changes over 600 commits with line-based names)
+  for (const [file, f] of files) {
+    const nth = new Map<string, number>();
+    for (const mac of [...f.macros].sort((a, b) => a.l - b.l)) {
+      if (mac.n !== "Playground" && mac.n !== "Preview") continue;
+      const n = (nth.get(mac.n) ?? 0) + 1;
+      nth.set(mac.n, n);
+      const name = `$${mac.n}(${file.split("/").pop()}#${n})`;
+      if (mac.n === "Playground") {
+        add({ kind: "type", declKind: "struct", name, qname: name, module: sym.moduleOf(file), file, line: mac.l, macro: "#Playground", source: ids.file(file), conformsTo: [], indexName: /Playground/ });
+        continue;
+      }
+      // `#Preview { ... }` → a file-scope struct conforming to PreviewRegistry (mangled `$s…PreviewfMf_15PreviewRegistryfMu_`)
+      add({ kind: "type", declKind: "struct", name, qname: name, module: sym.moduleOf(file), file, line: mac.l, macro: "#Preview", source: ids.file(file), conformsTo: ["PreviewRegistry"], indexName: /PreviewRegistry/ });
     }
-    if (mac.n !== "Preview") continue;
-    const module = sym.moduleOf(file);
-    // `#Preview { ... }` → a file-scope struct conforming to PreviewRegistry (mangled `$s…PreviewfMf_15PreviewRegistryfMu_`)
-    add({ kind: "type", declKind: "struct", name: `$Preview(${file.split("/").pop()}:${mac.l})`, qname: `$Preview(${file.split("/").pop()}:${mac.l})`, module, file, line: mac.l, macro: "#Preview", source: ids.file(file), conformsTo: ["PreviewRegistry"], indexName: /PreviewRegistry/ });
   }
   return out;
 }
