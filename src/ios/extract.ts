@@ -118,6 +118,43 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   const hashes = new Map(swiftFiles.map((f) => [f, hashFile(root, f)]));
   let files: Map<string, SFile>;
   const last: NonNullable<ExtractCache["last"]> = { parsed: 0, reusedSyntax: 0, index: "none", stale: 0 };
+  // the index is read before the symbol table: member identity follows the compiler's USRs where it has them
+  const objcFiles = project.files.filter((f) => C_FAMILY.test(f)); // Objective-C, C and C++: clang indexes them all
+  const objcHashes = new Map(objcFiles.map((f) => [f, hashFile(root, f)]));
+  // an explicit store, else the one `prepare` recorded in .portage/ (index data of files changed since then is dropped)
+  let source: "explicit" | "recorded" = "explicit";
+  let stale = new Set<string>();
+  let storeArg = opts.indexStore;
+  if (!storeArg && opts.useRecordedIndex !== false) {
+    const rec = recordedIndex(root, [...swiftFiles, ...objcFiles]);
+    if (rec) { storeArg = rec.store; source = "recorded"; stale = rec.stale; log(`index: using the one prepared ${rec.record.builtAt} (${rec.record.scheme})${stale.size ? `; ${stale.size} file(s) changed since, their index data is not used` : ""}`); }
+  }
+  // read alongside Swift parsing (both are external helpers working on their own): awaited before the symbol table
+  type Read = { store: string; byFile: Map<string, IOcc[]>; objcByFile: Map<string, IOcc[]>; ms: number };
+  const readP = (async (): Promise<Read | undefined> => {
+    if (!storeArg) return undefined;
+    const store = findDataStore(storeArg);
+    if (!store) { log(`index: no DataStore under ${storeArg}; continuing with syntax only`); return undefined; }
+    const t0 = performance.now();
+    let byFile: Map<string, IOcc[]>;
+    const key = cache ? storeFingerprint(store) : "";
+    if (cache?.index?.key === key) {
+      byFile = v8.deserialize(cache.index.data) as Map<string, IOcc[]>;
+      // edited since the index was read: its index data no longer describes the file
+      for (const f of byFile.keys()) if (cache.index.hashes.get(f) !== (hashes.get(f) ?? objcHashes.get(f))) stale.add(f);
+      last.index = "reused";
+      log(`index: reused (store unchanged)${stale.size ? `; ${stale.size} edited file(s) left to syntax` : ""}`);
+    } else {
+      byFile = await readIndex(store, root, [...swiftFiles, ...objcFiles].map((f) => `${root}/${f}`), log);
+      if (cache) { cache.index = { key, hashes: new Map([...hashes, ...objcHashes]), data: v8.serialize(byFile) }; last.index = "read"; }
+    }
+    for (const f of stale) byFile.delete(f);
+    last.stale = stale.size;
+    const objcByFile = new Map<string, IOcc[]>();
+    for (const [f, occs] of byFile) if (C_FAMILY.test(f)) { objcByFile.set(f, occs); byFile.delete(f); }
+    return { store, byFile, objcByFile, ms: performance.now() - t0 };
+  })();
+  readP.catch(() => {}); // a failure surfaces where it is awaited, not as an unhandled rejection meanwhile
   if (cache) {
     const todo = swiftFiles.filter((f) => cache.syntax.get(f)?.hash !== hashes.get(f));
     const parsed = todo.length ? await parseSwift(root, todo, log) : new Map<string, SFile>();
@@ -148,42 +185,7 @@ export async function extractIos(root: string, opts: IosOptions = {}): Promise<{
   timings.objcIb = Math.round(performance.now() - t0);
 
   let index: IosFacts["index"];
-  // the index is read before the symbol table: member identity follows the compiler's USRs where it has them
-  let read: { store: string; byFile: Map<string, IOcc[]>; objcByFile: Map<string, IOcc[]>; ms: number } | undefined;
-  const objcFiles = project.files.filter((f) => C_FAMILY.test(f)); // Objective-C, C and C++: clang indexes them all
-  const objcHashes = new Map(objcFiles.map((f) => [f, hashFile(root, f)]));
-  // an explicit store, else the one `prepare` recorded in .portage/ (index data of files changed since then is dropped)
-  let source: "explicit" | "recorded" = "explicit";
-  let stale = new Set<string>();
-  let storeArg = opts.indexStore;
-  if (!storeArg && opts.useRecordedIndex !== false) {
-    const rec = recordedIndex(root, [...swiftFiles, ...objcFiles]);
-    if (rec) { storeArg = rec.store; source = "recorded"; stale = rec.stale; log(`index: using the one prepared ${rec.record.builtAt} (${rec.record.scheme})${stale.size ? `; ${stale.size} file(s) changed since, their index data is not used` : ""}`); }
-  }
-  if (storeArg) {
-    const store = findDataStore(storeArg);
-    if (!store) log(`index: no DataStore under ${storeArg}; continuing with syntax only`);
-    else {
-      t0 = performance.now();
-      let byFile: Map<string, IOcc[]>;
-      const key = cache ? storeFingerprint(store) : "";
-      if (cache?.index?.key === key) {
-        byFile = v8.deserialize(cache.index.data) as Map<string, IOcc[]>;
-        // edited since the index was read: its index data no longer describes the file
-        for (const f of byFile.keys()) if (cache.index.hashes.get(f) !== (hashes.get(f) ?? objcHashes.get(f))) stale.add(f);
-        last.index = "reused";
-        log(`index: reused (store unchanged)${stale.size ? `; ${stale.size} edited file(s) left to syntax` : ""}`);
-      } else {
-        byFile = await readIndex(store, root, [...swiftFiles, ...objcFiles].map((f) => `${root}/${f}`), log);
-        if (cache) { cache.index = { key, hashes: new Map([...hashes, ...objcHashes]), data: v8.serialize(byFile) }; last.index = "read"; }
-      }
-      for (const f of stale) byFile.delete(f);
-      last.stale = stale.size;
-      const objcByFile = new Map<string, IOcc[]>();
-      for (const [f, occs] of byFile) if (C_FAMILY.test(f)) { objcByFile.set(f, occs); byFile.delete(f); }
-      read = { store, byFile, objcByFile, ms: performance.now() - t0 };
-    }
-  }
+  const read = await readP;
 
   t0 = performance.now();
   const sym = new SymbolTable(project, files, objc, read?.byFile);
