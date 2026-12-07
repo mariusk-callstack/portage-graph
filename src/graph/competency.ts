@@ -23,6 +23,11 @@ export function outOfUnit(g: WorkspaceGraph, id: string, ...types: string[]): Ma
   return unitOf(g, id).flatMap((n) => g.outEdges(n)).filter((e) => ok(e) && is(e.type, ...types));
 }
 /**
+ * A dependency the source's own module has: not a supertype another module added to it (`addedIn`, a retroactive
+ * conformance in an extension or category elsewhere), which is that module's dependency on the source.
+ */
+export const ownDependency = (e: MaterialEdge): boolean => e.attrs?.["addedIn"] === undefined;
+/**
  * Transitive closure over relationships whose axioms say they compose (`transitive`, PG-006): everything `start`
  * depends on, through its members. Returns the reached nodes and how much of the answer rests on files the compiler
  * index did not cover (read from syntax only), so an answer says how firm it is.
@@ -33,6 +38,7 @@ export function closure(g: WorkspaceGraph, start: string, types = RELATIONSHIPS.
   while (frontier.length && seen.size < maxNodes) {
     const next: string[] = [];
     for (const id of frontier) for (const e of outOfUnit(g, id, ...types)) {
+      if (!ownDependency(e)) continue;
       const t = ownerOf(g, e.target);
       if (!seen.has(t)) { seen.add(t); next.push(t); }
     }
@@ -108,7 +114,7 @@ export const COMPETENCY_QUESTIONS: CompetencyQuestion[] = [
     answer: (g) => g.edges().filter((e) => ok(e) && is(e.type, "app.receives-callbacks")).map((e) => `${ownerOf(g, e.source)} <- ${e.target}`).sort() },
   { id: "CQ19", question: "Which URLs and user activities does the app handle, and where?", uses: ["app.deeplink-handler", "app.handles-deeplink"], answer: labelled("app.deeplink-handler") },
   { id: "CQ20", question: "Where are the seams between modules (dependencies that cross a module boundary)?", uses: ["app.depends-on", "lang.depends-on"],
-    answer: (g) => [...new Set(g.edges().filter((e) => ok(e) && is(e.type, "app.depends-on", "lang.depends-on") && !e.target.startsWith("x:")).map((e) => [moduleOf(g, ownerOf(g, e.source)), moduleOf(g, e.target)] as const).filter(([a, b]) => a && b && a !== b).map(([a, b]) => `${a} -> ${b}`))].sort() },
+    answer: (g) => [...new Set(g.edges().filter((e) => ok(e) && ownDependency(e) && is(e.type, "app.depends-on", "lang.depends-on") && !e.target.startsWith("x:")).map((e) => [moduleOf(g, ownerOf(g, e.source)), moduleOf(g, e.target)] as const).filter(([a, b]) => a && b && a !== b).map(([a, b]) => `${a} -> ${b}`))].sort() },
   { id: "CQ21", question: "Which test code exists, and which code is reachable only from tests?", uses: ["app.test", "app.test-only"], answer: (g) => [...labelled("app.test")(g), ...labelled("app.test-only")(g).map((x) => `${x} (test-only)`)] },
   { id: "CQ22", question: "Which code is not reachable from any entry point?", uses: ["app.unreachable"], answer: labelled("app.unreachable") },
   { id: "CQ23", question: "Which files and targets make up the module of screen X?", uses: ["lang.declares", "build.compiles"], focus: (g) => g.screens().items[0]?.id,

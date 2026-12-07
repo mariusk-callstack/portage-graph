@@ -59,7 +59,7 @@ export const syntaxDecls: Classifier<IosFacts> = {
         if (d.k === "extension") ctx.edge(ids.file(p.file), "swift.extends-type", t.id, 1, [ev(p.file, d.l, `extension ${d.n}`)]);
         else ctx.edge(ids.file(p.file), "lang.declares", t.id, 1, [ev(p.file, d.l, "declaration")]);
       }
-      if (t.parent && ctx.nodes.has(t.parent)) ctx.edge(t.parent, "lang.has-member", t.id, 1, [ev(t.file, t.line, "nested type")]);
+      if (t.parent && ctx.nodes.has(t.parent) && !sym.isForeignMember(t)) ctx.edge(t.parent, "lang.has-member", t.id, 1, [ev(t.file, t.line, "nested type")]);
       // the module's public interface (Swift public / open, enclosing types exported too)
       const x = access.typeExport(t.id);
       if (x && ctx.nodes.has(ids.module(t.module))) ctx.edge(ids.module(t.module), "lang.exports", t.id, 1, [ev(t.file, t.line, exportConstruct(x))], { attrs: exportAttrs(x) });
@@ -77,7 +77,7 @@ export const syntaxDecls: Classifier<IosFacts> = {
         const a = attrNames(d);
         if ([...a].some((x) => MACRO_ATTRS.has(x))) ctx.label(m.id, "swift.macro-expanded", 0.95, [ev(m.file, d.l, "attached macro")]);
       }
-      if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e);
+      if (m.owner && !sym.isForeignMember(m)) ctx.edge(m.owner, "lang.has-member", m.id, 1, e);
       else ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e);
       // concurrency: an isolation written on the member or on its extension (a type's own isolation is the type's label)
       const own = attrNames(d);
@@ -150,7 +150,8 @@ export const objcDecls: Classifier<IosFacts> = {
         if (!r) return;
         const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
         const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(knownExternal(s.text)?.kind === "protocol");
-        ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")]);
+        const added = s.viaExtension ? sym.addedIn(t.id, s.file) : undefined;
+        ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")], added ? { attrs: { addedIn: added } } : {});
       });
     }
     // module imports (`@import X;`, `#import <X/…>`): a project module when one has that name, else an external one
@@ -201,7 +202,8 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
             if (!kind) continue;
             const to = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
             const known = !r.external || !!knownExternal(parseTypeText(text)?.base ?? text);
-            ctx.edge(target.id, kind, to, known ? Math.min(r.confidence, tr.confidence) : 0.7, [ev(s.file, s.line, "extension inheritance clause", `extension ${a.name} (= ${a.aliasOf}): ${text}`)]);
+            const added = sym.addedIn(target.id, s.file);
+            ctx.edge(target.id, kind, to, known ? Math.min(r.confidence, tr.confidence) : 0.7, [ev(s.file, s.line, "extension inheritance clause", `extension ${a.name} (= ${a.aliasOf}): ${text}`)], added ? { attrs: { addedIn: added } } : {});
           }
         }
       }
@@ -223,7 +225,8 @@ export const syntaxSupertypes: Classifier<IosFacts> = {
           const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
           const known = !r.external || !!knownExternal(parseTypeText(text)?.base ?? text);
           const written = text === s.text ? s.text : `${s.text} = ${text}`;
-          ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", written)]);
+          const added = s.viaExtension ? sym.addedIn(t.id, s.file) : undefined;
+          ctx.edge(t.id, kind, target, known ? 0.95 * r.confidence / 0.95 : 0.7, [ev(s.file, s.line, s.viaExtension ? "extension inheritance clause" : "inheritance clause", written)], added ? { attrs: { addedIn: added } } : {});
         }
       }
     }
@@ -249,7 +252,8 @@ export const indexRelations: Classifier<IosFacts> = {
           if (!base || base.id === derived) continue;
           const target = base.external ? ensureExternal(ctx.nodes, sym, base.id) : base.id;
           const type = o.kind === "protocol" ? "lang.conforms" : "lang.inherits";
-          ctx.edge(derived, type, target, 1, [ev(file, o.line, "index baseOf relation", o.name)], { complete: true });
+          const added = sym.addedIn(derived, file);
+          ctx.edge(derived, type, target, 1, [ev(file, o.line, "index baseOf relation", o.name)], { complete: true, ...(added ? { attrs: { addedIn: added } } : {}) });
           seen.add(`${derived}|${target}`);
         } else if (has(r.roles, ROLE.overrideOf) && has(o.roles, ROLE.definition)) {
           const a = sym.nodeOfUsr(o.usr), b = sym.nodeOfUsr(r.usr);

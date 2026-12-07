@@ -421,18 +421,21 @@ export const dependencies: Classifier<IosFacts> = {
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const ownerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m ? (m.owner ? ownerOf(m.owner) ?? m.owner : undefined) : sym.isProjectType(id) ? id : undefined; };
+    // what code in a member depends on is its type's dependency, unless another module's extension added the member
+    // (using it is still using the type: the target side lifts)
+    const sourceOwnerOf = (id: string): string | undefined => { const m = sym.memberById.get(id); return m && sym.isForeignMember(m) ? undefined : ownerOf(id); };
     const roleCache = new Map<string, boolean>();
     const hasRole = (id: string) => roleCache.get(id) ?? roleCache.set(id, ctx.labels(id).some((f) => PLATFORM_LAYERS.has(layerOfConcept((f.fact as { label: string }).label) ?? "L0.filesystem"))).get(id)!;
     // platform edges already linking two types (members rolled up): those say more than a call
     const linked = new Set<string>();
     for (const r of RELATIONSHIPS) if (PLATFORM_LAYERS.has(r.layer) && r.id !== "ios.arch.calls" && r.id !== "ios.arch.uses" && r.id !== "ios.arch.specializes") for (const f of ctx.edges(r.id)) {
-      const s = ownerOf(subj(f)), o = ownerOf(obj(f));
+      const s = sourceOwnerOf(subj(f)), o = ownerOf(obj(f));
       if (s && o) linked.add(`${s}>${o}`);
     }
     const emit = (types: string[], rel: string, done: Set<string>, ignoreLinked = false) => {
       const best = new Map<string, { s: string; o: string; conf: number; ev: Finding[] }>();
       for (const t of types) for (const f of ctx.edges(t)) {
-        const s = ownerOf(subj(f)), o = ownerOf(obj(f));
+        const s = sourceOwnerOf(subj(f)), o = ownerOf(obj(f));
         if (!s || !o || s === o) continue;
         const key = `${s}>${o}`;
         if ((!ignoreLinked && linked.has(key)) || done.has(key) || !hasRole(s) || !hasRole(o)) continue;
@@ -523,8 +526,9 @@ export const dataRoles: Classifier<IosFacts> = {
     const uses = new Map<string, Map<string, Finding>>();
     const usedBy = new Map<string, Set<string>>();
     const ownerOf = (id: string) => sym.memberById.get(id)?.owner ?? (sym.isProjectType(id) ? id : undefined);
+    const sourceOwnerOf = (id: string) => { const m = sym.memberById.get(id); return m && sym.isForeignMember(m) ? undefined : ownerOf(id); };
     for (const type of ["lang.references", "lang.instantiates", "lang.calls", "lang.has-type"]) for (const f of ctx.edges(type)) {
-      const s = ownerOf(subj(f));
+      const s = sourceOwnerOf(subj(f));
       if (!s) continue;
       let o = obj(f);
       o = sym.memberById.get(o)?.owner ?? o;
@@ -599,9 +603,10 @@ export const services: Classifier<IosFacts> = {
     const facts = ctx.facts;
     const { sym } = facts;
     const ownerOf = (id: string) => sym.memberById.get(id)?.owner ?? (sym.isProjectType(id) ? id : undefined);
+    const sourceOwnerOf = (id: string) => { const m = sym.memberById.get(id); return m && sym.isForeignMember(m) ? undefined : ownerOf(id); };
     const out = new Map<string, Set<string>>(), inc = new Map<string, Set<string>>();
     for (const type of ["lang.references", "lang.instantiates", "lang.calls", "lang.has-type"]) for (const f of ctx.edges(type)) {
-      const s = ownerOf(subj(f)), o = ownerOf(obj(f));
+      const s = sourceOwnerOf(subj(f)), o = ownerOf(obj(f));
       if (!s || !o || s === o) continue;
       (out.get(s) ?? out.set(s, new Set()).get(s)!).add(o);
       (inc.get(o) ?? inc.set(o, new Set()).get(o)!).add(s);

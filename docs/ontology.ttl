@@ -2646,7 +2646,7 @@ pg:lang_declares_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_declare
 pg:lang_has-member a owl:ObjectProperty, owl:InverseFunctionalProperty, owl:IrreflexiveProperty ;
   pg:id "lang.has-member" ;
   skos:prefLabel "has member"@en ;
-  skos:definition "Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension."@en ;
+  skos:definition "Type A declares member B (method, property, initializer, nested type, enum case), in its body or an extension in its own module. A member an extension or category in another module adds (a test target's mock(), an app's helpers on a package type) is declared by its file (lang.declares), which swift.extends-type links to A."@en ;
   pg:layer "L1.language" ;
   pg:scope "core" .
 pg:lang_has-member_7e_inverse a owl:ObjectProperty ; owl:inverseOf pg:lang_has-member ; skos:prefLabel "member of"@en .

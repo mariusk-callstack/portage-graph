@@ -86,8 +86,9 @@ export const objcIndexReferences: Classifier<IosFacts> = {
     for (const m of sym.objcMembers) {
       const e = [ev(m.file, m.line, m.kind === "var" ? "@property (index)" : m.kind === "case" ? "enum constant (index)" : m.c ? "C function (index)" : "method (index)", m.name)];
       ctx.label(m.id, m.kind === "var" ? "objc.property" : m.kind === "case" ? "objc.enum-case" : m.c ? "objc.function" : "objc.method", 1, e, { complete: true });
-      if (m.owner) ctx.edge(m.owner, "lang.has-member", m.id, 1, e, { complete: true });
-      if (m.c) ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e, { complete: true });
+      const foreign = sym.isForeignMember(m); // a category in another module
+      if (m.owner && !foreign) ctx.edge(m.owner, "lang.has-member", m.id, 1, e, { complete: true });
+      if (m.c || foreign) ctx.edge(ids.file(m.file), "lang.declares", m.id, 1, e, { complete: true });
       // the module's Objective-C interface: a public header of a framework or library target declares it
       const x = access.objcMemberExport(m, sym.objcDeclSites.get(m.id) ?? []);
       const mod = ids.module(x?.module ?? m.module);
@@ -127,7 +128,8 @@ export const objcIndexReferences: Classifier<IosFacts> = {
           const target = typeTarget(o) ?? (sym.nodeOfUsr(o.usr) ? undefined : ensureExternal(ctx.nodes, sym, sym.externalId(swiftNameOf(o.name), undefined, o.kind)));
           if (!target || target === dt.id) continue;
           const type = o.kind === "protocol" ? "lang.conforms" : dt.declKind === "class" ? "lang.inherits" : undefined;
-          if (type) ctx.edge(dt.id, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index baseOf relation", o.name)], { complete: true });
+          const added = sym.addedIn(dt.id, file);
+          if (type) ctx.edge(dt.id, type, target, 1, [ev(file, { l: o.line, c: o.col }, "index baseOf relation", o.name)], { complete: true, ...(added ? { attrs: { addedIn: added } } : {}) });
           continue;
         }
         // overrides and protocol implementations: clang records overrideOf on a method's declaration and definition (Swift parity, PG-090)

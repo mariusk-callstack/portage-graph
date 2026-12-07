@@ -1073,6 +1073,44 @@ export class SymbolTable {
 
   /** Walk project supertypes (resolved by syntax) of a type, transitively. Used where the index is absent. */
   isProjectType(id: string): boolean { return this.typeById.has(id); }
+  /**
+   * A member (or nested type) an extension or category in another module adds to a project type: a test target's
+   * `extension Feed { static func mock() }`, an app's `extension Article { var displayTitle }` on a package type. The
+   * compiler makes it a member (calls resolve through its owner), but it is not part of the type's own module: its
+   * file declares it, the type does not have it, so the type's closure and seams do not reach into the other module.
+   */
+  /**
+   * The module that added a supertype to project type `typeId` at `file`, when it is not the type's own (a retroactive
+   * conformance: `extension Feed: SmallIconProvider` in the app on a package's Feed; an Objective-C category in
+   * another target). Edges carry it as `addedIn`: the conformance is that module's dependency on the type, not the
+   * type's on the protocol.
+   */
+  addedIn(typeId: string, file: string): string | undefined {
+    const t = this.typeById.get(typeId);
+    return t && this.otherModule(t.file, file) ? this.moduleOf(file) : undefined;
+  }
+  /** Every module compiling a file (a header: its implementation file's targets), and the module its nodes take. */
+  private fileModulesCache = new Map<string, Set<string>>();
+  private modulesOfFile(file: string): Set<string> {
+    let r = this.fileModulesCache.get(file);
+    if (!r) {
+      const mod = new Map(this.project.targets.map((t) => [t.id, t.moduleName]));
+      r = new Set([this.moduleOf(file), ...fileTargetIds(this.project, file).map((id) => mod.get(id)).filter((m): m is string => !!m)]);
+      this.fileModulesCache.set(file, r);
+    }
+    return r;
+  }
+  /** No module compiles both files: code in `file` is another module's than code in `home`. */
+  private otherModule(home: string, file: string): boolean {
+    if (home === file) return false;
+    const a = this.modulesOfFile(home);
+    return ![...this.modulesOfFile(file)].some((m) => a.has(m));
+  }
+  isForeignMember(m: { owner?: string; parent?: string; module: string; file: string }): boolean {
+    const o = m.owner ?? m.parent;
+    const t = o ? this.typeById.get(o) : undefined;
+    return !!t && t.module !== m.module && this.otherModule(t.file, m.file);
+  }
 }
 
 /**
