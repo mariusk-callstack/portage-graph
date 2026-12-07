@@ -1,12 +1,14 @@
 // L1 classifiers: declarations, supertypes and references, from two independent sources (syntax with name
 // resolution; the compiler index). Where the index covers a file it is complete: it confirms syntax edges (agreed)
 // and denies the ones it does not see (an edge in an inactive #if branch, a name syntax resolved to the wrong type).
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import type { Classifier, ClassifierContext } from "../../classifiers/contract.js";
 import { factKey } from "../../model/claims.js";
 import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType, knownExternal } from "../frameworks.js";
-import { has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
+import { accessTypes, has, ROLE, TYPE_SYMBOL_KINDS } from "../index/indexstore.js";
 import { parseTypeText, type MemberSym, type Resolution, type TypeSym } from "../symbols.js";
 import type { SBinding, SDecl, SFile, SRef } from "../syntax/types.js";
 import { accessModel, exportAttrs, exportConstruct } from "../access.js";
@@ -463,6 +465,25 @@ export const syntaxReferences: Classifier<IosFacts> = {
 };
 
 const FUNC_KINDS = new Set(["instanceMethod", "staticMethod", "classMethod", "function", "constructor"]);
+const PROPERTY_KINDS = new Set(["instanceProperty", "classProperty", "staticProperty", "variable"]);
+
+/**
+ * The compiler gives a subscript on a stored collection property read and write roles even when it only reads it
+ * (`if let x = cache[key]`, `brightness[i]`: the access goes through the property's modify accessor). Read the site:
+ * a subscript followed by no assignment and no further member or subscript access is a read. A mutating call
+ * (`cache.removeAll()`) and anything the line does not settle keep the compiler's roles.
+ */
+export function subscriptOnlyReads(line: string | undefined, byteCol: number, name: string): boolean {
+  if (!line) return false;
+  const col = Buffer.from(line, "utf8").subarray(0, Math.max(0, byteCol - 1)).toString("utf8").length;
+  if (line.slice(col, col + name.length) !== name) return false;
+  let i = col + name.length;
+  if (line[i] !== "[") return false;
+  for (let depth = 0; i < line.length; i++) { if (line[i] === "[") depth++; else if (line[i] === "]" && --depth === 0) break; }
+  if (i >= line.length) return false;
+  const rest = line.slice(i + 1);
+  return !/^\s*(?:[-+*\/%&|^]|<<|>>|&[-+*])?=(?!=)/.test(rest) && !/^[?!]?[.[]/.test(rest);
+}
 
 export const indexReferences: Classifier<IosFacts> = {
   id: "swift.index.references",
@@ -472,6 +493,8 @@ export const indexReferences: Classifier<IosFacts> = {
     const { index, sym } = facts;
     if (!index) return;
     const affirmed = new Set<string>();
+    const lines = new Map<string, string[]>();
+    const textOf = (file: string) => { let l = lines.get(file); if (!l) { try { l = readFileSync(join(facts.root, file), "utf8").split("\n"); } catch { l = []; } lines.set(file, l); } return l; };
     for (const [file, occs] of index.byFile) {
       const f = facts.files.get(file);
       if (!f) continue;
@@ -500,6 +523,16 @@ export const indexReferences: Classifier<IosFacts> = {
           if (!node) continue;
           if (o.kind === "constructor") { const m = sym.memberById.get(node); if (!m?.owner) continue; target = m.owner; type = "lang.instantiates"; }
           else { target = node; type = "lang.calls"; }
+        } else if (PROPERTY_KINDS.has(o.kind) || o.kind === "enumConstant") {
+          // a property access (the compiler's read / write roles; a compound assignment is both) or an enum case used
+          // as a value: project members only, as in Objective-C (objc.index.references)
+          const node = sym.nodeOfUsr(o.usr, file);
+          const k = node ? ctx.nodes.get(node)?.kind : undefined;
+          if (!node || node === src || (k !== "property" && k !== "enum-case")) continue;
+          const at = [ev(file, { l: o.line, c: o.col }, "index occurrence", o.name)];
+          const roles = k === "property" && has(o.roles, ROLE.read) && has(o.roles, ROLE.write) && subscriptOnlyReads(textOf(file)[o.line - 1], o.col, o.name) ? ROLE.read : o.roles;
+          for (const t of k === "enum-case" ? ["lang.reads" as const] : accessTypes(roles)) ctx.edge(src, t, node, 1, at, { complete: true });
+          continue;
         } else continue;
         if (!target || target === src) continue;
         // a dynamically dispatched call (an overridable method, a protocol requirement): the index names the declaration

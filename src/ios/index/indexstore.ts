@@ -16,6 +16,10 @@ export const ROLE = {
 } as const;
 export const has = (roles: number, r: number) => (roles & r) !== 0;
 
+/** The property accesses one occurrence makes: a compound assignment (`x += 1`) both reads and writes. */
+export const accessTypes = (roles: number): ("lang.reads" | "lang.writes")[] =>
+  has(roles, ROLE.write) ? (has(roles, ROLE.read) ? ["lang.reads", "lang.writes"] : ["lang.writes"]) : ["lang.reads"];
+
 export const TYPE_SYMBOL_KINDS = new Set(["class", "struct", "enum", "protocol", "typealias", "extension"]);
 
 /** Module of a Swift USR (`s:7SwiftUI4ViewP` → SwiftUI); undefined for Clang USRs. */

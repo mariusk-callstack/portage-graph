@@ -227,7 +227,7 @@ A **classifier** assigns labels or identifies typed relationships and states the
 **Index references** — Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.
 
 - Layers: L1.language; scope ios; target edge; status **implemented**
-- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references between indexed files (checked: `lang.references`, `lang.calls`, `lang.instantiates`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
+- Method: index; correlation group: `compiler`; expected reliability: exact; complete for: references between indexed files (checked: `lang.references`, `lang.calls`, `lang.instantiates`, `lang.reads`, `lang.writes`; affirm when indexed-file; deny when indexed-file and outside-inactive-if)
 - Inputs — facts: index store; labels: —; relationships: `lang.calls`, `lang.instantiates`, `lang.references`
 - Strategy: index. Alternatives: AST (syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)); index (build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here))
 - Limitations: Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation.

@@ -131,7 +131,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
     id: "swift.index.references", name: "Index references", purpose: "Resolved references, calls, constructions, property reads/writes from the compiler index, attributed to the enclosing declaration.",
     layers: ["L1.language"], scope: "ios", target: "edge", method: "index", group: "compiler", inputs: { facts: ["index store"], labels: [], relationships: ["lang.calls", "lang.instantiates", "lang.references"] },
     strategy: "index", alternatives: [{ strategy: "AST", note: "syntax name resolution: F1 0.73–0.89 vs index (round 2), 51–70% recall on large apps (round 3)" }, { strategy: "index", note: "build-free index: swiftc -c batch with stub modules (recall 0.82 vs 0.68 syntax on Wikipedia; proposed here)" }],
-    reliability: "exact", complete: "references between indexed files", limitations: ["Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation."], completeFor: { facts: ["lang.references", "lang.calls", "lang.instantiates"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
+    reliability: "exact", complete: "references between indexed files", limitations: ["Dynamic dispatch through protocols resolves to the protocol requirement, not the implementation."], completeFor: { facts: ["lang.references", "lang.calls", "lang.instantiates", "lang.reads", "lang.writes"], affirm: ["indexed-file"], deny: ["indexed-file", "outside-inactive-if"] }, status: "implemented",
   },
   {
     id: "swift.syntax.supertypes", name: "Syntax supertypes", purpose: "Inheritance / conformance from inheritance clauses of types and extensions, resolved by name (scoped: nested, same module, imported modules, framework table).",

@@ -8,7 +8,7 @@ import type { Classifier, ClassifierContext } from "../../classifiers/contract.j
 import { ids } from "../../model/nodes.js";
 import { ensureExternal, type IosFacts } from "../extract.js";
 import { DATA_API, externalType } from "../frameworks.js";
-import { has, ROLE, TYPE_SYMBOL_KINDS, type IOcc } from "../index/indexstore.js";
+import { accessTypes, has, ROLE, TYPE_SYMBOL_KINDS, type IOcc } from "../index/indexstore.js";
 import { accessModel, exportAttrs, exportConstruct } from "../access.js";
 import { ev } from "./structure.js";
 
@@ -167,7 +167,7 @@ export const objcIndexReferences: Classifier<IosFacts> = {
         } else if (o.kind === "instanceProperty" || o.kind === "classProperty") {
           const node = sym.nodeOfUsr(o.usr);
           if (!node || node === src || ctx.nodes.get(node)?.kind !== "property") continue;
-          ctx.edge(src, has(o.roles, ROLE.write) ? "lang.writes" : "lang.reads", node, 1, at, { complete: true });
+          for (const t of accessTypes(o.roles)) ctx.edge(src, t, node, 1, at, { complete: true });
         } else if (o.kind === "function" && has(o.roles, ROLE.call)) {
           const node = sym.nodeOfUsr(o.usr);
           if (node && node !== src && ctx.nodes.get(node)?.kind === "function") ctx.edge(src, "lang.calls", node, 1, at, { complete: true });
