@@ -1199,6 +1199,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
       }
     }
     wrapperCallers(ctx, wrappers, accept);
+    sceneNavigation(ctx, accept);
     objcNavigation(ctx);
   },
 };
@@ -1225,6 +1226,80 @@ function recordWrapper(ctx: Ctx, wrappers: Map<string, Wrapper>, file: string, s
   if (!member || wrappers.has(id)) return;
   const p = d.params![param]!;
   wrappers.set(id, { member, param, label: p.l, type, attrs, file, line: s.l });
+}
+
+/**
+ * Scene enums (PG-126): a navigator type with a factory switching over an enum to build controllers
+ * (`func get(segue: Scene) -> UIViewController? { switch segue { case .userDetails(let vm): return UserViewController(…) } }`)
+ * and a function taking that enum and navigating to what the factory builds (`func show(segue: Scene, sender:)`). A call
+ * `navigator.show(segue: .userDetails(viewModel: vm), sender: self)` shows the controller built under that case: the
+ * edge leaves the caller. The transition argument picks the edge (`.modal`: present, `.detail`: show detail; push otherwise).
+ */
+function sceneNavigation(ctx: Ctx, accept: (id: string) => boolean) {
+  const facts = ctx.facts;
+  const { sym } = facts;
+  // navigator type → { enum, case → controllers, the functions that take the enum and navigate }
+  const navigators = new Map<string, { scene: TypeSym; byCase: Map<string, TypeSym[]>; shows: Map<string, string | undefined> }>();
+  for (const m of sym.members) {
+    if (m.kind !== "func" || !m.owner || facts.testFiles.has(m.file) || isVC(ctx, m.owner) || isView(ctx, m.owner)) continue;
+    if (!/ViewController\??$/.test((m.decl.ret ?? "").trim())) continue;
+    const pe = (m.decl.params ?? []).map((x) => (x.t ? routeTypeOf(facts, m.file, m.decl.i, x.t) : undefined)).find((t) => t?.declKind === "enum");
+    if (!pe) continue;
+    const f = facts.files.get(m.file);
+    if (!f) continue;
+    const targets: { t: TypeSym; line?: number; file?: string }[] = [];
+    for (const r of f.refs) {
+      if (r.k !== "construct" || r.d !== m.decl.i) continue;
+      const res = sym.resolveAt(m.file, r.l, r.c, r.n, r.q, r.d);
+      if (res && !res.external && accept(res.id)) targets.push({ t: sym.typeById.get(res.id)!, line: r.l, file: m.file });
+    }
+    // per case, the controller returned: one built on a `return` line, else the last one built (`let split =
+    // SplitViewController(); split.viewControllers = [tabs, detail]; return split` shows the split, not its children)
+    const lines = readFileSync(join(facts.root, m.file), "utf8").split("\n");
+    const perCase = new Map<string, { t: TypeSym; line: number }[]>();
+    for (const x of targets) for (const k of caseBranches(facts, m.file, [x]).keys()) (perCase.get(k) ?? perCase.set(k, []).get(k)!).push({ t: x.t, line: x.line! });
+    const byCase = new Map<string, TypeSym[]>();
+    for (const [k, xs] of perCase) {
+      const ret = xs.filter((x) => /^\s*return\b/.test(lines[x.line - 1] ?? ""));
+      byCase.set(k, ret.length ? ret.map((x) => x.t) : [xs.reduce((a, b) => (b.line > a.line ? b : a)).t]);
+    }
+    if (byCase.size < 2) continue;
+    const owner = sym.typeById.get(m.owner);
+    if (!owner) continue;
+    // the owner's functions taking the enum that call the factory: what they show is what it builds
+    const shows = new Map<string, string | undefined>();
+    for (const g of owner.members) {
+      if (g.kind !== "func" || g.id === m.id) continue;
+      const gp = (g.decl.params ?? []).find((x) => x.t && routeTypeOf(facts, g.file, g.decl.i, x.t)?.id === pe.id);
+      if (!gp) continue;
+      const gf = facts.files.get(g.file);
+      const calls = (gf?.sites ?? []).some((x) => x.d === g.decl.i && x.callee.replace(/^\./, "") === m.name) || (gf?.refs ?? []).some((r) => r.d === g.decl.i && (r.k === "call" || r.k === "mcall") && r.n === m.name);
+      if (!calls) continue;
+      shows.set(g.name, gp.l ?? gp.n);
+    }
+    if (shows.size) navigators.set(owner.id, { scene: pe, byCase, shows });
+  }
+  if (!navigators.size) return;
+  for (const [file, f] of facts.files) {
+    if (facts.testFiles.has(file)) continue;
+    for (const s of f.sites) {
+      if (!s.callee.startsWith(".")) continue;
+      const { t: recv } = receiverType(facts, file, s, s.base?.replace(/[?!]/g, ""));
+      const nav = recv ? navigators.get(recv.id) : undefined;
+      const label = nav?.shows.get(s.callee.slice(1));
+      if (!nav || label === undefined && !nav.shows.has(s.callee.slice(1))) continue;
+      const a = s.args.find((x) => (x.label ?? "_") === (label ?? "_")) ?? s.args[0];
+      const kase = a ? /^(?:[A-Z][\w.]*)?\.([A-Za-z_]\w*)/.exec(a.text.trim())?.[1] : undefined;
+      const ds = kase ? nav.byCase.get(kase) ?? [] : [];
+      const src = siteSource(facts, file, s.d);
+      const tr = s.args.find((x) => x.label === "transition")?.text ?? "";
+      // `transition: .root(in: window)`: the window's root is replaced
+      const [type, kind] = /\.root\b/.test(tr) ? ["ios.uikit.root", "root"] : /\.modal\b/.test(tr) ? ["ios.uikit.present", "modal"] : /\.detail\b/.test(tr) ? ["ios.uikit.show-detail", "detail"] : ["ios.uikit.push", "push"];
+      const attrs: Record<string, string> = kind === "root" ? { slot: "root" } : { presentation: kind, via: "route value" };
+      for (const d of new Set(ds)) if (d.id !== src) ctx.edge(src, type, d.id, ds.length === 1 ? 0.8 : 0.65, [ev(file, s, `${s.base ? `${s.base}` : ""}${s.callee}(.${kase}): built under case .${kase} of ${nav.scene.name}`, d.name)],
+        { basis: "inference", attrs: { ...attrs, fn: sourceOf(facts, file, s.d) }, ...(ds.length > 1 ? { conditional: "one of several possible targets" } : {}) });
+    }
+  }
 }
 
 /**

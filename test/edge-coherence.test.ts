@@ -408,3 +408,47 @@ final class Navigator {
     expect(edges(r, "ios.uikit.present")).toEqual(["ListViewController -> EditViewController", "ListViewController -> ServerListViewController"]);
   }, 300_000);
 });
+
+describe("PG-126 a scene enum's case picks the controller a navigator shows", () => {
+  it("SwiftHub: `navigator.show(segue: .userDetails(viewModel: vm), sender: self)` over `get(segue:)`'s `case .userDetails: return UserViewController(…)`", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Nav.swift": `import UIKit
+final class UserViewController: UIViewController {}
+final class RepoViewController: UIViewController {}
+final class WebViewController: UIViewController {}
+enum Transition { case navigation, modal, detail }
+final class Navigator {
+  enum Scene { case userDetails(name: String), repo, web }
+  func get(segue: Scene) -> UIViewController? {
+    switch segue {
+    case .userDetails(let name): return UserViewController()
+    case .repo: return RepoViewController()
+    case .web:
+      let vc = WebViewController()
+      return vc
+    }
+  }
+  func show(segue: Scene, sender: UIViewController?, transition: Transition = .navigation) {
+    guard let target = get(segue: segue) else { return }
+    show(target: target, sender: sender, transition: transition)
+  }
+  private func show(target: UIViewController, sender: UIViewController?, transition: Transition) {
+    switch transition {
+    case .navigation: sender?.navigationController?.pushViewController(target, animated: true)
+    case .modal: sender?.present(target, animated: true)
+    case .detail: sender?.showDetailViewController(target, sender: nil)
+    }
+  }
+}
+final class EventsViewController: UIViewController {
+  let navigator = Navigator()
+  func open() { navigator.show(segue: .userDetails(name: "x"), sender: self) }
+  func web() { navigator.show(segue: .web, sender: self, transition: .modal) }
+}
+`,
+    });
+    expect(edges(r, "ios.uikit.push", "t:Kit/EventsViewController")).toEqual(["EventsViewController -> UserViewController"]);
+    expect(edges(r, "ios.uikit.present", "t:Kit/EventsViewController")).toEqual(["EventsViewController -> WebViewController"]);
+  }, 300_000);
+});
