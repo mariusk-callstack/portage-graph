@@ -13,8 +13,9 @@
 // labels, so the model is a separate correlation group ("llm"). Each of the 3 votes sees the batch in another order with
 // another seed. Only unanimous votes are emitted, calibrated at the measured accuracy of unanimous Apex role votes
 // (reconcile/calibration.ts); majority votes (right 39–51% in research) are kept in the cache for review and never
-// emitted. A type that already has a role is only confirmed (the vote names that role or an ancestor of it); a vote
-// for another role is counted as a disagreement and listed by the command, not emitted.
+// emitted. A type that already has a role is confirmed (the vote names that role or an ancestor of it) or refined (a
+// role below it: data model → persistent entity); a vote for another role is counted as a disagreement and listed by
+// the command, not emitted.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -232,7 +233,7 @@ export function unanimous(votes: readonly string[]): string | undefined {
   return votes[0] === "abstain" ? undefined : votes[0];
 }
 
-export interface VoteApplication { applied: number; confirmed: number; noRole: number; disagreed: number; split: number; stale: number; unknown: number }
+export interface VoteApplication { applied: number; confirmed: number; /** a more specific role in the branch the rules gave (data model → persistent entity) */ refined: number; noRole: number; disagreed: number; split: number; stale: number; unknown: number }
 
 /**
  * The build's `model.roles` classifier: reads the cache only. Emits a role for a type without one, or confirms the
@@ -254,11 +255,14 @@ export function modelRolesClassifier<F>(root: string, cache: VoteCache, nodes: N
         if (role === "none") { stats.noRole++; continue; }
         if (ctx.labels(n.id).some((f) => f.fact.kind === "label" && isEntry(f.fact.label))) { stats.disagreed++; continue; }
         const held = ctx.labels(n.id).filter((f) => f.fact.kind === "label" && ROLE_FAMILY.has(f.fact.label)).map((f) => (f.fact as { label: string }).label);
-        if (held.length && !held.some((h) => conceptAncestors(h).includes(role))) { stats.disagreed++; continue; }
+        // a vote naming the held role or an ancestor confirms it; one naming a role below it (the rules say data model,
+        // the model says persistent entity) refines it; any other role disagrees
+        const refines = held.length > 0 && !held.some((h) => conceptAncestors(h).includes(role)) && held.some((h) => conceptAncestors(role).includes(h));
+        if (held.length && !refines && !held.some((h) => conceptAncestors(h).includes(role))) { stats.disagreed++; continue; }
         ctx.label(n.id, role, 0.9, [{ file: n.file!, line: ex.line, endLine: ex.endLine, construct: "model votes", note: `${e.model} ${e.votes.length}/${e.votes.length} unanimous (${cache.prompt}, reasoning ${e.reasoningEffort})` }], { basis: "inference", attrs: { model: e.model, prompt: cache.prompt } });
-        if (held.length) stats.confirmed++; else stats.applied++;
+        if (refines) stats.refined++; else if (held.length) stats.confirmed++; else stats.applied++;
       }
-      log(`model votes: ${stats.applied} role(s) added, ${stats.confirmed} confirmed, ${stats.noRole} voted no role, ${stats.disagreed} disagreeing with the rules (not emitted), ${stats.split} split (not emitted), ${stats.stale} stale (code changed since the votes)${stats.unknown ? `, ${stats.unknown} for unknown nodes` : ""}`);
+      log(`model votes: ${stats.applied} role(s) added, ${stats.confirmed} confirmed, ${stats.refined} refined, ${stats.noRole} voted no role, ${stats.disagreed} disagreeing with the rules (not emitted), ${stats.split} split (not emitted), ${stats.stale} stale (code changed since the votes)${stats.unknown ? `, ${stats.unknown} for unknown nodes` : ""}`);
     },
   };
 }

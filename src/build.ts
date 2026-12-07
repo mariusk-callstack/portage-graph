@@ -155,7 +155,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   };
   // model role votes (model.roles): cached answers only, never a model call (src/llm/role-votes.ts)
   const votes = opts.disable?.includes("model.roles") ? undefined : loadVotes(root);
-  const voteStats: VoteApplication = { applied: 0, confirmed: 0, noRole: 0, disagreed: 0, split: 0, stale: 0, unknown: 0 };
+  const voteStats: VoteApplication = { applied: 0, confirmed: 0, refined: 0, noRole: 0, disagreed: 0, split: 0, stale: 0, unknown: 0 };
   const navVotes = opts.disable?.includes("ios.model.navigation") || !packs.some((p) => p.id === "ios") ? undefined : loadNavVotes(root);
   const navStats: NavApplication = { emitted: 0, unknown: 0, split: 0, stale: 0, missingNode: 0, wrongKind: 0 };
   const disabled = new Set(opts.disable ?? []);

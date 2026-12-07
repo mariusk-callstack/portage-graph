@@ -425,7 +425,9 @@ export class SymbolTable {
       this.memberById.set(finalId, m);
       this.declNode.set(`${file}#${d.i}`, finalId);
       if (owner) {
-        this.typeById.get(owner)!.members.push(m);
+        // what the type itself declares: a member another module's extension adds resolves through its owner (below)
+        // but does not describe the type (its role, its state, its behaviour): PG-138
+        if (!this.isForeignMember(m)) this.typeById.get(owner)!.members.push(m);
         const byName = this.membersByOwner.get(owner) ?? this.membersByOwner.set(owner, new Map()).get(owner)!;
         (byName.get(d.n) ?? byName.set(d.n, []).get(d.n)!).push(m);
       } else if (!parent && (d.k === "func")) {

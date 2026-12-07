@@ -575,7 +575,7 @@ export const dataRoles: Classifier<IosFacts> = {
       if (t.declKind === "protocol" || t.declKind === "typealias" || inTests(ctx, t) || isUI(ctx, t.id) || hasRole(t.id) || sources.has(t.id)) continue;
       if (ctx.hasLabel(t.id, "ios.swiftdata.model") || ctx.hasLabel(t.id, "ios.coredata.managed-object") || ctx.hasLabel(t.id, "swift.error")) continue; // unify.labels
       const codableEarly = ctx.hasLabel(t.id, "swift.codable");
-      if (!codableEarly && t.members.some((m) => m.kind === "func" && !["init", "encode", "hash", "description"].includes(m.name)) && t.declKind === "class") continue; // behaviour, not data
+      if (!codableEarly && behaviour(t).length && t.declKind === "class") continue; // behaviour, not data
       const users = usedBy.get(t.id) ?? new Set();
       const codable = ctx.hasLabel(t.id, "swift.codable");
       const simpleEnum = t.declKind === "enum" && t.members.filter((m) => m.kind === "case").every((m) => !m.decl.params?.length);
@@ -584,12 +584,27 @@ export const dataRoles: Classifier<IosFacts> = {
       if (generatedTransport) ctx.label(t.id, "ios.arch.data.model.dto", 0.8, [ev(t.file, t.line, "generated transport type (GraphQL / protobuf)")]);
       else if (codable && [...users].some((u) => apiClients.has(u) || apiClients.has(sym.typeById.get(u)?.parent ?? ""))) ctx.label(t.id, "ios.arch.data.model.dto", 0.8, [ev(t.file, t.line, "Codable and used by an API client")]);
       else if (codable && !simpleEnum && t.members.filter((m) => m.kind === "var" && !m.decl.computed).length >= 2) ctx.label(t.id, "ios.arch.data.model", 0.7, [ev(t.file, t.line, "Codable data shape")]);
-      else if (!simpleEnum && ["struct", "class"].includes(t.declKind) && !t.parent && !/(Container|Dependencies|Environment)$/.test(t.name) && users.size >= 3 && new Set([...users].filter((u) => !facts.testFiles.has(sym.typeById.get(u)?.file ?? "")).map((u) => sym.typeById.get(u)?.module)).size >= 2 && t.members.filter((m) => m.kind === "var" && !m.decl.computed).length >= 2 && !t.members.some((m) => m.kind === "func")) {
+      else if (!simpleEnum && ["struct", "class"].includes(t.declKind) && !t.parent && !/(Container|Dependencies|Environment)$/.test(t.name) && users.size >= 3 && new Set([...users].filter((u) => !facts.testFiles.has(sym.typeById.get(u)?.file ?? "")).map((u) => sym.typeById.get(u)?.module)).size >= 2 && instanceState(t).length >= 2 && !behaviour(t).length) {
         ctx.label(t.id, "ios.arch.data.model", 0.6, [ev(t.file, t.line, "value type shared across modules", `${users.size} users`)]);
       }
     }
   },
 };
+
+/**
+ * Instance behaviour a type declares: methods other than static helpers, operators and the value protocols' members
+ * (hash, encode, description). A model class with `hash(into:)`, `==` and a static id helper (NetNewsWire's Article)
+ * holds data; it does not do work for others.
+ */
+const VALUE_METHODS = new Set(["init", "encode", "hash", "description", "debugDescription"]);
+const isStatic = (m: { decl: { mods?: string[] } }) => (m.decl.mods ?? []).some((x) => x === "static" || x === "class");
+/** Instance stored properties: the state an instance holds (static constants are a namespace's, not an instance's). */
+const instanceState = (t: { members: { kind: string; decl: { mods?: string[]; computed?: boolean } }[] }) => t.members.filter((m) => m.kind === "var" && !m.decl.computed && !isStatic(m));
+function behaviour(t: { members: { kind: string; name: string; decl: { mods?: string[]; computed?: boolean } }[] }) {
+  // static methods are a type's behaviour when it holds no instance state (a namespace of functions: FeedFinder)
+  const namespace = !instanceState(t).length;
+  return t.members.filter((m) => m.kind === "func" && !VALUE_METHODS.has(m.name) && /^[A-Za-z_]/.test(m.name) && (namespace || !isStatic(m)));
+}
 
 // Presenter: a VIP / VIPER / MVP presenter turns results into view models for its view, presentation logic, not work
 // for others (precision audit: CleanStore's three presenters were labelled services)
@@ -630,7 +645,7 @@ export const services: Classifier<IosFacts> = {
       // is: as for SDK bases, usage alone does not make it a service
       const projectSuper = ctx.edges("lang.inherits", { from: t.id }).map(obj).find((o) => sym.typeById.get(o)?.language === "objc" && !SDK_BASE_OK.has(sym.typeById.get(o)!.name) && !ctx.hasLabel(o, "ios.arch.service"));
       if (projectSuper) continue;
-      if (!t.members.some((m) => m.kind === "func")) continue;
+      if (!behaviour(t).length) continue;
       const uses = [...(out.get(t.id) ?? [])].filter((x) => sym.isProjectType(x));
       const views = uses.filter((u) => isView(ctx, u) || isVC(ctx, u));
       if (views.length >= 2 || ctx.edges("lang.instantiates", { from: t.id }).some((f) => isView(ctx, obj(f)))) continue;
