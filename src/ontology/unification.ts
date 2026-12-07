@@ -15,6 +15,7 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   // ---- screens ----
   { id: "u.screen.swiftui", target: "app.screen", from: ["ios.arch.screen.swiftui-destination"], condition: "the view is not a navigator and is not only a thin wrapper whose screen was passed to its single child", preserved: ["route kind (link, destination, sheet, cover, popover, tab, stack root, scene root)", "the presenting artifact"], ceiling: 0.95 },
   { id: "u.screen.uikit", target: "app.screen", from: ["ios.arch.screen.view-controller"], condition: "the controller is not a container (navigation / tab / split / page) and not an alert", preserved: ["presentation (push, modal, segue, root)", "storyboard scene id"], ceiling: 0.95 },
+  { id: "u.screen.storyboard", target: "app.screen", from: ["ios.arch.screen.storyboard-scene"], condition: "always (the scene of a container or alert class is never labelled)", preserved: ["scene element and class", "storyboard identifier"], ceiling: 0.95 },
   { id: "u.screen.hosted", target: "app.screen", from: ["ios.arch.screen.hosted-view"], condition: "the hosting controller is shown", preserved: ["hosting controller", "bridge uikit→swiftui"], ceiling: 0.9 },
   { id: "u.screen.wrapped", target: "app.screen", from: ["ios.arch.screen.wrapped-controller"], condition: "the representable is a screen", preserved: ["representable", "bridge swiftui→uikit"], ceiling: 0.85 },
   // ---- components ----

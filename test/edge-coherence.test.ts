@@ -452,3 +452,42 @@ final class EventsViewController: UIViewController {
     expect(edges(r, "ios.uikit.present", "t:Kit/EventsViewController")).toEqual(["EventsViewController -> WebViewController"]);
   }, 300_000);
 });
+
+describe("PG-127 storyboard scenes are screens and navigators", () => {
+  it("OctoPod / Seafile: segues and relationships between scenes, a scene with no project class", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/VCs.swift": `import UIKit
+final class InboxController: UIViewController {}
+`,
+      "Sources/Kit/Main.storyboard": `<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22155" targetRuntime="iOS.CocoaTouch" initialViewController="nav">
+    <scenes>
+        <scene sceneID="s1"><objects>
+            <navigationController id="nav" sceneMemberID="viewController">
+                <connections><segue destination="inbox" kind="relationship" relationship="rootViewController" id="g1"/></connections>
+            </navigationController>
+        </objects></scene>
+        <scene sceneID="s2"><objects>
+            <viewController id="inbox" customClass="InboxController" customModule="Kit" sceneMemberID="viewController">
+                <connections><segue destination="tip" kind="show" identifier="showTip" id="g2"/></connections>
+            </viewController>
+        </objects></scene>
+        <scene sceneID="s3"><objects>
+            <tableViewController id="tip" sceneMemberID="viewController"/>
+        </objects></scene>
+        <scene sceneID="s4"><objects>
+            <viewController id="orphan" sceneMemberID="viewController"/>
+        </objects></scene>
+    </scenes>
+</document>
+`,
+    });
+    const scene = (id: string) => r.graph.nodes().find((n) => n.id.endsWith(`Main.storyboard#${id}`))!.id;
+    expect(labels(r, scene("nav"))).toEqual(expect.arrayContaining(["ios.arch.container.navigation-stack", "app.navigator.stack"]));
+    expect(labels(r, scene("inbox"))).toEqual(expect.arrayContaining(["ios.arch.screen.storyboard-scene", "app.screen"]));
+    expect(labels(r, scene("tip"))).toEqual(expect.arrayContaining(["ios.arch.screen.storyboard-scene", "app.screen"]));
+    expect(labels(r, scene("orphan"))).not.toContain("app.screen");
+    expect(labels(r, "t:Kit/InboxController")).toContain("app.screen");
+  }, 300_000);
+});

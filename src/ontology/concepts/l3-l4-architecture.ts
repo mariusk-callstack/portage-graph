@@ -44,6 +44,12 @@ export const L3_CONCEPTS: Concept[] = [
     classifiers: ["ios.arch.screens"], examples: ["navigationController?.pushViewController(ProjectPageViewController.configuredWith(...), animated: true)"],
   }),
   arch({
+    id: "ios.arch.screen.storyboard-scene", name: "Storyboard screen scene", appliesTo: ["resource"],
+    definition: "A storyboard scene of a content controller (viewController, tableViewController, collectionViewController, hostingController, …) that a segue or relationship reaches, the initial scene, a scene with a storyboard identifier, or one that starts segues: the screen as laid out in the storyboard, whatever its class. Its class, when it has a project one, is a shown view controller too.",
+    parents: ["ios.arch.screen"], detection: [S("ios.ib.scene with a content controller element, target of ios.ib.segue / ios.ib.embed, initial, identified or starting segues; not of a container or alert class")], classifiers: ["ios.arch.screens"],
+    examples: ["<tableViewController id=\"A9g-sp-S6T\" customClass=\"AddTSDPrinterViewController\"> reached by a show segue"],
+  }),
+  arch({
     id: "ios.arch.screen.hosted-view", name: "Hosted SwiftUI screen",
     definition: "A SwiftUI view passed as the rootView of a UIHostingController that is shown as a screen.",
     parents: ["ios.arch.screen"], detection: [S("target of ios.swiftui.hosts-root-view from a hosting controller that is itself shown")], classifiers: ["ios.arch.screens"],
@@ -63,23 +69,23 @@ export const L3_CONCEPTS: Concept[] = [
   }),
   arch({
     id: "ios.arch.container.navigation-stack", name: "iOS navigation stack container",
-    definition: "A UINavigationController subclass, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens.",
-    parents: [], detection: [R("UINavigationController supertype"), S("body root call is NavigationStack / NavigationView whose first content (not its arguments) constructs a project view")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UINavigationController subclass or storyboard navigationController scene, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens.",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UINavigationController supertype"), S("body root call is NavigationStack / NavigationView whose first content (not its arguments) constructs a project view")], classifiers: ["ios.arch.containers"], examples: [],
   }),
   arch({
     id: "ios.arch.container.tabs", name: "iOS tab container",
-    definition: "A UITabBarController subclass, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs.",
-    parents: [], detection: [R("UITabBarController supertype"), S("body root call is TabView without .tabViewStyle(.page)"), S("two or more ios.swiftui.tab edges")], classifiers: ["ios.arch.containers"], examples: ["struct AppView: View { var body: some View { TabView { ... } } }"],
+    definition: "A UITabBarController subclass or storyboard tabBarController scene, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs.",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UITabBarController supertype"), S("body root call is TabView without .tabViewStyle(.page)"), S("two or more ios.swiftui.tab edges")], classifiers: ["ios.arch.containers"], examples: ["struct AppView: View { var body: some View { TabView { ... } } }"],
   }),
   arch({
     id: "ios.arch.container.split", name: "iOS split container",
-    definition: "A UISplitViewController subclass, or a SwiftUI view whose body root is NavigationSplitView.",
-    parents: [], detection: [R("UISplitViewController supertype"), S("body root call is NavigationSplitView")], classifiers: ["ios.arch.containers"], examples: [],
+    definition: "A UISplitViewController subclass or storyboard splitViewController scene, or a SwiftUI view whose body root is NavigationSplitView.",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UISplitViewController supertype"), S("body root call is NavigationSplitView")], classifiers: ["ios.arch.containers"], examples: [],
   }),
   arch({
     id: "ios.arch.container.pager", name: "iOS pager container",
-    definition: "A UIPageViewController subclass (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages).",
-    parents: [], detection: [R("UIPageViewController supertype"), S("body root call is TabView with .tabViewStyle(.page) / PageTabViewStyle() hosting project views")], classifiers: ["ios.arch.containers"], examples: ["TabView { PrintersView(); CamerasView() }.tabViewStyle(.page)"],
+    definition: "A UIPageViewController subclass or storyboard pageViewController scene (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages).",
+    appliesTo: ["type", "resource"], parents: [], detection: [R("UIPageViewController supertype"), S("body root call is TabView with .tabViewStyle(.page) / PageTabViewStyle() hosting project views")], classifiers: ["ios.arch.containers"], examples: ["TabView { PrintersView(); CamerasView() }.tabViewStyle(.page)"],
   }),
 
   // ---- state ---------------------------------------------------------------------------------------------
@@ -137,12 +143,12 @@ export const L3_CONCEPTS: Concept[] = [
 export const L4_CONCEPTS: Concept[] = [
   // ---- UI ---------------------------------------------------------------------------------------------------
   app({
-    id: "app.ui", appliesTo: ["type", "function", "property", "file"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog and UI builder.",
+    id: "app.ui", appliesTo: ["type", "function", "property", "file", "resource"], name: "UI element", definition: "Any artifact that defines user interface. Abstract parent of screen, component, navigator, dialog and UI builder.",
     parents: [], detection: [D("any platform UI construct")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.screen", appliesTo: ["type", "function", "file"], name: "Screen",
-    definition: "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root. Being a view or a view controller is not enough.",
+    id: "app.screen", appliesTo: ["type", "function", "file", "resource"], name: "Screen",
+    definition: "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root, a storyboard scene a segue reaches. Being a view or a view controller is not enough.",
     parents: ["app.ui", "app.navigation-destination"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("from ios.arch.screen.* (any route)")], classifiers: ["unify.labels"],
     examples: ["CountryDetails (pushed by NavigationLink)", "ProjectPageViewController (pushed)"],
@@ -156,13 +162,13 @@ export const L4_CONCEPTS: Concept[] = [
     examples: ["StatusRowView", "ProjectCardView", "CardBackgroundModifier", "ToolbarTab (ToolbarContent)"],
   }),
   app({
-    id: "app.navigator", appliesTo: ["type", "function", "file"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
+    id: "app.navigator", appliesTo: ["type", "function", "file", "resource"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.dialog"], detection: [D("from ios.arch.container.*")], classifiers: ["unify.labels"], examples: [],
   }),
-  app({ id: "app.navigator.stack", appliesTo: ["type", "function", "file"], name: "Stack navigator", definition: "Push / pop navigation.", parents: ["app.navigator"], detection: [D("from ios.arch.container.navigation-stack")], classifiers: ["unify.labels"], examples: [] }),
-  app({ id: "app.navigator.tabs", appliesTo: ["type", "function", "file"], name: "Tab navigator", definition: "Sibling screens switched by tabs.", parents: ["app.navigator"], detection: [D("from ios.arch.container.tabs")], classifiers: ["unify.labels"], examples: ["AppView (TabView)"] }),
-  app({ id: "app.navigator.split", appliesTo: ["type", "function", "file"], name: "Split navigator", definition: "Master / detail columns.", parents: ["app.navigator"], detection: [D("from ios.arch.container.split")], classifiers: ["unify.labels"], examples: [] }),
-  app({ id: "app.navigator.pager", appliesTo: ["type", "function", "file"], name: "Pager", definition: "Swipeable pages.", parents: ["app.navigator"], detection: [D("from ios.arch.container.pager")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.stack", appliesTo: ["type", "function", "file", "resource"], name: "Stack navigator", definition: "Push / pop navigation.", parents: ["app.navigator"], detection: [D("from ios.arch.container.navigation-stack")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.tabs", appliesTo: ["type", "function", "file", "resource"], name: "Tab navigator", definition: "Sibling screens switched by tabs.", parents: ["app.navigator"], detection: [D("from ios.arch.container.tabs")], classifiers: ["unify.labels"], examples: ["AppView (TabView)"] }),
+  app({ id: "app.navigator.split", appliesTo: ["type", "function", "file", "resource"], name: "Split navigator", definition: "Master / detail columns.", parents: ["app.navigator"], detection: [D("from ios.arch.container.split")], classifiers: ["unify.labels"], examples: [] }),
+  app({ id: "app.navigator.pager", appliesTo: ["type", "function", "file", "resource"], name: "Pager", definition: "Swipeable pages.", parents: ["app.navigator"], detection: [D("from ios.arch.container.pager")], classifiers: ["unify.labels"], examples: [] }),
   app({
     id: "app.dialog", appliesTo: ["type", "function", "file"], name: "Dialog", definition: "A transient window over a screen that is not a screen: an alert, action sheet or confirmation dialog type.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator"], detection: [D("from ios.uikit.view-controller.alert")], classifiers: ["unify.labels"], examples: [],

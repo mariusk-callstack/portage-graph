@@ -298,7 +298,7 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   for (const r of resourceNodes(f.resources)) nodes.add(r);
   for (const e of f.resources.entitlements) nodes.add({ id: ids.resource(e.file, e.key), kind: "resource", name: e.key, file: e.file, attrs: { "fs.element": "entitlement", ...(e.values.length ? { "fs.values": e.values.join(" ") } : {}), ...(e.on !== undefined ? { "fs.enabled": e.on } : {}) } });
   for (const d of f.resources.intents) nodes.add({ id: ids.resource(d.file, d.name), kind: "resource", name: d.name, file: d.file, attrs: { "fs.element": `intent ${d.kind}` } });
-  for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { "ib.element": s.element, ...(s.customClass ? { "ib.customClass": s.customClass } : {}) } });
+  for (const doc of f.ib) for (const s of doc.scenes) nodes.add({ id: ids.resource(doc.file, s.id), kind: "resource", name: s.storyboardId ?? s.customClass ?? `${s.element} ${s.id}`, file: doc.file, attrs: { "ib.element": s.element, ...(s.customClass ? { "ib.customClass": s.customClass } : {}), ...(s.storyboardId ? { "ib.storyboardIdentifier": s.storyboardId } : {}) } });
   // imported external modules
   const imported = new Set<string>();
   for (const [, s] of f.files) for (const i of s.imports) imported.add(i.m.split(".")[0]!);

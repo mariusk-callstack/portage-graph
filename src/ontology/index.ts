@@ -22,6 +22,8 @@ export { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
  *        toolbar content, styles and layouts, from view builders too (PG-115); item-driven presentations register routes
  *        (PG-117); navigates-to from state holders and app entries, navigates-back to navigators, owns / observes state
  *        of observable routers (PG-121); a widget is an extension entry hosting its view (scene-root slot widget, PG-122).
+ *        Storyboard scenes are screens and navigators (ios.arch.screen.storyboard-scene, container concepts and the
+ *        unified UI labels apply to resources, PG-127).
  */
 export const ONTOLOGY_VERSION = "1.2.0";
 

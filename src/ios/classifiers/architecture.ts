@@ -90,10 +90,16 @@ function pagedBody(ctx: Ctx, t: TypeSym): boolean {
 
 export const containers: Classifier<IosFacts> = {
   id: "ios.arch.containers",
-  after: ["ios.swiftui.composition", "ios.swiftui.navigation", "ios.uikit.navigation", "ios.rule.framework-supertypes"],
+  after: ["ios.swiftui.composition", "ios.swiftui.navigation", "ios.uikit.navigation", "ios.rule.framework-supertypes", "ios.ib.storyboard"],
   run(ctx: Ctx) {
     const { sym } = ctx.facts;
     const shown = presented(ctx);
+    // a storyboard scene of a container controller is a navigator, like a subclass of one (PG-127)
+    for (const rid of ctx.nodesWithLabel("ios.ib.scene")) {
+      const n = ctx.nodes.get(rid);
+      const k = SCENE_CONTAINERS[String(n?.attrs?.["ib.element"] ?? "")];
+      if (k) ctx.label(rid, k, 0.95, [ev(n?.file, undefined, `<${n?.attrs?.["ib.element"]}> scene`, n?.name)]);
+    }
     for (const t of sym.types) {
       if (inTests(ctx, t) || generatedCode(ctx, t)) continue;
       const e = (what: string) => [ev(t.file, t.line, what)];
@@ -117,6 +123,9 @@ export const containers: Classifier<IosFacts> = {
   },
 };
 
+const SCENE_CONTAINERS: Record<string, string> = { navigationController: "ios.arch.container.navigation-stack", tabBarController: "ios.arch.container.tabs", splitViewController: "ios.arch.container.split", pageViewController: "ios.arch.container.pager" };
+/** Scene elements of content controllers: a scene of one is the layout of a whole screen. */
+const SCENE_CONTENT = new Set(["viewController", "tableViewController", "collectionViewController", "hostingController", "avPlayerViewController", "glkViewController"]);
 const SWIFTUI_NAV = ["ios.swiftui.navigation-link", "ios.swiftui.navigation-destination", "ios.swiftui.sheet", "ios.swiftui.full-screen-cover", "ios.swiftui.popover", "ios.swiftui.route-push"];
 const HOSTS_SWIFTUI = ["ios.swiftui.tab", "ios.swiftui.stack-root", "ios.swiftui.scene-root"];
 const UIKIT_NAV = ["ios.uikit.push", "ios.uikit.present", "ios.uikit.show-detail", "ios.uikit.root"];
@@ -163,6 +172,19 @@ export const screens: Classifier<IosFacts> = {
     for (const type of ["ios.ib.segue", "ios.ib.embed"]) for (const f of ctx.edges(type)) {
       const c = ctx.nodes.get(obj(f))?.kind === "type" ? obj(f) : classOf(obj(f));
       if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.92, [fromEvidence(f, type)], f);
+    }
+    // the scenes themselves (PG-127): a content controller's scene reached by a segue or relationship, the initial
+    // scene, a scene with a storyboard identifier (instantiated from code) or one that starts segues is a screen as
+    // laid out in the storyboard, whatever its class (often a plain UIViewController / UITableViewController)
+    for (const rid of ctx.nodesWithLabel("ios.ib.scene")) {
+      const n = ctx.nodes.get(rid);
+      if (!SCENE_CONTENT.has(String(n?.attrs?.["ib.element"] ?? ""))) continue;
+      const c = classOf(rid);
+      if (c && (isContainerVC(ctx, c) || ctx.hasLabel(c, "ios.uikit.view-controller.alert"))) continue;
+      const into = [...ctx.edges("ios.ib.segue", { to: rid }), ...ctx.edges("ios.ib.embed", { to: rid })][0];
+      const why = into ? undefined : ctx.hasLabel(rid, "ios.ib.initial-scene") ? "initial storyboard scene" : n?.attrs?.["ib.storyboardIdentifier"] ? "scene with a storyboard identifier" : ctx.edges("ios.ib.segue", { from: rid }).length ? "scene that starts segues" : undefined;
+      if (into) ctx.label(rid, "ios.arch.screen.storyboard-scene", 0.92, [fromEvidence(into, typ(into))], { derivedFrom: [into.key] });
+      else if (why) ctx.label(rid, "ios.arch.screen.storyboard-scene", 0.85, [ev(n?.file, undefined, why, n?.name)]);
     }
     for (const rid of ctx.nodesWithLabel("ios.ib.initial-scene")) { const c = classOf(rid); if (c && isVC(ctx, c)) mark(c, "ios.arch.screen.view-controller", 0.9, [ev(ctx.nodes.get(rid)?.file, undefined, "initial storyboard scene")]); }
     for (const f of ctx.edges("build.principal-class")) if (isVC(ctx, obj(f))) mark(obj(f), "ios.arch.screen.view-controller", 0.95, [fromEvidence(f, "extension principal class")], f);
