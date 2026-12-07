@@ -269,7 +269,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.ui.events", name: "UI event handlers", purpose: "Which method handles a UI element's events: target-action (addTarget / target:action: initializers / #selector), SwiftUI Button(action: method), @IBAction methods.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "declarations"], labels: ["ios.uikit.view-controller", "ios.uikit.view", "ios.swiftui.view"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "both", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "declarations"], labels: ["ios.uikit.view-controller", "ios.uikit.view", "ios.swiftui.view"], relationships: [] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "the index records the selector's method reference at the #selector site" }], reliability: "high",
     limitations: ["Closure handlers (UIAction, Button { … }) run code inline: their calls are the behavior, not a handler edge.", "Storyboard / xib actions start at the control that sends them (the outlet property holding it, or the control element); an @IBAction whose wiring is not found is attributed to its owner, and an action sent to the First Responder has no static receiver."], status: "implemented",
   },

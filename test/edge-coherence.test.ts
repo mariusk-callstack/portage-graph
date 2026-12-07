@@ -515,3 +515,34 @@ ${names.map((n, i) => `    case .k${i}: vc = ${n}()`).join("\n")}
     expect(edges(r, "ios.uikit.push")).toEqual(names.map((n) => `MenuViewController -> ${n}`).sort());
   }, 300_000);
 });
+
+describe("PG-130 a storyboard control with no outlet is a component", () => {
+  it("OctoPod: a bar button item sending addPrinter: to its scene's controller", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/VCs.swift": `import UIKit
+final class PrintersViewController: UITableViewController {
+  @IBAction func addPrinter(_ sender: Any) {}
+}
+`,
+      "Sources/Kit/Main.storyboard": `<?xml version="1.0" encoding="UTF-8"?>
+<document type="com.apple.InterfaceBuilder3.CocoaTouch.Storyboard.XIB" version="3.0" toolsVersion="22155" targetRuntime="iOS.CocoaTouch" initialViewController="list">
+    <scenes>
+        <scene sceneID="s1"><objects>
+            <tableViewController id="list" customClass="PrintersViewController" customModule="Kit" sceneMemberID="viewController">
+                <navigationItem key="navigationItem" title="Printers" id="ni1">
+                    <barButtonItem key="rightBarButtonItem" systemItem="add" id="add1">
+                        <connections><action selector="addPrinter:" destination="list" id="a1"/></connections>
+                    </barButtonItem>
+                </navigationItem>
+            </tableViewController>
+        </objects></scene>
+    </scenes>
+</document>
+`,
+    });
+    const action = r.graph.edges().find((e) => e.type === "ios.ib.action" && e.status !== "denied")!;
+    expect(action.target).toBe("f:Kit/PrintersViewController#addPrinter(_:)");
+    expect(labels(r, action.source)).toEqual(expect.arrayContaining(["ios.ib.control", "app.component"]));
+  }, 300_000);
+});

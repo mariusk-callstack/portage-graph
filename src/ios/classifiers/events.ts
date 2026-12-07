@@ -71,6 +71,8 @@ export const uiEvents: Classifier<IosFacts> = {
         if (!source) {
           source = ids.resource(doc.file, a.control);
           if (!ctx.nodes.has(source)) ctx.nodes.add({ id: source, kind: "resource", name: a.title ?? `${a.element} ${a.control}`, file: doc.file, attrs: { "ib.element": a.element, ...(a.title ? { "ib.title": a.title } : {}) } });
+          // a control of the scene's content: UI, as its outlet property would be (PG-130)
+          ctx.label(source, "ios.ib.control", 1, [ev(doc.file, undefined, `<${a.element}${a.title ? ` "${a.title}"` : ""}>`, a.selector)]);
         }
         wired.add(m.id);
         ctx.edge(source, "ios.ib.action", m.id, 0.97, [ev(doc.file, undefined, `<${a.element}${a.title ? ` "${a.title}"` : ""}> action ${a.selector}${a.event ? ` on ${a.event}` : ""}`, owner.name)]);

@@ -155,11 +155,11 @@ export const L4_CONCEPTS: Concept[] = [
     notes: "Screen and component are roles, not kinds: an artifact navigated to as a whole and also composed into another UI artifact's content carries both labels. A consumer that needs one role per artifact takes screen as the primary one.",
   }),
   app({
-    id: "app.component", appliesTo: ["type", "function", "file"], name: "Component",
+    id: "app.component", appliesTo: ["type", "function", "file", "resource"], name: "Component",
     definition: "A UI piece composed into another UI artifact's content (a view in a body, a subview, a child controller, a cell). It may also be a screen elsewhere: an artifact can play both roles. A wrapper that shows a screen (a hosting controller, a representable) does not make that screen a component.",
     parents: ["app.ui"], excludes: ["app.navigator", "app.dialog"],
     detection: [D("a platform UI construct (SwiftUI view, UIView, embedded controller, representable) with no screen, navigator or dialog evidence"), D("a screen that another UI type composes into its content (not from previews or tests, and not from a parent that also navigates to or hosts it)"), D("a SwiftUI view modifier, toolbar content type, style or custom layout (outside tests and previews): UI a view applies to or places in its own content")], classifiers: ["unify.labels"],
-    examples: ["StatusRowView", "ProjectCardView", "CardBackgroundModifier", "ToolbarTab (ToolbarContent)"],
+    examples: ["StatusRowView", "ProjectCardView", "CardBackgroundModifier", "ToolbarTab (ToolbarContent)", "a storyboard bar button item sending addPrinter:"],
   }),
   app({
     id: "app.navigator", appliesTo: ["type", "function", "file", "resource"], name: "Navigator", definition: "A container that hosts screens and manages moving between them (stack, tabs, split, pager). Not itself a screen.",

@@ -145,6 +145,11 @@ export const L2_CONCEPTS: Concept[] = [
     classifiers: ["ios.ib.storyboard"], examples: [],
   }),
   fw({
+    id: "ios.ib.control", name: "Storyboard control", definition: "A control in a storyboard or xib scene (button, bar button item, switch, refresh control, gesture recognizer, …) that sends an action and has no outlet property: the element itself stands for it.",
+    appliesTo: ["resource"], parents: [], detection: [{ method: "ib-xml", reliability: "exact", how: "<button> / <barButtonItem> / … with an <action> connection and no outlet to it" }],
+    classifiers: ["ios.ui.events"], examples: ["<barButtonItem systemItem=\"add\"><connections><action selector=\"addPrinter:\" …/></connections></barButtonItem>"],
+  }),
+  fw({
     id: "ios.ib.nib-view", name: "XIB root object", definition: "A top-level view or view controller in a xib, with its customClass.",
     appliesTo: ["resource"], parents: [], detection: [{ method: "ib-xml", reliability: "exact", how: "top-level <objects> children of a .xib with customClass" }],
     classifiers: ["ios.ib.storyboard"], examples: [],
