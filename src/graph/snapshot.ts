@@ -95,7 +95,7 @@ export function writeSnapshot(dir: string, header: SnapshotHeader, graph: Worksp
       for (const e of graph.edges().sort((a, b) => a.id.localeCompare(b.id))) g.line(canonical({ e }));
     } finally { g.close(); }
     const c = lineWriter(claimsFile, hash);
-    try { for (const x of claims) c.line(canonical({ c: x })); } finally { c.close(); }
+    try { for (const x of [...claims].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))) c.line(canonical({ c: x })); } finally { c.close(); }
     const digest = hash.digest("hex").slice(0, 16);
     header.digest = digest;
     header.revision = opts.revisionFor?.(digest) ?? header.revision;

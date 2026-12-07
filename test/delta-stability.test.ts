@@ -82,4 +82,16 @@ describe("delta stability", () => {
     expect(deltaFromNdjson(deltaToNdjson(d))).toEqual(d);
     expect(isEmptyDelta(d)).toBe(false);
   });
+  it("a graph built in memory and read back from its snapshot answer a cut-off traversal alike", async () => {
+    const r = await build(ROOT, { out: false, cache: false });
+    const dir = mkdtempSync(join(tmpdir(), "pg-order-"));
+    try {
+      writeSnapshot(dir, r.header, r.graph, r.store.allClaims());
+      const back = (await readSnapshot(join(dir, "graph.ndjson"))).graph;
+      const ans = (g: typeof back, id: string) => g.neighbors(id, { direction: "both", limit: 2 }).map((x) => `${x.node.id}|${x.edge.id}`);
+      for (const n of r.graph.nodes()) expect(ans(back, n.id)).toEqual(ans(r.graph, n.id));
+      const lines = readFileSync(join(dir, "claims.ndjson"), "utf8").trim().split("\n").map((l) => (JSON.parse(l) as { c: { id: string } }).c.id);
+      expect(lines).toEqual([...lines].sort()); // claims by id: the same graph, the same bytes
+    } finally { rmSync(dir, { recursive: true, force: true }); }
+  }, 300_000);
 });

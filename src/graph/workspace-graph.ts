@@ -120,8 +120,9 @@ export class WorkspaceGraph {
           out.push({ node: this.node(other)!, edge: e, hop, direction: d });
           next.push(other);
         };
-        if (dir !== "in") this.g.forEachOutEdge(id, (k, _a, _s, t) => visit(k, t, "out"));
-        if (dir !== "out") this.g.forEachInEdge(id, (k, _a, s) => visit(k, s, "in"));
+        // edges in id order: the answer, when a limit cuts it, does not depend on the order edges were added in
+        if (dir !== "in") for (const k of this.g.outEdges(id).sort()) visit(k, this.g.target(k), "out");
+        if (dir !== "out") for (const k of this.g.inEdges(id).sort()) visit(k, this.g.source(k), "in");
         if (out.length >= limit) return out.slice(0, limit);
       }
       frontier = next.sort();

@@ -372,7 +372,10 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
       ...(f.status !== "single" && f.status !== "agreed" ? { reason: f.reason } : {}), ...(f.attrs ? { attrs: f.attrs } : {}),
     });
   }
-  for (const n of nodes.all()) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
+  // nodes and edges go in in the order the snapshot writes them (by id), so a graph built here and the same graph read
+  // back from its snapshot iterate alike (a traversal cut off at a limit answered differently for half of the nodes)
+  for (const n of nodes.all().sort((a, b) => a.id.localeCompare(b.id))) g.addNode({ ...n, labels: labels.get(n.id) ?? [] });
+  const edges: MaterialEdge[] = [];
   const occurs = occursOf(store);
   const MAPPING = new Map(RELATIONSHIP_MAPPINGS.map((m) => [m.platform, m])); // per build: a registered pack may add mappings
   for (const f of findings) {
@@ -392,8 +395,9 @@ function materialise(nodes: NodeRegistry, findings: Finding[], store: ClaimStore
       evidence: records(claims),
       claims: [...f.support, ...f.against].sort(),
     };
-    g.addEdge(e);
+    edges.push(e);
   }
+  for (const e of edges.sort((a, b) => a.id.localeCompare(b.id))) g.addEdge(e);
   return g;
 }
 
