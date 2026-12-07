@@ -1,18 +1,19 @@
-// endpoints.ts <graph.ndjson> [--json]: every trusted edge checked against the declared endpoints of its relationship
+// endpoints.ts <graph.ndjson> [--json | --tsv]: every trusted edge checked against the declared endpoints of its relationship
 // type and of each relationship it refines (source and target kinds, expected labels with their IS-A ancestors).
 // A member (function, property) stands for its type: it satisfies an expected label its owner type carries, so a
 // router's `navigate(to:)` is a coordinator endpoint. External nodes are never checked for labels (a workspace does
 // not label SDK types), nor build targets (unified labels are never put on build structure). Prints violations grouped by relationship, side and reason, most frequent first, with
-// examples; exit code 1 when there is any.
+// examples; exit code 1 when there is any. --tsv prints every violation, one per line (relationship, side, reason, edge
+// type, source, target, source file of the edge's first evidence).
 //
 //   npx tsx eval/endpoints.ts App/.portage/graph/graph.ndjson
 import { readFileSync } from "node:fs";
 import { conceptAncestors, relationship, relationshipAncestors } from "../src/ontology/index.js";
 
 const [file, flag] = process.argv.slice(2);
-if (!file) { console.error("usage: endpoints.ts <graph.ndjson> [--json]"); process.exit(2); }
+if (!file) { console.error("usage: endpoints.ts <graph.ndjson> [--json | --tsv]"); process.exit(2); }
 type N = { id: string; kind: string; labels?: { label: string; status?: string }[] };
-type E = { source: string; target: string; type: string; status?: string };
+type E = { source: string; target: string; type: string; status?: string; evidence?: { file?: string; line?: number }[] };
 const nodes = new Map<string, N>(); const edges: E[] = [];
 for (const line of readFileSync(file, "utf8").split("\n")) {
   if (!line) continue;
@@ -32,6 +33,7 @@ function labelsOf(id: string): Set<string> {
 const ownerOf = (id: string) => { const m = /^[fp]:([^#]+)#/.exec(id); const t = m ? `t:${m[1]}` : undefined; return t && nodes.has(t) ? t : undefined; };
 
 const out = new Map<string, { n: number; examples: string[] }>();
+const all: string[] = [];
 let checked = 0;
 for (const e of edges) {
   if (e.status === "denied" || e.status === "disputed") continue;
@@ -55,11 +57,13 @@ for (const e of edges) {
       const v = out.get(key) ?? out.set(key, { n: 0, examples: [] }).get(key)!;
       v.n++;
       if (v.examples.length < 3) v.examples.push(`${e.source} -> ${e.target}`);
+      if (flag === "--tsv") all.push([rid, side, why, e.type, e.source, e.target, e.evidence?.[0]?.file ? `${e.evidence[0].file}:${e.evidence[0].line ?? ""}` : ""].join("\t"));
     }
   }
 }
 const rows = [...out].sort((a, b) => b[1].n - a[1].n);
-if (flag === "--json") console.log(JSON.stringify({ checked, violations: rows.map(([k, v]) => ({ key: k, ...v })) }, null, 1));
+if (flag === "--tsv") console.log(all.join("\n"));
+else if (flag === "--json") console.log(JSON.stringify({ checked, violations: rows.map(([k, v]) => ({ key: k, ...v })) }, null, 1));
 else {
   console.log(`${checked} trusted edges checked; ${rows.reduce((a, [, v]) => a + v.n, 0)} endpoint violations in ${rows.length} groups`);
   for (const [k, v] of rows) { console.log(`${String(v.n).padStart(5)}  ${k}`); for (const x of v.examples) console.log(`         ${x}`); }
