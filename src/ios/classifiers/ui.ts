@@ -1019,6 +1019,7 @@ export const uikitComposition: Classifier<IosFacts> = {
       const r = sym.resolveTypeText(b.cast, file, b.d);
       if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(siteSource(facts, file, b.d), "ios.uikit.registers-cell", r.id, 0.9, [ev(file, b.l, "dequeue cast", b.cast)], { conditional: CELL_ROWS });
     }
+    let conformers: Map<string, Set<string>> | undefined;
     for (const t of sym.types) {
       if (facts.testFiles.has(t.file)) continue; // PG-124
       // hosting controller subclass generic over its root view, also through a project base (`ThemedHostingController<V>`)
@@ -1045,6 +1046,10 @@ export const uikitComposition: Classifier<IosFacts> = {
       }
       // view controllers holding view models; UIKit types holding project subviews
       const vc = isVC(ctx, t.id), uv = isUIView(ctx, t.id);
+      if ((vc || uv) && !conformers) {
+        conformers = new Map();
+        for (const f of ctx.edges("lang.conforms")) { const { subject: c, object: p } = f.fact as { subject: string; object: string }; const ct = sym.typeById.get(c); if (ct && !facts.testFiles.has(ct.file)) (conformers.get(p) ?? conformers.set(p, new Set()).get(p)!).add(c); }
+      }
       if (!vc && !uv) continue;
       for (const m of t.members) {
         if (m.kind !== "var" || m.decl.computed || (m.decl.mods ?? []).some((x) => x === "static" || x === "class")) continue;
@@ -1052,7 +1057,13 @@ export const uikitComposition: Classifier<IosFacts> = {
         if (!r || r.external || r.id === t.id) continue;
         const pt = sym.typeById.get(r.id)!;
         if (isUIView(ctx, pt.id) && !attrNames(m.decl).has("IBOutlet")) ctx.edge(t.id, "ios.uikit.add-subview", pt.id, 0.75, [ev(m.file, m.decl.l, "stored subview property", m.name)]);
-        else if ((vc || uv) && !isVC(ctx, pt.id) && !isView(ctx, pt.id) && !isUIView(ctx, pt.id) && (VM_NAME.test(pt.name) || /^(viewModel|vm|presenter|store)$/i.test(m.name))) ctx.edge(t.id, "ios.uikit.holds-view-model", pt.id, 0.88, [ev(m.file, m.decl.l, "stored view-model property", m.name)]);
+        else if ((vc || uv) && !isVC(ctx, pt.id) && !isView(ctx, pt.id) && !isUIView(ctx, pt.id) && (VM_NAME.test(pt.name) || /^(viewModel|vm|presenter|store)$/i.test(m.name))) {
+          // declared as a protocol with one implementation in the app (`let viewModel: SignInViewModelProtocol`): the
+          // object held is that implementation (PG-133); with several, the protocol is all that is known
+          const impl = pt.declKind === "protocol" ? [...(conformers!.get(pt.id) ?? [])] : [];
+          if (impl.length === 1) ctx.edge(t.id, "ios.uikit.holds-view-model", impl[0]!, 0.85, [ev(m.file, m.decl.l, `stored view-model property of protocol type, its one implementation`, `${m.name}: ${pt.name}`)], { attrs: { through: pt.name } });
+          else ctx.edge(t.id, "ios.uikit.holds-view-model", pt.id, 0.88, [ev(m.file, m.decl.l, "stored view-model property", m.name)]);
+        }
       }
     }
   },

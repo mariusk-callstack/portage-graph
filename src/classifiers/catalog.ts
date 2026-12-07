@@ -234,7 +234,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.uikit.composition", name: "UIKit composition", purpose: "addSubview / addChild / cell registration / hosting root views / representable wrapping / view-model holding.",
-    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.swiftui.view", "ios.uikit.view", "ios.uikit.view-controller"], relationships: [] },
+    layers: ["L2.framework"], scope: "ios", target: "edge", method: "syntax", group: "syntax", inputs: { facts: ["call sites", "stored properties"], labels: ["ios.swiftui.view", "ios.uikit.view", "ios.uikit.view-controller"], relationships: ["lang.conforms"] },
     strategy: "AST", alternatives: [{ strategy: "index", note: "constructor references by position" }], reliability: "high", limitations: ["Views created in one function and added in another are linked only through a stored property."], status: "implemented",
   },
   {

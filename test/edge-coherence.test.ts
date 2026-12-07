@@ -593,3 +593,29 @@ struct TodayChoresSection: View {
     expect(edges(r, "ios.swiftui.navigation-link")).toEqual(["TodayChoresSection -> ChoreListView"]);
   }, 300_000);
 });
+
+describe("PG-133 a view model held as a protocol is its one implementation", () => {
+  it("UpcomingMovies: `let viewModel: SignInViewModelProtocol` implemented only by SignInViewModel", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/SignIn.swift": `import UIKit
+protocol SignInViewModelProtocol { func signIn() }
+final class SignInViewModel: SignInViewModelProtocol { func signIn() {} }
+protocol ProfileViewModelProtocol { func load() }
+final class ProfileViewModel: ProfileViewModelProtocol { func load() {} }
+final class DemoProfileViewModel: ProfileViewModelProtocol { func load() {} }
+final class SignInViewController: UIViewController {
+  let viewModel: SignInViewModelProtocol
+  init(viewModel: SignInViewModelProtocol) { self.viewModel = viewModel; super.init(nibName: nil, bundle: nil) }
+  required init?(coder: NSCoder) { nil }
+}
+final class ProfileViewController: UIViewController {
+  let viewModel: ProfileViewModelProtocol
+  init(viewModel: ProfileViewModelProtocol) { self.viewModel = viewModel; super.init(nibName: nil, bundle: nil) }
+  required init?(coder: NSCoder) { nil }
+}
+`,
+    });
+    expect(edges(r, "ios.uikit.holds-view-model")).toEqual(["ProfileViewController -> ProfileViewModelProtocol", "SignInViewController -> SignInViewModel"]);
+  }, 300_000);
+});
