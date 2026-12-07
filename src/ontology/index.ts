@@ -26,6 +26,7 @@ export { RELATIONSHIP_MAPPINGS, UNIFICATION_RULES } from "./unification.js";
  *        unified UI labels apply to resources, PG-127).
  *        UIKit navigation may target a hosted SwiftUI view; app.navigates-to may target a navigator (PG-129).
  *        Storyboard controls with no outlet are ios.ib.control, unified to app.component (PG-130).
+ *        hosts-root-view is rendering by UI only (PG-134); navigates-via-call sources match app.navigates-to's.
  */
 export const ONTOLOGY_VERSION = "1.2.0";
 

@@ -1009,7 +1009,11 @@ export const uikitComposition: Classifier<IosFacts> = {
       } else if (s.callee === "UIHostingController") {
         const a = s.args.find((x) => x.label === "rootView");
         const t = a ? argTarget(ctx, file, s, a, (id) => isView(ctx, id)) : undefined;
-        if (t) ctx.edge(src, "ios.swiftui.hosts-root-view", t.t.id, t.conf, e(`UIHostingController(rootView:) (${t.how})`, t.t.name), { basis: howBasis(t.how), attrs: { bridge: "uikit→swiftui" } });
+        // built by UI (a screen embedding it, a view hosting a SwiftUI part): that UI renders the view. Built by
+        // non-UI code (a coordinator, a scene delegate, a message handler) to show it: the navigation or root edge that
+        // shows the controller already targets the view; no rendering by the builder (PG-134)
+        const byUI = isVC(ctx, src) || isUIView(ctx, src) || isView(ctx, src) || ctx.nodes.get(src)?.kind === "function" && (() => { const o = sym.memberById.get(src)?.owner; return !!o && (isVC(ctx, o) || isUIView(ctx, o) || isView(ctx, o)); })();
+        if (t && byUI) ctx.edge(src, "ios.swiftui.hosts-root-view", t.t.id, t.conf, e(`UIHostingController(rootView:) (${t.how})`, t.t.name), { basis: howBasis(t.how), attrs: { bridge: "uikit→swiftui" } });
       }
     }
     // dequeue with a cast: let cell = tableView.dequeueReusableCell(...) as! FooCell

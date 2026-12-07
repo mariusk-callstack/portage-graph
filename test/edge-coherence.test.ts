@@ -619,3 +619,29 @@ final class ProfileViewController: UIViewController {
     expect(edges(r, "ios.uikit.holds-view-model")).toEqual(["ProfileViewController -> ProfileViewModelProtocol", "SignInViewController -> SignInViewModel"]);
   }, 300_000);
 });
+
+describe("PG-134 non-UI code building a hosting controller to show it does not render the view", () => {
+  it("NetNewsWire: `present(UIHostingController(rootView: SettingsView()))` in SceneCoordinator; a screen embedding a hosted part", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/Code.swift": `import SwiftUI
+import UIKit
+struct SettingsView: View { var body: some View { Text("s") } }
+struct BadgeView: View { var body: some View { Text("b") } }
+final class SceneCoordinator {
+  let root = UIViewController()
+  func showSettings() { root.present(UIHostingController(rootView: SettingsView()), animated: true) }
+}
+final class ArticleViewController: UIViewController {
+  override func viewDidLoad() {
+    let host = UIHostingController(rootView: BadgeView())
+    addChild(host)
+    view.addSubview(host.view)
+  }
+}
+`,
+    });
+    expect(edges(r, "ios.swiftui.hosts-root-view")).toEqual(["ArticleViewController -> BadgeView"]);
+    expect(edges(r, "ios.uikit.present")).toEqual(["SceneCoordinator -> SettingsView"]);
+  }, 300_000);
+});
