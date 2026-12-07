@@ -76,7 +76,10 @@ export const iosPack: PlatformPack<IosFacts, ExtractCache> = {
   },
   unify: iosUnifyHooks,
   important: ["ios.arch.screen"],
-  stats: (facts) => ({ projectKind: facts.kind.primary, index: facts.index ? { source: facts.index.source, files: facts.index.files, occurrences: facts.index.occurrences, staleFiles: facts.index.staleFiles.length, mangledNamesDemangled: facts.index.demangled.size } : null, extractTimingsMs: facts.timings }),
+  stats: (facts) => ({ projectKind: facts.kind.primary,
+    // what the build could not read: Swift files with syntax errors, and project / manifest problems
+    ...(() => { const bad = [...facts.files].filter(([, f]) => f.errors).map(([p]) => p).sort(); return bad.length ? { parseErrors: { files: bad.length, first: bad.slice(0, 10) } } : {}; })(),
+    ...(facts.project.issues.length ? { projectIssues: facts.project.issues.slice(0, 20) } : {}), index: facts.index ? { source: facts.index.source, files: facts.index.files, occurrences: facts.index.occurrences, staleFiles: facts.index.staleFiles.length, mangledNamesDemangled: facts.index.demangled.size } : null, extractTimingsMs: facts.timings }),
   status: (facts) => ({ index: facts.index ? { files: facts.index.files, staleFiles: facts.index.staleFiles.length } : "none (syntax only)" }),
   async prepare(root, options) {
     const r = await prepareIndex(root, options as PrepareOptions);

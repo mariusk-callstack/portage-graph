@@ -268,9 +268,11 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   // coverage facet: with a compiler index, whether each source file is in it (an unindexed file's facts come from
   // syntax or the lexical reader only, which recall less), so answers over it can say how firm they are
   const indexed = (file: string) => !!f.index && (file.endsWith(".swift") ? f.index.byFile.has(file) : /\.(m|mm)$/.test(file) ? f.index.objcByFile.has(file) : undefined);
+  // a Swift file the parser could not read cleanly: its declarations and references may be incomplete
   for (const file of project.files) {
     const ix = indexed(file);
-    nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : C_FAMILY.test(file) ? { language: "objc" as const } : {}), ...(f.index && ix !== undefined ? { attrs: { "fs.indexed": ix } } : {}) });
+    const attrs = { ...(f.index && ix !== undefined ? { "fs.indexed": ix } : {}), ...(f.files.get(file)?.errors ? { "fs.parse-errors": true } : {}) };
+    nodes.add({ id: ids.file(file), kind: "file", name: file.split("/").pop()!, file, ...(file.endsWith(".swift") ? { language: "swift" as const } : C_FAMILY.test(file) ? { language: "objc" as const } : {}), ...(Object.keys(attrs).length ? { attrs } : {}) });
   }
   for (const p of project.xcodeprojs) nodes.add({ id: ids.project(p), kind: "project", name: p.split("/").pop()!, file: p, attrs: { "build.origin": "xcode" } });
   for (const p of project.swiftPackages) nodes.add({ id: ids.project(p.path || "."), kind: "project", name: p.name, file: p.path ? `${p.path}/Package.swift` : "Package.swift", attrs: { "build.origin": "swiftpm" } });

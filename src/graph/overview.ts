@@ -55,6 +55,8 @@ export function buildOverview(full: WorkspaceGraph, app: WorkspaceGraph, opts: O
     ...(files.length ? [`- compiler index covers ${files.length - syntax} of ${files.length} source files${syntax ? ` (${syntax} read from syntax only: less certain)` : ""}`] : []),
     `- ${disputed} classifications not settled (disputed / conditional): see the unknowns tool`,
   ];
+  const unparsed = full.ofKind("file").filter((f) => f.attrs?.["fs.parse-errors"] === true);
+  if (unparsed.length) head.push(`- ${unparsed.length} source file(s) with syntax errors, their declarations may be incomplete: ${unparsed.slice(0, 3).map((f) => f.file).join(", ")}${unparsed.length > 3 ? ", …" : ""}`);
   if (targets.length) head.push(`- targets: ${targets.slice(0, 12).map((t) => t.name).join(", ")}${targets.length > 12 ? ` (+${targets.length - 12})` : ""}`);
 
   // fill round-robin across sections (a few lines of every section before more of any), within the budget
