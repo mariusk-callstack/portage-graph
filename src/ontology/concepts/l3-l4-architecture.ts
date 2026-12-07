@@ -174,8 +174,8 @@ export const L4_CONCEPTS: Concept[] = [
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator"], detection: [D("from ios.uikit.view-controller.alert")], classifiers: ["unify.labels"], examples: [],
   }),
   app({
-    id: "app.ui.builder", appliesTo: ["function", "property"], name: "UI builder",
-    definition: "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get.",
+    id: "app.ui.builder", appliesTo: ["function", "property", "type"], name: "UI builder",
+    definition: "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`); or a table / collection data source object that builds its view's cells (`final class MovieCreditsDataSource: NSObject, UICollectionViewDataSource`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get.",
     parents: ["app.ui"], excludes: ["app.screen", "app.component", "app.navigator", "app.dialog"],
     detection: [D("from ios.swiftui.view-builder on a member whose owner is not a UI type (view, view modifier, toolbar content, style, layout, app, scene, controller), outside tests and previews")], classifiers: ["unify.labels"],
     examples: ["AppTab.makeContentView()", "View.withSheetDestinations(sheetDestinations:routerPath:)"],

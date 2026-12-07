@@ -351,7 +351,7 @@ export const CLASSIFIERS: ClassifierSpec[] = [
   },
   {
     id: "ios.arch.services", name: "Behaviour services", purpose: "A class or actor with no other role that has methods, uses two or more project types and is used by others.",
-    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.arch.service", "ios.combine.observable-object", "ios.coredata.managed-object", "ios.framework.delegate", "ios.observation.observable", "ios.swiftdata.model", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.view", "ios.uikit.view-controller", "swift.codable"], relationships: ["lang.calls", "lang.conforms", "lang.inherits", "lang.instantiates", "lang.references"] },
+    layers: ["L3.architecture"], scope: "ios", target: "node", method: "structure", group: "structure", inputs: { ...NONE, labels: ["ios.arch.service", "ios.combine.observable-object", "ios.coredata.managed-object", "ios.framework.delegate", "ios.observation.observable", "ios.swiftdata.model", "ios.swiftui.app", "ios.swiftui.view", "ios.swiftui.view-modifier", "ios.texture.node", "ios.uikit.data-source", "ios.uikit.view", "ios.uikit.view-controller", "swift.codable"], relationships: ["lang.calls", "lang.conforms", "lang.inherits", "lang.instantiates", "lang.references"] },
     strategy: "graph-structure", alternatives: [{ strategy: "heuristic", note: "Service/Manager/Client names" }], reliability: "medium",
     limitations: ["Precision ~0.8 on a random sample in v0.3; generated code and value transformers excluded."], status: "implemented",
   },

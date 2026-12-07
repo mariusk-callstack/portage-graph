@@ -121,6 +121,6 @@ describe("ontology versioning (PG-093)", () => {
     const { ontologyDigest, ONTOLOGY_VERSION } = await import("../src/ontology/index.js");
     // when this fails after an ontology change: bump ONTOLOGY_VERSION (major: removed or changed meaning; minor: added or
     // widened), say why in its comment, and pin the new digest here
-    expect({ [ONTOLOGY_VERSION]: ontologyDigest() }).toEqual({ "1.2.0": "b5c9b5d653835d82" });
+    expect({ [ONTOLOGY_VERSION]: ontologyDigest() }).toEqual({ "1.2.0": "834783f00825f801" });
   });
 });

@@ -645,3 +645,28 @@ final class ArticleViewController: UIViewController {
     expect(edges(r, "ios.uikit.present")).toEqual(["SceneCoordinator -> SettingsView"]);
   }, 300_000);
 });
+
+describe("PG-135 a data source object is a UI builder, not a service", () => {
+  it("UpcomingMovies: `final class MovieCreditsDataSource: NSObject, UICollectionViewDataSource` dequeuing cells", async () => {
+    const r = await buildFiles({
+      "Package.swift": PKG,
+      "Sources/Kit/DS.swift": `import UIKit
+final class MovieCreditCell: UICollectionViewCell {}
+final class CreditsViewModel { func count() -> Int { 0 } }
+final class MovieCreditsDataSource: NSObject, UICollectionViewDataSource {
+  let viewModel = CreditsViewModel()
+  func collectionView(_ c: UICollectionView, numberOfItemsInSection s: Int) -> Int { viewModel.count() }
+  func collectionView(_ c: UICollectionView, cellForItemAt i: IndexPath) -> UICollectionViewCell { c.dequeueReusableCell(withReuseIdentifier: "c", for: i) as! MovieCreditCell }
+}
+protocol CollectionViewDataSourcePrefetching: UICollectionViewDataSource {}
+final class MovieCreditsViewController: UIViewController {
+  let dataSource = MovieCreditsDataSource()
+  let other = CreditsViewModel()
+}
+`,
+    });
+    expect(labels(r, "t:Kit/MovieCreditsDataSource")).toContain("app.ui.builder");
+    expect(labels(r, "t:Kit/MovieCreditsDataSource")).not.toContain("app.service");
+    expect(labels(r, "t:Kit/CollectionViewDataSourcePrefetching")).not.toContain("app.ui.builder");
+  }, 300_000);
+});

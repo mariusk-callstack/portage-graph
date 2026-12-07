@@ -613,6 +613,9 @@ export const services: Classifier<IosFacts> = {
       if (t.parent && isUI(ctx, t.parent)) continue;
       if (ctx.hasLabel(t.id, "ios.uikit.app-delegate") || ctx.hasLabel(t.id, "ios.framework.delegate") && /Delegate$/.test(t.name) || ctx.hasLabel(t.id, "ios.observation.observable") || ctx.hasLabel(t.id, "ios.combine.observable-object")) continue;
       if (ctx.hasLabel(t.id, "swift.codable") || ctx.hasLabel(t.id, "ios.swiftdata.model") || ctx.hasLabel(t.id, "ios.coredata.managed-object")) continue; // data, not behaviour
+      // a table / collection data source or a UIKit delegate outside any UI type builds cells or answers its view's
+      // questions: UI plumbing, not a service (PG-135)
+      if (ctx.hasLabel(t.id, "ios.uikit.data-source") || ctx.edges("lang.conforms", { from: t.id }).some((f) => /^UI\w*Delegate$/.test(ctx.nodes.get(obj(f))?.name ?? "") && ctx.nodes.get(obj(f))?.kind === "external")) continue;
       // archived with NSKeyedArchiver: a value object, as Codable is
       if (ctx.edges("lang.conforms", { from: t.id }).some((f) => /^(NSSecureCoding|NSCoding)$/.test(ctx.nodes.get(obj(f))?.name ?? ""))) continue;
       // subclasses of SDK classes other than NSObject are framework plumbing (value transformers, URL protocols, operations)

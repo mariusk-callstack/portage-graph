@@ -27,6 +27,7 @@ export const UNIFICATION_RULES: UnificationRule[] = [
   },
   { id: "u.component.composed", target: "app.component", from: ["ios.swiftui.view-modifier", "ios.swiftui.toolbar-content", "ios.swiftui.style", "ios.swiftui.layout"], condition: "not test or preview code", preserved: ["modifier, toolbar content, style or layout"], lossy: "a modifier wraps the content it is applied to; the unified label does not say so", ceiling: 0.9 },
   { id: "u.component.ib-control", target: "app.component", from: ["ios.ib.control"], condition: "always", preserved: ["element (button, bar button item, …) and title"], lossy: "the control's scene is in the storyboard, not in this label", ceiling: 0.95 },
+  { id: "u.ui.builder.data-source", target: "app.ui.builder", from: ["ios.uikit.data-source"], condition: "the type is not UI itself (a controller or view being its own data source is that UI) and not test code", preserved: ["the data source protocol"], ceiling: 0.9 },
   { id: "u.ui.builder", target: "app.ui.builder", from: ["ios.swiftui.view-builder"], condition: "the member's owner is not a UI type (its UI belongs to that type), and it is not test or preview code", preserved: ["@ViewBuilder vs `some View`", "owner (route enum, tab enum, View extension)"], ceiling: 0.9 },
   // ---- navigators ----
   { id: "u.nav.stack", target: "app.navigator.stack", from: ["ios.arch.container.navigation-stack"], condition: "always", preserved: ["UIKit subclass vs SwiftUI NavigationStack body"], ceiling: 0.95 },

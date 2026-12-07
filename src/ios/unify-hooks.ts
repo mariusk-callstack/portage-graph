@@ -34,6 +34,7 @@ function condition(ctx: Ctx, rule: UnificationRule, node: string): boolean {
       return !inTests;
     case "u.vm.observable": return !inTests;
     case "u.component.composed": return !inTests && !has("ios.swiftui.preview-provider");
+    case "u.ui.builder.data-source": return !inTests && !!t && t.declKind !== "protocol" && !["ios.uikit.view-controller", "ios.uikit.view", "ios.swiftui.view"].some(has);
     case "u.ui.builder": {
       const m = ctx.facts.sym.memberById.get(node);
       if (!m || ctx.facts.testFiles.has(m.file)) return false;
