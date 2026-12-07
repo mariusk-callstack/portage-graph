@@ -211,6 +211,7 @@ export const swiftuiComposition: Classifier<IosFacts> = {
     // builder (an enum's makeView()) renders what it constructs; any other type does not
     const rendersFrom = (src: string) => isView(ctx, src) || isComposedUI(ctx, src) || ctx.nodes.get(src)?.kind !== "type";
     for (const [file, f] of facts.files) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       for (const r of f.refs) {
         if ((r.r && r.r !== "render" && r.r !== "label")) continue;
         const decl = r.d >= 0 ? f.decls[r.d] : undefined;
@@ -439,6 +440,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
     const routeRegs = new Map<string, { type: string; fn: string; file: string; targets: { t: TypeSym; line?: number; file?: string }[] }[]>();
     // views shown inside a presenting slot wrapper (`.sheet2 { modalDetailsView() }`, `.modifier(InspectableSheet(popupBuilder: { X() }))`)
     for (const [file, f] of facts.files) for (const r of f.refs) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       if (r.k !== "construct" && r.k !== "call" && r.k !== "prop") continue;
       const slot = slotOf(facts, r.path);
       if (!slot || !NAV_TYPE[slot]) continue;
@@ -450,6 +452,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
       for (const t of targets) if (t.id !== src) ctx.edge(src, NAV_TYPE[slot]!, t.id, 0.8, [ev(file, r, `${slot} through a presenting wrapper`, t.name)], { attrs: { presentation, via: "slot wrapper", fn: sourceOf(facts, file, r.d) } });
     }
     for (const [file, f] of facts.files) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       const byRegion = new Map<string, SRef[]>();
       for (const r of f.refs) if (r.r?.startsWith("nav:")) (byRegion.get(r.r) ?? byRegion.set(r.r, []).get(r.r)!).push(r);
       for (const s of f.sites) {
@@ -631,6 +634,7 @@ export const swiftuiNavigation: Classifier<IosFacts> = {
     // `path.append(.settings)`. The value's type is the assigned property's or the parameter's; the case picks the view
     // the registration builds under `case .name:`. A case that matches no branch gets no edge.
     if (routeRegs.size) for (const [file, f] of facts.files) for (const s of f.sites) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       for (const a of s.args) {
         // `.detail(x)`, or qualified by the route type: `Route.Thread(thread: t)` (PG-109)
         const cm = /^(?:([A-Z][\w.]*))?\.([A-Za-z_]\w*)/.exec(a.text.trim());
@@ -667,6 +671,7 @@ export const swiftuiState: Classifier<IosFacts> = {
     const { sym } = facts;
     for (const m of sym.members) {
       if (m.decl.k !== "var" || !m.owner || !isView(ctx, m.owner)) continue;
+      if (facts.testFiles.has(m.file)) continue; // PG-124
       const ws = wrappersOf(m.decl);
       if (!ws.length) {
         // a stored @Observable instance (`let fetcher: MediaTabFetcher`): Observation tracks what the body reads from it, so
@@ -952,6 +957,7 @@ export const uikitComposition: Classifier<IosFacts> = {
     const facts = ctx.facts;
     const { sym } = facts;
     for (const [file, f] of facts.files) for (const s of f.sites) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       const src = siteSource(facts, file, s.d);
       const e = (what: string, name: string) => [ev(file, s, what, name)];
       if ([".addSubview", ".addArrangedSubview", ".insertSubview", ".insertArrangedSubview"].includes(s.callee) && s.args[0]) {
@@ -977,11 +983,13 @@ export const uikitComposition: Classifier<IosFacts> = {
     }
     // dequeue with a cast: let cell = tableView.dequeueReusableCell(...) as! FooCell
     for (const [file, f] of facts.files) for (const b of f.bindings) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       if (!b.cast || !b.call?.startsWith("dequeueReusable")) continue;
       const r = sym.resolveTypeText(b.cast, file, b.d);
       if (r && !r.external && (ctx.hasLabel(r.id, "ios.uikit.view.table-cell") || ctx.hasLabel(r.id, "ios.uikit.view.collection-cell"))) ctx.edge(siteSource(facts, file, b.d), "ios.uikit.registers-cell", r.id, 0.9, [ev(file, b.l, "dequeue cast", b.cast)], { conditional: CELL_ROWS });
     }
     for (const t of sym.types) {
+      if (facts.testFiles.has(t.file)) continue; // PG-124
       // hosting controller subclass generic over its root view, also through a project base (`ThemedHostingController<V>`)
       if (isVC(ctx, t.id)) {
         for (const s of t.inherits) {
@@ -1064,6 +1072,7 @@ export const uikitNavigation: Classifier<IosFacts> = {
     // the destination is whatever their callers pass, resolved at each call site below
     const wrappers = new Map<string, Wrapper>();
     for (const [file, f] of facts.files) for (const s of f.sites) {
+      if (facts.testFiles.has(file)) continue; // test code hosting or showing views is a harness, not the app (PG-124)
       const src = siteSource(facts, file, s.d);
       if (s.callee === ".performSegue") { performSegue(ctx, segueTo, file, s, src); continue; }
       const emit = (type: string, a: SArg | undefined, conf: number, attrs: Record<string, string> = {}) => {
@@ -1330,6 +1339,7 @@ function objcNavigation(ctx: Ctx) {
   let segues: ReturnType<typeof storyboardSegues> | undefined;
   for (const s of objcNav) {
     if (s.kind === "dismiss" || s.kind === "pop" || s.kind === "pop-to-root") continue; // back navigation: ios.navigation.back
+    if (ctx.facts.testFiles.has(s.file)) continue; // a test harness, not the app (PG-124)
     // a category on a project class navigates for that class; one on an SDK class (`@implementation UIViewController
     // (Extras)`) has no project type, so the site's file is the source (as for Swift code outside any project type)
     const src = objcClass.get(s.owner) ?? (s.category && ctx.nodes.get(`file:${s.file}`) ? `file:${s.file}` : undefined);

@@ -348,3 +348,34 @@ struct Root: View {
     expect(edges(r, "ios.swiftui.dismiss")).toEqual(["SettingsView -> TodayView"]);
   }, 300_000);
 });
+
+describe("PG-124 test code hosting or showing views is not app structure", () => {
+  it("Home Assistant: `window.rootViewController = UIHostingController(rootView: AssistView())` in a render test", async () => {
+    const r = await buildFiles({
+      "Package.swift": `// swift-tools-version:5.9
+import PackageDescription
+let package = Package(name: "Kit", targets: [.target(name: "Kit", path: "Sources/Kit"), .testTarget(name: "KitTests", dependencies: ["Kit"], path: "Tests/KitTests")])
+`,
+      "Sources/Kit/Views.swift": `import SwiftUI
+import UIKit
+public struct AssistView: View { public init() {}; public var body: some View { Text("a") } }
+public final class SettingsViewController: UIViewController {}
+`,
+      "Tests/KitTests/AssistViewTests.swift": `import XCTest
+import SwiftUI
+import UIKit
+@testable import Kit
+final class AssistViewTests: XCTestCase {
+  func testRenders() {
+    let window = UIWindow()
+    window.rootViewController = UIHostingController(rootView: AssistView())
+    let nav = UINavigationController(rootViewController: SettingsViewController())
+    nav.pushViewController(SettingsViewController(), animated: false)
+  }
+}
+`,
+    });
+    const fromTests = r.graph.edges().filter((e) => e.status !== "denied" && e.source.includes("AssistViewTests") && /^ios\.(uikit|swiftui)\./.test(e.type));
+    expect(fromTests.map((e) => e.type)).toEqual([]);
+  }, 300_000);
+});
