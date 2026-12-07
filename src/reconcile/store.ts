@@ -208,6 +208,13 @@ export class ClaimStore {
       if (!standing.length) { outcome.set(c.key, { status: "kept" }); continue; }
       const winner = standing.find((r) => beats(r, c) === true);
       if (winner) { outcome.set(c.key, { status: "denied", reason: why.denied(winner, c) }); continue; }
+      // a later candidate that beats every standing rival on priority (a complete or human claim against a heuristic
+      // one of equal confidence) wins: the order is by confidence, so it can arrive second
+      if (standing.every((r) => beats(c, r) === true)) {
+        outcome.set(c.key, { status: "kept" });
+        for (const r of standing) outcome.set(r.key, { status: "denied", reason: why.denied(c, r) });
+        continue;
+      }
       outcome.set(c.key, { status: "disputed", reason: why.disputed(standing[0]!) });
       for (const r of standing) if (outcome.get(r.key)!.status === "kept") outcome.set(r.key, { status: "disputed", reason: why.disputed(c) });
     }

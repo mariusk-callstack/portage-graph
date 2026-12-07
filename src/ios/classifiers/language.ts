@@ -145,11 +145,14 @@ export const objcDecls: Classifier<IosFacts> = {
       if (x && ctx.nodes.has(mod)) ctx.edge(mod, "lang.exports", t.id, 0.95, [ev(x.file, x.line, exportConstruct(x))], { attrs: exportAttrs(x) });
       ctx.label(t.id, t.declKind === "protocol" ? "objc.protocol" : t.declKind === "enum" ? "objc.enum" : t.declKind === "struct" ? "objc.struct" : "objc.class", 0.95, e);
       ctx.edge(ids.file(t.file), "lang.declares", t.id, 0.95, e);
-      t.inherits.forEach((s, i) => {
+      t.inherits.forEach((s) => {
         const r = sym.resolveName(s.text, undefined, s.file, -1);
         if (!r) return;
-        const target = r.external ? ensureExternal(ctx.nodes, sym, r.id) : r.id;
-        const isSuper = i === 0 && t.declKind === "class" && !s.viaExtension && sym.types.find((x) => x.id === t.id)?.inherits[0] === s && !(knownExternal(s.text)?.kind === "protocol");
+        // the superclass of its own `@interface X : Base` (a type declared in several files, as each demo app's
+        // ViewController, has one per declaration; only the first used to count)
+        const isSuper = t.declKind === "class" && !!s.superclass && !(knownExternal(s.text)?.kind === "protocol");
+        // a protocol list names protocols: `<NSObject>` is the NSObject protocol (NSObjectProtocol), as the index has it
+        const target = r.external ? ensureExternal(ctx.nodes, sym, isSuper || externalType(s.text)?.kind !== "class" ? r.id : sym.externalId(s.text, undefined, "protocol")) : r.id;
         const added = s.viaExtension ? sym.addedIn(t.id, s.file) : undefined;
         ctx.edge(t.id, isSuper ? "lang.inherits" : "lang.conforms", target, 0.9 * r.confidence, [ev(s.file, s.line, isSuper ? "@interface superclass" : "protocol list")], added ? { attrs: { addedIn: added } } : {});
       });
@@ -165,8 +168,11 @@ export const objcDecls: Classifier<IosFacts> = {
 const PROTOCOLISH = /(Protocol|Delegate|DataSource|Type|able|ible|ing|Representable|Convertible|Provider|Handler|Observer|Listener)$/;
 
 /** Supertype edge kind for one inheritance-clause entry. */
+// A type conforms only to a protocol (or a typealias of protocols) and inherits only a class. Not supertypes: an enum's
+// raw-value type (`enum E: String`), a protocol's class-only constraint (`: AnyObject`) and a protocol's superclass
+// requirement (`protocol P: UIViewController`). The compiler records none of them as a base; syntax had read them as
+// conformances (PG-148: 300 of the 1,504 checked Swift conformances on 4 apps).
 function supertypeKind(owner: TypeSym, idx: number, s: { viaExtension: boolean }, r: Resolution, sym: IosFacts["sym"], text: string): "lang.inherits" | "lang.conforms" | undefined {
-  if (owner.declKind === "protocol") return "lang.conforms";
   if (!r.external) {
     const t = sym.typeById.get(r.id)!;
     if (t.declKind === "protocol") return "lang.conforms";
@@ -174,8 +180,11 @@ function supertypeKind(owner: TypeSym, idx: number, s: { viaExtension: boolean }
     if (t.declKind === "typealias") return "lang.conforms";
     return undefined;
   }
-  const ext = knownExternal(parseTypeText(text)?.base ?? text);
-  if (ext) return ext.kind === "class" ? (owner.declKind === "class" ? "lang.inherits" : undefined) : "lang.conforms";
+  const base = parseTypeText(text)?.base ?? text;
+  if (base === "AnyObject") return undefined;
+  const ext = knownExternal(base);
+  if (ext) return ext.kind === "protocol" ? "lang.conforms" : ext.kind === "class" && owner.declKind === "class" ? "lang.inherits" : undefined;
+  if (owner.declKind === "protocol") return "lang.conforms";
   if (owner.declKind !== "class" || s.viaExtension || idx > 0) return "lang.conforms";
   return PROTOCOLISH.test(text) ? "lang.conforms" : "lang.inherits";
 }

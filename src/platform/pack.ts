@@ -11,6 +11,7 @@ import type { NodeRegistry } from "../model/nodes.js";
 import type { PlatformOntology } from "../ontology/index.js";
 import type { PlatformId, UnificationRule } from "../ontology/types.js";
 import type { CalibrationCell } from "../reconcile/calibration.js";
+import type { CrossCheck } from "../reconcile/agreement.js";
 
 /**
  * Build options a pack reads, beside the shared ones (BuildOptions). Empty here: each pack adds its own by augmenting
@@ -70,6 +71,9 @@ export interface PlatformPack<F = any, C = any> {
   agentVocabulary?: { examples: string[]; namespaces: string[]; dynamic?: string[]; unresolved?: string[] };
   /** Measured accuracy of its own classifiers per fact type (see reconcile/calibration.ts); each cell names one of them. */
   calibration?: CalibrationCell[];
+  /** Its heuristic classifiers and the ones that check them (syntax against a compiler index): the build records how
+   * often they agree (stats.agreement, reconcile/agreement.ts), the measurement its calibration cells come from. */
+  crossChecks?: CrossCheck[];
   /**
    * Its vocabulary, when it is not built into src/ontology (iOS's is): concepts, relationships, unification rules and
    * classifier catalog entries, all of this platform's scope. registerPack adds them to the ontology.

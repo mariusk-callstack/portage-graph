@@ -16,6 +16,7 @@ import type { PlatformId } from "./ontology/types.js";
 import { bindFacts, type PackOptions, type PlatformPack } from "./platform/pack.js";
 import { detectPlatforms, PACKS, resolvePacks, validatePacks } from "./platform/registry.js";
 import { ClaimStore } from "./reconcile/store.js";
+import { agreement } from "./reconcile/agreement.js";
 import { checkShapes } from "./ontology/shapes.js";
 import { unifyClassifiers, type PackFacts } from "./unify/unify.js";
 import { loadVotes, modelRolesClassifier, type VoteApplication } from "./llm/role-votes.js";
@@ -202,13 +203,16 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const tMaterialise = performance.now() - t2;
 
   const stats = graphStats(graph, findings, store);
+  // how often heuristic classifiers agree with the ones that check them, where a checker covers the file (PG-148)
+  const checks = packs.flatMap((p) => p.crossChecks ?? []);
+  const agreed = checks.length ? agreement(store, checks, (file) => nodes.get(`file:${file}`)?.attrs?.["fs.indexed"] as boolean | undefined) : {};
   // shapes (PG-006): cardinality checks over the trusted graph; violations are logged, counts go in the header
   const shapeResults = checkShapes(graph);
   for (const r of shapeResults) if (r.violations && r.severity !== "info") log(`shape ${r.shape} (${r.severity}): ${r.violations} of ${r.focus} nodes, e.g. ${r.examples.slice(0, 3).join(", ")}`);
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, ontologyDigest: ontologyDigest(), createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
-    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), ...(nodes.invalid.length ? { nodesDropped: { count: nodes.invalid.length, samples: nodes.invalid.slice(0, 5) } } : {}), ...(Object.keys(run.dropped.count).length ? { claimsDropped: run.dropped } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(votes?.entries.length ? { modelVotes: { ...voteStats } } : {}), ...(navVotes?.entries.length ? { modelNavigationVotes: { ...navStats } } : {}), ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
+    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), ...(nodes.invalid.length ? { nodesDropped: { count: nodes.invalid.length, samples: nodes.invalid.slice(0, 5) } } : {}), ...(Object.keys(run.dropped.count).length ? { claimsDropped: run.dropped } : {}), ...(Object.keys(agreed).length ? { agreement: agreed } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(votes?.entries.length ? { modelVotes: { ...voteStats } } : {}), ...(navVotes?.entries.length ? { modelNavigationVotes: { ...navStats } } : {}), ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));

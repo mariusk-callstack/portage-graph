@@ -5,7 +5,7 @@ import { readdirSync } from "node:fs";
 import { join } from "node:path";
 import { OccurrenceIndex } from "../classifiers/occurrence.js";
 import type { PlatformPack } from "../platform/pack.js";
-import { IOS_CALIBRATION } from "./calibration.js";
+import { IOS_CALIBRATION, IOS_CROSS_CHECKS } from "./calibration.js";
 import { IOS_CLASSIFIERS } from "./classifiers/index.js";
 import { CACHE_VERSION, emptyCache, extractIos, type ExtractCache, type IosFacts, type IosOptions } from "./extract.js";
 import { prepareIndex, type PrepareOptions } from "./prepare.js";
@@ -51,6 +51,7 @@ export const iosPack: PlatformPack<IosFacts, ExtractCache> = {
   watches: /\.(swift|m|mm|h|storyboard|xib|plist|pbxproj|xcassets|json|strings|stringsdict|xcstrings|xcdatamodel|contents|entitlements|xcconfig)$|Package\.swift$/,
   agentVocabulary: { examples: ["swift:Method", "swiftui:View", "uikit:LifecycleMethod", "ios:Service"], namespaces: ["swift", "objc", "swiftui", "uikit", "combine", "ios"], dynamic: ["swift.dynamic-reference"], unresolved: ["swift.unresolved"] },
   calibration: IOS_CALIBRATION,
+  crossChecks: IOS_CROSS_CHECKS,
   detect,
   async extract(root, { nodes, cache, log, options }) {
     const o = options as IosBuildOptions;

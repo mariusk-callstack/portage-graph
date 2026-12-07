@@ -19,7 +19,8 @@ import { isTypeDecl, type SAttr, type SDecl, type SFile } from "./syntax/types.j
 
 export type DeclKind = "class" | "struct" | "enum" | "protocol" | "actor" | "typealias";
 
-export interface Supertype { text: string; file: string; line: number; viaExtension: boolean; decl?: number }
+/** `superclass`: the `Base` of an Objective-C `@interface X : Base` (its protocol list follows). */
+export interface Supertype { text: string; file: string; line: number; viaExtension: boolean; decl?: number; superclass?: boolean }
 
 export interface TypeSym {
   id: string;
@@ -316,7 +317,7 @@ export class SymbolTable {
       const module = this.moduleOf(o.file);
       pending.push({
         id: "", name: o.name, q: o.name, module, file: o.file, line: o.line, endLine: o.line, declKind: o.kind, language: "objc",
-        attrs: [], mods: [], inherits: [...(o.superclass ? [o.superclass] : []), ...o.protocols].map((text) => ({ text, file: o.file, line: o.line, viaExtension: false })), members: [], parts: [],
+        attrs: [], mods: [], inherits: [...(o.superclass ? [{ text: o.superclass, file: o.file, line: o.line, viaExtension: false, superclass: true }] : []), ...o.protocols.map((text) => ({ text, file: o.file, line: o.line, viaExtension: false }))], members: [], parts: [],
       });
     }
     // identity with collision suffixes. Objective-C: a class is declared in .h and again in .m (@interface X () is a

@@ -269,7 +269,8 @@ function createNodes(f: IosFacts, nodes = new NodeRegistry()): NodeRegistry {
   for (const d of project.dirs) nodes.add({ id: ids.dir(d), kind: "directory", name: d.split("/").pop()!, file: d });
   // coverage facet: with a compiler index, whether each source file is in it (an unindexed file's facts come from
   // syntax or the lexical reader only, which recall less), so answers over it can say how firm they are
-  const indexed = (file: string) => !!f.index && (file.endsWith(".swift") ? f.index.byFile.has(file) : /\.(m|mm)$/.test(file) ? f.index.objcByFile.has(file) : undefined);
+  // (headers too: clang indexes the ones an indexed translation unit includes, and their declarations are the classes')
+  const indexed = (file: string) => !!f.index && (file.endsWith(".swift") ? f.index.byFile.has(file) : C_FAMILY.test(file) ? f.index.objcByFile.has(file) : undefined);
   // a Swift file the parser could not read cleanly: its declarations and references may be incomplete
   for (const file of project.files) {
     const ix = indexed(file);

@@ -7,10 +7,16 @@
 // src/ios/calibration.ts) and the registry adds them here when it registers the pack. Only the cells of shared
 // classifiers live in this file.
 
+import { statedBand } from "./agreement.js";
+
 export interface CalibrationCell {
   classifier: string;
   /** Label or relationship type (prefix match on ancestors is NOT applied: cells are exact). "*" = any fact. */
   fact: string;
+  /** A band: the cell covers only claims the classifier stated at this confidence (to 3 places, statedBand). A
+   * classifier that states several confidences is calibrated band by band; a band without a cell keeps its stated
+   * confidence. */
+  stated?: number;
   accuracy: number;
   n: number;
   source: string;
@@ -23,7 +29,7 @@ const byKey = new Map<string, CalibrationCell>();
 
 /** Add measured cells (a pack's, when it is registered). A cell declared twice is an error: one measurement per cell. */
 export function registerCalibration(cells: readonly CalibrationCell[]): void {
-  const key = (c: CalibrationCell) => `${c.classifier}|${c.fact}`;
+  const key = (c: CalibrationCell) => `${c.classifier}|${c.fact}${c.stated !== undefined ? `|${statedBand(c.stated)}` : ""}`;
   const keys = cells.map(key);
   const twice = keys.find((k, i) => byKey.has(k) || keys.indexOf(k) !== i);
   if (twice) throw new Error(`calibration cell ${twice} is declared twice`);
@@ -47,7 +53,7 @@ registerCalibration([
 
 /** The calibrated confidence for a claim, and whether it is calibrated. */
 export function calibrate(classifier: string, fact: string, stated: number): { p: number; calibrated: boolean } {
-  const cell = byKey.get(`${classifier}|${fact}`) ?? byKey.get(`${classifier}|*`);
+  const cell = byKey.get(`${classifier}|${fact}|${statedBand(stated)}`) ?? byKey.get(`${classifier}|${fact}`) ?? byKey.get(`${classifier}|*`);
   if (cell) return { p: Math.min(cell.accuracy, 0.99), calibrated: true };
   return { p: stated, calibrated: false };
 }
