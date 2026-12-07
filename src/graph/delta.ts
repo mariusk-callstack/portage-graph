@@ -4,12 +4,22 @@
 //
 // A node whose readable id changed but whose compiler USR (`usr`, the secondary key) did not is one declaration
 // renamed or moved (to another file, type or target): it is `renamed` (from its old id), not removed and added.
+//
+// A delta names the content digests of both ends (SnapshotHeader.digest): two builds can both write revision r (to two
+// output folders), and only the digest tells them apart. It also carries the claims added and removed, since the graph's
+// labels and edges cite claim ids: a reader holding claims.ndjson can keep it in step.
+import type { Claim } from "../model/claims.js";
 import type { MaterialEdge, MaterialNode, WorkspaceGraph } from "./workspace-graph.js";
 
 export interface GraphDelta {
   format: "portage-graph-delta/1";
   fromRevision: number;
   toRevision: number;
+  fromDigest?: string;
+  toDigest?: string;
+  /** the two ends were built with different ontology versions: much of the change may be vocabulary, not code */
+  ontologyChanged?: boolean;
+  claims?: { added: Claim[]; removed: string[] };
   nodes: { added: MaterialNode[]; updated: MaterialNode[]; removed: string[]; /** same USR, new id: `from` is the old id, `n` the node now */ renamed: { from: string; n: MaterialNode }[] };
   edges: { added: MaterialEdge[]; updated: MaterialEdge[]; removed: string[] };
 }
@@ -58,7 +68,13 @@ export function diffGraphs(a: WorkspaceGraph, b: WorkspaceGraph, from: number, t
   return d;
 }
 
-export const isEmptyDelta = (d: GraphDelta) => !d.nodes.added.length && !d.nodes.updated.length && !d.nodes.removed.length && !d.nodes.renamed?.length && !d.edges.added.length && !d.edges.updated.length && !d.edges.removed.length;
+export const isEmptyDelta = (d: GraphDelta) => !d.nodes.added.length && !d.nodes.updated.length && !d.nodes.removed.length && !d.nodes.renamed?.length && !d.edges.added.length && !d.edges.updated.length && !d.edges.removed.length && !d.claims?.added.length && !d.claims?.removed.length;
+
+/** The claims a delta adds and removes (claim ids are content hashes: an unchanged claim keeps its id). */
+export function diffClaims(before: Iterable<string>, after: Claim[]): { added: Claim[]; removed: string[] } {
+  const was = new Set(before), now = new Set(after.map((c) => c.id));
+  return { added: after.filter((c) => !was.has(c.id)).sort((a, b) => a.id.localeCompare(b.id)), removed: [...was].filter((id) => !now.has(id)).sort() };
+}
 
 /** A delta was offered to a graph at another revision than the one it applies to. */
 export class RevisionMismatch extends Error {}
@@ -69,10 +85,15 @@ export class RevisionMismatch extends Error {}
  * applied, nothing to do); anything else throws RevisionMismatch, since a delta from another revision would mix facts of
  * two analyses. Returns the graph's revision afterwards.
  */
-export function applyDelta(g: WorkspaceGraph, d: GraphDelta, at?: number): number {
+export function applyDelta(g: WorkspaceGraph, d: GraphDelta, at?: number, atDigest?: string): number {
   if (at !== undefined) {
-    if (at === d.toRevision && at !== d.fromRevision) return at;
+    // with the graph's digest, a delta whose revision numbers match but whose content does not (another build's) is refused
+    if (at === d.toRevision && at !== d.fromRevision) {
+      if (atDigest && d.toDigest && atDigest !== d.toDigest) throw new RevisionMismatch(`graph at revision ${at} is ${atDigest}, delta ends at ${d.toDigest}: another build's revision ${at}`);
+      return at;
+    }
     if (at !== d.fromRevision) throw new RevisionMismatch(`delta ${d.fromRevision} → ${d.toRevision} does not apply to revision ${at}`);
+    if (atDigest && d.fromDigest && atDigest !== d.fromDigest) throw new RevisionMismatch(`graph at revision ${at} is ${atDigest}, delta starts from ${d.fromDigest}: another build's revision ${at}`);
   }
   applyChanges(g, d);
   return d.toRevision;
@@ -90,15 +111,19 @@ export function applyDeltas(g: WorkspaceGraph, at: number, ds: GraphDelta[]): nu
 /** Read a delta written by deltaToNdjson. */
 export function deltaFromNdjson(text: string): GraphDelta {
   const lines = text.split("\n").filter((l) => l.trim()).map((l) => JSON.parse(l) as Record<string, unknown>);
-  const h = lines[0]?.delta as { format: GraphDelta["format"]; fromRevision: number; toRevision: number } | undefined;
+  const h = lines[0]?.delta as { format: GraphDelta["format"]; fromRevision: number; toRevision: number; fromDigest?: string; toDigest?: string; ontologyChanged?: boolean } | undefined;
   if (!h || h.format !== "portage-graph-delta/1") throw new Error("not a portage-graph delta");
-  const d: GraphDelta = { format: h.format, fromRevision: h.fromRevision, toRevision: h.toRevision, nodes: { added: [], updated: [], removed: [], renamed: [] }, edges: { added: [], updated: [], removed: [] } };
+  const d: GraphDelta = { format: h.format, fromRevision: h.fromRevision, toRevision: h.toRevision, ...(h.fromDigest ? { fromDigest: h.fromDigest } : {}), ...(h.toDigest ? { toDigest: h.toDigest } : {}), ...(h.ontologyChanged ? { ontologyChanged: true } : {}), nodes: { added: [], updated: [], removed: [], renamed: [] }, edges: { added: [], updated: [], removed: [] } };
+  const claims = { added: [] as Claim[], removed: [] as string[] };
   for (const o of lines.slice(1)) {
-    if (o.op === "add") { if (o.n) d.nodes.added.push(o.n as MaterialNode); else d.edges.added.push(o.e as MaterialEdge); }
+    if (o.op === "add" && o.c) claims.added.push(o.c as Claim);
+    else if (o.op === "remove" && o.claim) claims.removed.push(o.claim as string);
+    else if (o.op === "add") { if (o.n) d.nodes.added.push(o.n as MaterialNode); else d.edges.added.push(o.e as MaterialEdge); }
     else if (o.op === "update") { if (o.n) d.nodes.updated.push(o.n as MaterialNode); else d.edges.updated.push(o.e as MaterialEdge); }
     else if (o.op === "rename") d.nodes.renamed.push({ from: o.from as string, n: o.n as MaterialNode });
     else if (o.op === "remove") { if (o.node) d.nodes.removed.push(o.node as string); else d.edges.removed.push(o.edge as string); }
   }
+  if (claims.added.length || claims.removed.length || (lines[0]?.delta as { counts?: { claims?: unknown } })?.counts?.claims) d.claims = claims;
   return d;
 }
 
@@ -113,7 +138,7 @@ function applyChanges(g: WorkspaceGraph, d: GraphDelta): void {
 /** One JSON object per line: the delta header, then one line per change. */
 export function deltaToNdjson(d: GraphDelta): string {
   const renamed = d.nodes.renamed ?? [];
-  const lines = [canonical({ delta: { format: d.format, fromRevision: d.fromRevision, toRevision: d.toRevision, counts: { nodes: { added: d.nodes.added.length, updated: d.nodes.updated.length, removed: d.nodes.removed.length, renamed: renamed.length }, edges: { added: d.edges.added.length, updated: d.edges.updated.length, removed: d.edges.removed.length } } } })];
+  const lines = [canonical({ delta: { format: d.format, fromRevision: d.fromRevision, toRevision: d.toRevision, fromDigest: d.fromDigest, toDigest: d.toDigest, ...(d.ontologyChanged ? { ontologyChanged: true } : {}), counts: { nodes: { added: d.nodes.added.length, updated: d.nodes.updated.length, removed: d.nodes.removed.length, renamed: renamed.length }, edges: { added: d.edges.added.length, updated: d.edges.updated.length, removed: d.edges.removed.length }, ...(d.claims ? { claims: { added: d.claims.added.length, removed: d.claims.removed.length } } : {}) } } })];
   for (const n of d.nodes.added) lines.push(canonical({ op: "add", n }));
   for (const n of d.nodes.updated) lines.push(canonical({ op: "update", n }));
   for (const r of renamed) lines.push(canonical({ op: "rename", from: r.from, n: r.n }));
@@ -121,5 +146,7 @@ export function deltaToNdjson(d: GraphDelta): string {
   for (const e of d.edges.added) lines.push(canonical({ op: "add", e }));
   for (const e of d.edges.updated) lines.push(canonical({ op: "update", e }));
   for (const id of d.edges.removed) lines.push(canonical({ op: "remove", edge: id }));
+  for (const c of d.claims?.added ?? []) lines.push(canonical({ op: "add", c }));
+  for (const id of d.claims?.removed ?? []) lines.push(canonical({ op: "remove", claim: id }));
   return lines.join("\n") + "\n";
 }

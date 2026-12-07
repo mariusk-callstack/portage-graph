@@ -5,7 +5,7 @@ import { basename, isAbsolute, join, resolve } from "node:path";
 import { runClassifiers, type Classifier, type OccurrenceLookup } from "./classifiers/contract.js";
 import { WorkspaceGraph, type EdgeRecord, type MaterialEdge, type MaterialNode } from "./graph/workspace-graph.js";
 import { parseGlobalId, readHeader, readSnapshot, writeSnapshot, type SnapshotHeader } from "./graph/snapshot.js";
-import { deltaToNdjson, diffGraphs } from "./graph/delta.js";
+import { deltaToNdjson, diffClaims, diffGraphs } from "./graph/delta.js";
 import { factKey, isTrusted, type Claim, type EdgeFact, type Finding, type LabelFact, type Occurs } from "./model/claims.js";
 import { ids, NodeRegistry } from "./model/nodes.js";
 import v8 from "node:v8";
@@ -213,11 +213,28 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
   const previous = out ? readHeader(join(out, "graph.ndjson")) : undefined;
+  // a new revision only when the content changed (SnapshotHeader.digest); an unchanged rebuild keeps its revision
   header.revision = (previous?.revision ?? 0) + 1;
+  const revisionFor = (digest: string) => (previous?.digest === digest ? previous.revision : (previous?.revision ?? 0) + 1);
   const before = out && opts.delta && previous ? (await readSnapshot(join(out, "graph.ndjson"))).graph : undefined;
+  const claimsBefore = before ? readClaimIds(join(out as string, "claims.ndjson")) : undefined;
   if (out && !opts.out) ensureGitignore(root);
-  const files = out ? writeSnapshot(out, header, graph, store.allClaims()) : undefined;
-  if (out && before) { const d = diffGraphs(before, graph, previous!.revision ?? 0, header.revision); writeFileSync(join(out, "delta.ndjson"), deltaToNdjson(d)); log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length} renamed ${d.nodes.renamed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}`); }
+  const claims = store.allClaims();
+  const files = out ? writeSnapshot(out, header, graph, claims, { revisionFor }) : undefined;
+  if (out && previous && files && files.revision === previous.revision) log(`unchanged: revision ${files.revision} kept (digest ${files.digest})`);
+  else if (out && before && previous) {
+    const d = diffGraphs(before, graph, previous.revision ?? 0, header.revision);
+    if (previous.digest) d.fromDigest = previous.digest;
+    d.toDigest = header.digest!;
+    if (previous.ontologyDigest !== header.ontologyDigest) { d.ontologyChanged = true; log(`  warning: the previous snapshot was built with another ontology (${previous.ontologyDigest ?? "unknown"} → ${header.ontologyDigest}): the delta includes vocabulary changes`); }
+    d.claims = diffClaims(claimsBefore ?? [], claims);
+    const text = deltaToNdjson(d);
+    writeFileSync(join(out, "delta.ndjson"), text);
+    // the chain: one file per step, so a reader that missed a build can catch up (applyDeltas)
+    mkdirSync(join(out, "deltas"), { recursive: true });
+    writeFileSync(join(out, "deltas", `${d.fromRevision}-${d.toRevision}.ndjson`), text);
+    log(`delta ${d.fromRevision} → ${d.toRevision}: nodes +${d.nodes.added.length} ~${d.nodes.updated.length} -${d.nodes.removed.length} renamed ${d.nodes.renamed.length}, edges +${d.edges.added.length} ~${d.edges.updated.length} -${d.edges.removed.length}, claims +${d.claims.added.length} -${d.claims.removed.length}`);
+  }
   return { graph, store, nodes, facts, packs, header, escalations, review, ...(files ? { files } : {}), timings, reads: run.reads, undeclaredReads: run.undeclaredReads };
 }
 
@@ -439,4 +456,12 @@ export function graphStats(g: WorkspaceGraph, findings: Finding[], store: ClaimS
   const labelCounts: Record<string, number> = {};
   for (const n of g.nodes()) for (const l of n.labels) if (l.status === "agreed" || l.status === "single" || l.status === "resolved") labelCounts[l.label] = (labelCounts[l.label] ?? 0) + 1;
   return { nodes: g.order, edges: g.size, claims: store.size.claims, facts: store.size.facts, findingStatus: status, nodeKinds: kinds, edgeTypes, labelCounts };
+}
+
+/** Claim ids in a claims.ndjson (empty when there is none). */
+function readClaimIds(file: string): string[] {
+  if (!existsSync(file)) return [];
+  const out: string[] = [];
+  for (const line of readFileSync(file, "utf8").split("\n")) if (line) { const id = (JSON.parse(line) as { c?: { id?: string } }).c?.id; if (id) out.push(id); }
+  return out;
 }

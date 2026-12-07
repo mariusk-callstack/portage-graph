@@ -57,7 +57,7 @@ export const MaterialEdgeSchema = z.object({
 });
 
 export const SnapshotHeaderSchema = z.object({
-  format: z.literal("portage-graph/1"), ontologyVersion: z.string(), ontologyDigest: z.string().optional(), createdAt: z.string(), root: z.string(), workspace: z.string(), revision: z.number().int().positive(),
+  format: z.literal("portage-graph/1"), ontologyVersion: z.string(), ontologyDigest: z.string().optional(), createdAt: z.string(), root: z.string(), workspace: z.string(), revision: z.number().int().positive(), digest: z.string().optional(),
   platforms: z.array(z.string()), unsupported: z.array(z.object({ id: z.string(), name: z.string(), evidence: z.string() })).optional(), stats: Attrs,
 });
 /**
@@ -77,7 +77,9 @@ export const SnapshotLineSchema = z.union([z.object({ h: SnapshotHeaderSchema })
 export const ClaimLineSchema = z.object({ c: ClaimSchema });
 /** One line of delta.ndjson. */
 export const DeltaLineSchema = z.union([
-  z.object({ delta: z.object({ format: z.literal("portage-graph-delta/1"), fromRevision: z.number().int(), toRevision: z.number().int(), counts: Attrs }) }),
+  z.object({ delta: z.object({ format: z.literal("portage-graph-delta/1"), fromRevision: z.number().int(), toRevision: z.number().int(), fromDigest: z.string().optional(), toDigest: z.string().optional(), ontologyChanged: z.boolean().optional(), counts: Attrs }) }),
+  /** a claim added (its provenance, as claims.ndjson holds it) or removed (by id) */
+  z.object({ op: z.literal("add"), c: ClaimSchema }), z.object({ op: z.literal("remove"), claim: z.string() }),
   z.object({ op: z.enum(["add", "update"]), n: MaterialNodeSchema }), z.object({ op: z.enum(["add", "update"]), e: MaterialEdgeSchema }),
   /** a node renamed or moved: same USR, new id (`from` is the old one) */
   z.object({ op: z.literal("rename"), from: z.string(), n: MaterialNodeSchema }),
