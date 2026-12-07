@@ -96,8 +96,21 @@ export const edgeQuery = (type: string, from?: string, to?: string) => `E|${type
 /** Does one evidence site satisfy a named completeness condition? undefined: no pack judges that site. */
 export type CompletenessCheck = (condition: string, file: string, line?: number) => boolean | undefined;
 
-export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck, completeness?: CompletenessCheck): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]>; completenessDropped: Record<string, number>; failed: Record<string, string> }> {
+/** Claims a classifier made that the data cannot hold (an unknown node, a confidence out of range, a malformed claim). */
+export interface DroppedClaims { count: Record<string, number>; /** up to DROPPED_SAMPLES messages per classifier */ samples: Record<string, string[]> }
+const DROPPED_SAMPLES = 5;
+
+export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, nodes: NodeRegistry, store: ClaimStore, log: (m: string) => void = () => {}, occurrence?: OccurrenceLookup, checkEvidence?: EvidenceCheck, completeness?: CompletenessCheck, opts: { strict?: boolean } = {}): Promise<{ order: string[]; timings: Record<string, number>; emitted: Record<string, number>; rejected: Record<string, number>; reads: Record<string, string[]>; undeclaredReads: Record<string, string[]>; completenessDropped: Record<string, number>; failed: Record<string, string>; dropped: DroppedClaims }> {
   const failed: Record<string, string> = {};
+  // a claim the data cannot hold is dropped and reported (strict: it throws): one bad fact loses itself, not the build.
+  // The catalog's and ontology's own invariants (an unknown label, an emission the catalog does not allow) still throw.
+  const dropped: DroppedClaims = { count: {}, samples: {} };
+  const drop = (classifier: string, message: string) => {
+    if (opts.strict) throw new ContractViolation(`${classifier}: ${message}`);
+    dropped.count[classifier] = (dropped.count[classifier] ?? 0) + 1;
+    const s = dropped.samples[classifier] ?? (dropped.samples[classifier] = []);
+    if (s.length < DROPPED_SAMPLES) { s.push(message.slice(0, 300)); log(`  warning: ${classifier}: ${message.slice(0, 300)}; claim dropped`); }
+  };
   const order = topoSort(classifiers);
   const unordered = orderIssues(classifiers);
   if (unordered.length) throw new ContractViolation(`classifier order: ${unordered.join("; ")}`);
@@ -121,9 +134,9 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     const recent = new Map<string, Map<string, boolean>>();
     let tracking: Map<string, boolean> | undefined;
     const emit = (fact: Fact, confidence: number, evidence: Evidence[], opts: EmitOptions = {}) => {
-      if (!nodes.has(fact.subject)) throw new ContractViolation(`${k.id}: unknown subject node ${fact.subject}`);
-      if (fact.kind === "edge" && !nodes.has(fact.object)) throw new ContractViolation(`${k.id}: unknown object node ${fact.object}`);
-      if (!(confidence >= 0 && confidence <= 1)) throw new ContractViolation(`${k.id}: confidence ${confidence} out of range`);
+      if (!nodes.has(fact.subject)) return drop(k.id, `unknown subject node ${fact.subject}`);
+      if (fact.kind === "edge" && !nodes.has(fact.object)) return drop(k.id, `unknown object node ${fact.object}`);
+      if (!(confidence >= 0 && confidence <= 1)) return drop(k.id, `confidence ${confidence} out of range (${fact.subject})`);
       // mechanical evidence check: a cited file or line that does not exist cannot support a claim
       if (checkEvidence && evidence.some((e) => e.file)) {
         const ok = evidence.filter((e) => !e.file || checkEvidence(e.file, e.line));
@@ -153,7 +166,7 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
       const occ = (opts as { occ?: Occ }).occ;
       if (occ && Object.keys(occ).length) c.occ = occ;
       const v = ClaimInputSchema.safeParse(c);
-      if (!v.success) throw new ContractViolation(`${k.id}: invalid claim about ${fact.subject}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+      if (!v.success) return drop(k.id, `invalid claim about ${fact.subject}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
       if (opts.complete) {
         // completeness is a declared predicate (ClassifierSpec.completeFor), checked at the claim's evidence: an
         // affirmation needs one site where every condition holds, a denial (an absence) needs all of them
@@ -247,7 +260,8 @@ export async function runClassifiers<F>(classifiers: Classifier<F>[], facts: F, 
     log(`  ${k.id}: ${count} claims, ${timings[k.id]} ms`);
   }
   for (const [id, n] of Object.entries(completenessDropped)) log(`  completeness: ${id} marked ${n} claim(s) complete outside its declared conditions; the mark was dropped`);
-  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads, completenessDropped, failed };
+  for (const [id, n] of Object.entries(dropped.count)) log(`  dropped: ${id} made ${n} claim(s) the data cannot hold (stats.claimsDropped)`);
+  return { order: order.map((k) => k.id), timings, emitted, rejected, reads, undeclaredReads, completenessDropped, failed, dropped };
 }
 
 /** Run-order edges: `after`, plus the reverse of `before`. Ids not in the catalog are errors; known but absent ones (disabled, another pack) are skipped. */

@@ -52,13 +52,26 @@ export interface GraphNode {
 
 export class NodeRegistry {
   private map = new Map<string, GraphNode>();
-  /** `languages`: the ones a node may be written in (a build passes its active packs'); any well-formed one when omitted. */
-  constructor(private readonly opts: { languages?: ReadonlySet<string> } = {}) {}
+  /**
+   * Malformed nodes left out (strict off): one bad declaration loses itself, not the graph (a 2,400-file app once lost
+   * its whole graph to three). Claims about them are then dropped as claims about unknown nodes, and counted.
+   */
+  readonly invalid: { id: string; reason: string }[] = [];
+  /**
+   * `languages`: the ones a node may be written in (a build passes its active packs'); any well-formed one when omitted.
+   * `strict`: a malformed node throws instead of being left out (tests).
+   */
+  constructor(private readonly opts: { languages?: ReadonlySet<string>; strict?: boolean } = {}) {}
   add(n: GraphNode): GraphNode {
     const existing = this.map.get(n.id);
     if (!existing) {
       const v = GraphNodeSchema.safeParse(n);
-      if (!v.success) throw new Error(`invalid node ${n.id}: ${v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ")}`);
+      if (!v.success) {
+        const reason = v.error.issues.map((i) => `${i.path.join(".")}: ${i.message}`).join("; ");
+        if (this.opts.strict) throw new Error(`invalid node ${n.id}: ${reason}`);
+        this.invalid.push({ id: String(n.id), reason });
+        return n;
+      }
       if (n.language && this.opts.languages && !this.opts.languages.has(n.language)) throw new Error(`invalid node ${n.id}: language ${n.language} is not declared by an active platform pack (${[...this.opts.languages].join(", ") || "none"})`);
     }
     if (existing) {

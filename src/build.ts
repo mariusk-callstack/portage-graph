@@ -52,6 +52,12 @@ export interface BuildOptions extends PackOptions {
   classifiers?: Classifier<PackFacts>[];
   /** Built-in classifiers to switch off by id. */
   disable?: string[];
+  /**
+   * Throw on data a build otherwise drops and reports (a malformed node, a claim about an unknown node, a confidence
+   * out of range): for tests, so a bug stays visible. Default off: one bad fact loses itself, not the graph
+   * (header stats.nodesDropped / claimsDropped). Also on with PORTAGE_GRAPH_STRICT=1.
+   */
+  strict?: boolean;
 }
 
 export interface Escalation { key: string; status: string; fact: LabelFact | EdgeFact; confidence: number; reason: string; claims: { classifier: string; polarity: string; confidence: number }[] }
@@ -100,7 +106,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
 
   const t0 = performance.now();
   const cache: BuildCache | undefined = typeof opts.cache === "object" ? opts.cache : opts.cache === true ? loadCache(root) : undefined;
-  const nodes = new NodeRegistry({ languages: new Set(packs.flatMap((p) => p.languages)) });
+  const strict = opts.strict ?? process.env["PORTAGE_GRAPH_STRICT"] === "1";
+  const nodes = new NodeRegistry({ languages: new Set(packs.flatMap((p) => p.languages)), strict });
   const facts: PackFacts = new Map();
   const { cache: _drop, classifiers: _extra, platforms: _p, decisions: _d, out: _o, disable: _x, workspace: _w, delta: _dl, ...options } = opts;
   void _drop; void _extra; void _p; void _d; void _o; void _x; void _w; void _dl;
@@ -171,7 +178,8 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   };
   const conds = packs.flatMap((p) => (p.completeness ? [p.completeness(facts.get(p.id))] : []));
   const completeness = (cond: string, file: string, line?: number) => { for (const c of conds) { const v = c[cond]?.(file, line); if (v !== undefined) return v; } return undefined; };
-  const run = await runClassifiers(classifiers, facts, nodes, store, log, occurrence, checkEvidence, completeness);
+  const run = await runClassifiers(classifiers, facts, nodes, store, log, occurrence, checkEvidence, completeness, { strict });
+  if (nodes.invalid.length) log(`  dropped: ${nodes.invalid.length} malformed node(s), first: ${nodes.invalid[0]!.id}: ${nodes.invalid[0]!.reason.slice(0, 200)} (stats.nodesDropped)`);
   const rejectedEvidence = Object.values(run.rejected).reduce((a, b) => a + b, 0);
   if (rejectedEvidence) log(`evidence check: ${rejectedEvidence} claim(s) set aside (cited file or line missing): ${JSON.stringify(run.rejected)}`);
   // truth maintenance: findings derived only from inputs that later lost trust become conditional (PG-007)
@@ -200,7 +208,7 @@ export async function build(rootArg: string, opts: BuildOptions = {}): Promise<B
   const header: SnapshotHeader = {
     format: "portage-graph/1", ontologyVersion: ONTOLOGY_VERSION, ontologyDigest: ontologyDigest(), createdAt: new Date().toISOString(), root, revision: 1, workspace, platforms: packs.map((p) => p.id),
     ...(detection?.unsupported.length ? { unsupported: detection.unsupported } : {}),
-    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(votes?.entries.length ? { modelVotes: { ...voteStats } } : {}), ...(navVotes?.entries.length ? { modelNavigationVotes: { ...navStats } } : {}), ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
+    stats: { ...stats, platforms: Object.fromEntries(packs.map((p) => [p.id, p.stats?.(facts.get(p.id)) ?? {}])), shapes: Object.fromEntries(shapeResults.filter((r) => r.violations).map((r) => [r.shape, r.violations])), ...(Object.keys(run.completenessDropped).length ? { completenessDropped: run.completenessDropped } : {}), ...(tms.cycles ? { cyclesBroken: tms.cycles } : {}), ...(Object.keys(run.failed).length ? { classifiersFailed: run.failed } : {}), ...(nodes.invalid.length ? { nodesDropped: { count: nodes.invalid.length, samples: nodes.invalid.slice(0, 5) } } : {}), ...(Object.keys(run.dropped.count).length ? { claimsDropped: run.dropped } : {}), classifierTimingsMs: run.timings, claimsByClassifier: run.emitted, escalations: escalations.length, review: review.length, ...(votes?.entries.length ? { modelVotes: { ...voteStats } } : {}), ...(navVotes?.entries.length ? { modelNavigationVotes: { ...navStats } } : {}), ...(rejectedEvidence ? { evidenceRejected: run.rejected } : {}) },
   };
   const timings = { extract: Math.round(tExtract), classify: Math.round(tClassify), materialise: Math.round(tMaterialise) };
   const out = opts.out === false ? undefined : (opts.out ?? join(root, ".portage", "graph"));
