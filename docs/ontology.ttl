@@ -1517,6 +1517,14 @@ pg:ios_ib_initial-scene a owl:Class ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
+pg:ios_ib_control a owl:Class ;
+  pg:id "ios.ib.control" ;
+  rdfs:subClassOf pg:Artifact ;
+  skos:prefLabel "Storyboard control"@en ;
+  skos:definition "A control in a storyboard or xib scene (button, bar button item, switch, refresh control, gesture recognizer, …) that sends an action and has no outlet property: the element itself stands for it."@en ;
+  pg:layer "L2.framework" ;
+  pg:scope "ios" ;
+  pg:rigidity "rigid" .
 pg:ios_ib_nib-view a owl:Class ;
   pg:id "ios.ib.nib-view" ;
   rdfs:subClassOf pg:Artifact ;
@@ -1750,6 +1758,14 @@ pg:ios_arch_screen_view-controller a owl:Class ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
+pg:ios_arch_screen_storyboard-scene a owl:Class ;
+  pg:id "ios.arch.screen.storyboard-scene" ;
+  rdfs:subClassOf pg:ios_arch_screen ;
+  skos:prefLabel "Storyboard screen scene"@en ;
+  skos:definition "A storyboard scene of a content controller (viewController, tableViewController, collectionViewController, hostingController, …) that a segue or relationship reaches, the initial scene, a scene with a storyboard identifier, or one that starts segues: the screen as laid out in the storyboard, whatever its class. Its class, when it has a project one, is a shown view controller too."@en ;
+  pg:layer "L3.architecture" ;
+  pg:scope "ios" ;
+  pg:rigidity "anti-rigid" .
 pg:ios_arch_screen_hosted-view a owl:Class ;
   pg:id "ios.arch.screen.hosted-view" ;
   rdfs:subClassOf pg:ios_arch_screen ;
@@ -1778,7 +1794,7 @@ pg:ios_arch_container_navigation-stack a owl:Class ;
   pg:id "ios.arch.container.navigation-stack" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "iOS navigation stack container"@en ;
-  skos:definition "A UINavigationController subclass, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens."@en ;
+  skos:definition "A UINavigationController subclass or storyboard navigationController scene, or a SwiftUI view whose body root is NavigationStack / NavigationView and whose root content is another project view. With the root content written inline (`NavigationStack { List { ... } }`) the view is the screen, not a navigator over other screens."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
@@ -1786,7 +1802,7 @@ pg:ios_arch_container_tabs a owl:Class ;
   pg:id "ios.arch.container.tabs" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "iOS tab container"@en ;
-  skos:definition "A UITabBarController subclass, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs."@en ;
+  skos:definition "A UITabBarController subclass or storyboard tabBarController scene, or a SwiftUI view whose body root is a TabView in the tab style (a paged TabView is a pager), or that hosts two or more tabs."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
@@ -1794,7 +1810,7 @@ pg:ios_arch_container_split a owl:Class ;
   pg:id "ios.arch.container.split" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "iOS split container"@en ;
-  skos:definition "A UISplitViewController subclass, or a SwiftUI view whose body root is NavigationSplitView."@en ;
+  skos:definition "A UISplitViewController subclass or storyboard splitViewController scene, or a SwiftUI view whose body root is NavigationSplitView."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
@@ -1802,7 +1818,7 @@ pg:ios_arch_container_pager a owl:Class ;
   pg:id "ios.arch.container.pager" ;
   rdfs:subClassOf pg:Artifact ;
   skos:prefLabel "iOS pager container"@en ;
-  skos:definition "A UIPageViewController subclass (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages)."@en ;
+  skos:definition "A UIPageViewController subclass or storyboard pageViewController scene (pages are hosted children), or a SwiftUI view whose body root is a TabView with the page style whose pages are project views (inline pages make the view a screen or part that has pages)."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   pg:rigidity "anti-rigid" .
@@ -2011,7 +2027,7 @@ pg:app_screen a owl:Class ;
   pg:id "app.screen" ;
   rdfs:subClassOf pg:app_ui, pg:app_navigation-destination ;
   skos:prefLabel "Screen"@en ;
-  skos:definition "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root. Being a view or a view controller is not enough."@en ;
+  skos:definition "A UI unit the user navigates to as a whole: a navigation destination, presented content, a tab or stack root, a scene root, a storyboard scene a segue reaches. Being a view or a view controller is not enough."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" ;
@@ -2080,7 +2096,7 @@ pg:app_ui_builder a owl:Class ;
   pg:id "app.ui.builder" ;
   rdfs:subClassOf pg:app_ui ;
   skos:prefLabel "UI builder"@en ;
-  skos:definition "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get."@en ;
+  skos:definition "A function or computed property outside any UI type that builds UI for whoever uses it: a route or tab enum's view builder (`AppTab.makeContentView()`, `Route.view`), a view-modifier function (`extension View { func withAppRouter() -> some View }`); or a table / collection data source object that builds its view's cells (`final class MovieCreditsDataSource: NSObject, UICollectionViewDataSource`). Not a screen or a component itself: the UI it renders, hosts or navigates to is what its callers get."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   pg:rigidity "anti-rigid" ;
@@ -2377,7 +2393,7 @@ pg:app_renders a owl:ObjectProperty ;
 pg:app_navigates-to a owl:ObjectProperty ;
   pg:id "app.navigates-to" ;
   skos:prefLabel "navigates to"@en ;
-  skos:definition "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace). A is UI, or code that decides navigation for it: a coordinator or router, a view model that drives a router (`routerPath.navigate(to:)` in a row's view model), an app entry presenting over its scene."@en ;
+  skos:definition "Using A can take the user to screen B. The presentation attribute says how (push, modal, sheet, full-screen, popover, segue, replace). A is UI, or code that decides navigation for it: a coordinator or router, a view model that drives a router (`routerPath.navigate(to:)` in a row's view model), an app entry presenting over its scene. B is a screen, or a navigator shown as a whole (`present(navVC)` of a navigation controller holding its own root, a window root replaced by the main tab bar after login)."@en ;
   pg:layer "L4.application" ;
   pg:scope "unified" ;
   rdfs:subPropertyOf pg:app_depends-on ;
@@ -2785,7 +2801,7 @@ pg:ios_uikit_registers-cell a owl:ObjectProperty ;
 pg:ios_swiftui_hosts-root-view a owl:ObjectProperty ;
   pg:id "ios.swiftui.hosts-root-view" ;
   skos:prefLabel "hosts SwiftUI root view"@en ;
-  skos:definition "Code in A creates a UIHostingController (or subclass) whose rootView is SwiftUI view B; or hosting-controller subclass A is generic over B."@en ;
+  skos:definition "UI code in A creates a UIHostingController (or subclass) whose rootView is SwiftUI view B (a screen embedding a SwiftUI part); or hosting-controller subclass A is generic over B. Non-UI code building one to show it (a coordinator presenting, a scene delegate setting a window root) is navigation or hosting, not rendering: those edges target B."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_renders .
@@ -2883,7 +2899,7 @@ pg:ios_swiftui_stack-root a owl:ObjectProperty ;
 pg:ios_uikit_root a owl:ObjectProperty ;
   pg:id "ios.uikit.root" ;
   skos:prefLabel "UIKit root"@en ;
-  skos:definition "A sets view controller B as a window root, a navigation controller's root (init(rootViewController:), setViewControllers) or a tab bar controller's tab."@en ;
+  skos:definition "A sets view controller B as a window root, a navigation controller's root (init(rootViewController:), setViewControllers) or a tab bar controller's tab. B may be the SwiftUI root view of a UIHostingController built for the call (`present(UIHostingController(rootView: SettingsView()))`): the view is what is shown."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_hosts .
@@ -2932,21 +2948,21 @@ pg:ios_swiftui_popover a owl:ObjectProperty ;
 pg:ios_uikit_push a owl:ObjectProperty ;
   pg:id "ios.uikit.push" ;
   skos:prefLabel "push"@en ;
-  skos:definition "Code in A pushes view controller B (pushViewController, show(_:sender:)). B may be an Apple system screen (external)."@en ;
+  skos:definition "Code in A pushes view controller B (pushViewController, show(_:sender:)). B may be an Apple system screen (external). B may be the SwiftUI root view of a UIHostingController built for the call (`present(UIHostingController(rootView: SettingsView()))`): the view is what is shown."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_navigates-to .
 pg:ios_uikit_present a owl:ObjectProperty ;
   pg:id "ios.uikit.present" ;
   skos:prefLabel "present"@en ;
-  skos:definition "Code in A presents view controller B modally (present(_:animated:)). B may be an Apple system screen (external: mail composer, share sheet, Safari, Apple Pay)."@en ;
+  skos:definition "Code in A presents view controller B modally (present(_:animated:)). B may be an Apple system screen (external: mail composer, share sheet, Safari, Apple Pay). B may be the SwiftUI root view of a UIHostingController built for the call (`present(UIHostingController(rootView: SettingsView()))`): the view is what is shown."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_navigates-to .
 pg:ios_uikit_show-detail a owl:ObjectProperty ;
   pg:id "ios.uikit.show-detail" ;
   skos:prefLabel "show detail"@en ;
-  skos:definition "Code in A shows view controller B as split detail (showDetailViewController)."@en ;
+  skos:definition "Code in A shows view controller B as split detail (showDetailViewController). B may be the SwiftUI root view of a UIHostingController built for the call (`present(UIHostingController(rootView: SettingsView()))`): the view is what is shown."@en ;
   pg:layer "L2.framework" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_navigates-to .
@@ -3149,7 +3165,7 @@ pg:ios_manifest_root a owl:ObjectProperty ;
 pg:ios_arch_navigates-via-call a owl:ObjectProperty ;
   pg:id "ios.arch.navigates-via-call" ;
   skos:prefLabel "navigates through a call"@en ;
-  skos:definition "UI type or coordinator A calls a function (of a coordinator, router or helper, up to two call hops away; calls inside the helper's own type do not count as hops) that pushes or presents screen B. The evidence is A's call site."@en ;
+  skos:definition "UI type, coordinator, view model or app entry A calls a function (of a coordinator, router or helper, up to two call hops away; calls inside the helper's own type do not count as hops) that pushes or presents screen B. The evidence is A's call site."@en ;
   pg:layer "L3.architecture" ;
   pg:scope "ios" ;
   rdfs:subPropertyOf pg:app_navigates-to .
