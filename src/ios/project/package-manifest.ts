@@ -12,6 +12,8 @@ export interface ManifestFacts {
   targets: ManifestTarget[];
   products: ManifestProduct[];
   dependencies: ManifestDependency[];
+  /** `.product(name: "X", package: "y")` target dependencies: which package each product comes from */
+  productPackages: { product: string; package: string }[];
   /** What was not understood. Empty when the whole manifest was read. */
   issues: string[];
 }
@@ -363,16 +365,21 @@ export function parsePackageManifest(source: string, fallbackName: string): Mani
   const asCall = (v: Val): { name: string; args: Arg[] } | undefined => (v.k === "member" ? { name: v.name, args: v.args ?? [] } : v.k === "call" ? { name: v.name, args: v.args } : undefined);
 
   if (!packageCall || packageCall.k !== "call") {
-    return { name: fallbackName, targets: [], products: [], dependencies: [], issues: [...new Set([...issues, "no `Package(...)` initialiser was found at the top level of the manifest"])] };
+    return { name: fallbackName, targets: [], products: [], dependencies: [], productPackages: [], issues: [...new Set([...issues, "no `Package(...)` initialiser was found at the top level of the manifest"])] };
   }
   const pkg = packageCall;
   const name = str(arg(pkg, "name"), "package name") ?? fallbackName;
 
+  const productPackages: ManifestFacts["productPackages"] = [];
   const targetRefName = (v: Val): string | undefined => {
     const r = resolve(v);
     if (!r) return undefined;
     if (r.k === "str") return r.interpolated ? undefined : r.v;
     const c = asCall(r);
+    if (c?.name === "product") {
+      const product = str(arg(c, "name") ?? c.args.find((a) => !a.label)?.value, "dependency .product"), pk = arg(c, "package") ? str(arg(c, "package"), "dependency .product package") : undefined;
+      if (product && pk && !productPackages.some((x) => x.product === product && x.package === pk)) productPackages.push({ product, package: pk });
+    }
     if (c && (c.name === "target" || c.name === "byName" || c.name === "product")) return str(arg(c, "name") ?? c.args.find((a) => !a.label)?.value, `dependency .${c.name}`);
     issues.push("a target dependency has a form that was not read");
     return undefined;
@@ -433,5 +440,5 @@ export function parsePackageManifest(source: string, fallbackName: string): Mani
     dependencies.push({ ...(url ? { url } : {}), ...(path ? { path } : {}), ...(requirement ? { requirement } : {}) });
   }
 
-  return { name, targets, products, dependencies, issues: [...new Set(issues)] };
+  return { name, targets, products, dependencies, productPackages, issues: [...new Set(issues)] };
 }

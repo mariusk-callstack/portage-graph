@@ -220,15 +220,21 @@ export const APPLE_MODULES = new Set(["SwiftUI", "SwiftUICore", "UIKit", "Founda
 let sdkModules: Set<string> | undefined;
 /** Modules the iOS SDK ships (its frameworks, Swift modules and the clang modules apps import), read once from the
  *  installed SDK; empty when Xcode is not there, and the table above still applies. */
+// Swift toolchain modules for platforms a cross-platform package also builds for (`#if canImport(Glibc)`), and the SDK's
+// C module maps: not third-party
+const TOOLCHAIN_MODULES = ["CommonCrypto", "libkern", "os", "sqlite3", "SQLite3", "MachO", "Darwin", "zlib", "libxml2", "Glibc", "Musl", "Bionic", "Android", "WinSDK", "ucrt", "WASILibc", "CRT", "FoundationNetworking", "FoundationXML", "FoundationEssentials", "Dispatch", "CDispatch"];
 function readSdkModules(): Set<string> {
-  const out = new Set(["CommonCrypto", "libkern", "os", "sqlite3", "MachO", "Darwin", "zlib", "libxml2"]);
-  try {
-    const sdk = spawnSync("xcrun", ["--sdk", "iphonesimulator", "--show-sdk-path"], { encoding: "utf8", timeout: 20_000 }).stdout.trim();
-    if (!sdk) return out;
-    for (const [dir, ext] of [["System/Library/Frameworks", ".framework"], ["System/Library/SubFrameworks", ".framework"], ["usr/lib/swift", ".swiftmodule"]] as const) {
-      try { for (const e of readdirSync(join(sdk, dir))) if (e.endsWith(ext)) out.add(e.slice(0, -ext.length)); } catch { /* not in this SDK */ }
-    }
-  } catch { /* no Xcode */ }
+  const out = new Set(TOOLCHAIN_MODULES);
+  // every Apple platform's SDK: a multi-platform target imports AppKit, WatchKit or CoreWLAN behind #if os(...)
+  for (const name of ["iphonesimulator", "macosx", "watchsimulator", "appletvsimulator", "xrsimulator"]) {
+    try {
+      const sdk = spawnSync("xcrun", ["--sdk", name, "--show-sdk-path"], { encoding: "utf8", timeout: 20_000 }).stdout.trim();
+      if (!sdk) continue;
+      for (const [dir, ext] of [["System/Library/Frameworks", ".framework"], ["System/Library/SubFrameworks", ".framework"], ["usr/lib/swift", ".swiftmodule"]] as const) {
+        try { for (const e of readdirSync(join(sdk, dir))) if (e.endsWith(ext)) out.add(e.slice(0, -ext.length)); } catch { /* not in this SDK */ }
+      }
+    } catch { /* no Xcode, or not this platform */ }
+  }
   return out;
 }
 /** Whether a module is Apple's: the table, else the installed SDK. */

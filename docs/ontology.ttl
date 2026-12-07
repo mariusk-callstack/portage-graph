@@ -592,7 +592,7 @@ pg:build_external-module_apple a owl:Class ;
   pg:id "build.external-module.apple" ;
   rdfs:subClassOf pg:build_external-module ;
   skos:prefLabel "Apple SDK module"@en ;
-  skos:definition "A module shipped in the iOS SDK."@en ;
+  skos:definition "A module shipped in an Apple SDK (iOS, or another Apple platform a multi-platform target also builds for: AppKit, WatchKit) or with the Swift toolchain (Glibc, FoundationNetworking behind #if canImport)."@en ;
   pg:layer "L0.filesystem" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .
@@ -600,7 +600,7 @@ pg:build_external-module_package a owl:Class ;
   pg:id "build.external-module.package" ;
   rdfs:subClassOf pg:build_external-module ;
   skos:prefLabel "Third-party module"@en ;
-  skos:definition "A module from a fetched dependency (SwiftPM remote package, CocoaPods, Carthage)."@en ;
+  skos:definition "A module from a fetched dependency (SwiftPM remote package, CocoaPods, Carthage). When a lockfile pins it, the node carries build.package, build.package-manager, build.version (build.versions when lockfiles disagree; build.revision for a branch pin), build.source and build.purl."@en ;
   pg:layer "L0.filesystem" ;
   pg:scope "ios" ;
   pg:rigidity "rigid" .

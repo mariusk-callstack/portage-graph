@@ -160,12 +160,12 @@ export const L0_CONCEPTS: Concept[] = [
     classifiers: ["ios.manifest.xcodeproj"], examples: ["SwiftUI", "Alamofire"],
   },
   {
-    id: "build.external-module.apple", layer: "L0.filesystem", scope: "ios", name: "Apple SDK module", definition: "A module shipped in the iOS SDK.",
+    id: "build.external-module.apple", layer: "L0.filesystem", scope: "ios", name: "Apple SDK module", definition: "A module shipped in an Apple SDK (iOS, or another Apple platform a multi-platform target also builds for: AppKit, WatchKit) or with the Swift toolchain (Glibc, FoundationNetworking behind #if canImport).",
     appliesTo: ["external"], parents: ["build.external-module"], detection: [{ method: "rule", reliability: "high", how: "name in the SDK module list (SwiftUI, UIKit, Foundation, Combine, ...)" }],
     classifiers: ["ios.manifest.xcodeproj"], examples: ["UIKit"],
   },
   {
-    id: "build.external-module.package", layer: "L0.filesystem", scope: "ios", name: "Third-party module", definition: "A module from a fetched dependency (SwiftPM remote package, CocoaPods, Carthage).",
+    id: "build.external-module.package", layer: "L0.filesystem", scope: "ios", name: "Third-party module", definition: "A module from a fetched dependency (SwiftPM remote package, CocoaPods, Carthage). When a lockfile pins it, the node carries build.package, build.package-manager, build.version (build.versions when lockfiles disagree; build.revision for a branch pin), build.source and build.purl.",
     appliesTo: ["external"], parents: ["build.external-module"], detection: [{ method: "manifest", reliability: "high", how: "listed in Package.resolved / XCRemoteSwiftPackageReference / Podfile, or not an SDK module" }],
     classifiers: ["ios.manifest.xcodeproj"], examples: ["ComposableArchitecture"],
   },

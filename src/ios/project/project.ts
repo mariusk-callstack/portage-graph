@@ -42,7 +42,7 @@ export interface Target {
 
 export type HeaderVisibility = "public" | "private" | "project";
 
-export interface PackageInfo { path: string; name: string; targets: { name: string; type: string; path?: string; exclude?: string[]; dependencies: string[]; publicHeadersPath?: string }[]; products: { name: string; type: string; targets: string[] }[]; dependencies: { url?: string; path?: string; requirement?: string }[]; issues?: string[] }
+export interface PackageInfo { path: string; name: string; targets: { name: string; type: string; path?: string; exclude?: string[]; dependencies: string[]; publicHeadersPath?: string }[]; products: { name: string; type: string; targets: string[] }[]; dependencies: { url?: string; path?: string; requirement?: string }[]; productPackages?: { product: string; package: string }[]; issues?: string[] }
 
 export interface ProjectFacts {
   root: string;
@@ -54,7 +54,12 @@ export interface ProjectFacts {
   xcframeworkScripts: string[];
   targets: Target[];
   remotePackages: { url: string; requirement: string }[];
-  resolvedPins: { identity: string; location: string; version?: string }[];
+  /** SwiftPM pins (Package.resolved, v1 and v2+): what a fresh resolve gets */
+  resolvedPins: { identity: string; location: string; version?: string; revision?: string; file: string }[];
+  /** CocoaPods pins (Podfile.lock `PODS:`): pod name (subspecs folded into their pod) and version */
+  podPins: { name: string; version: string; file: string }[];
+  /** which package a product a target links comes from: the Xcode package reference's URL, or a manifest's package name */
+  productPackages: { product: string; url?: string; package?: string }[];
   /** file → ids of targets that compile it. */
   fileTargets: Map<string, string[]>;
   /** file → module its declarations belong to. Unclaimed files get `unclaimedModule`. */
@@ -80,7 +85,7 @@ function expand(v: string | undefined, vars: Record<string, string>): string | u
   return v.replace(/\$[({]([A-Z_]+)(?::[^)}]*)?[)}]/g, (_, k: string) => vars[k] ?? "").replace(/^\/+/, "");
 }
 
-function parseXcodeproj(root: string, projPath: string, issues: string[]): { targets: Target[]; remotePackages: { url: string; requirement: string }[] } {
+function parseXcodeproj(root: string, projPath: string, issues: string[]): { targets: Target[]; remotePackages: { url: string; requirement: string }[]; productPackages?: { product: string; url: string }[] } {
   const pbx = join(projPath, "project.pbxproj");
   if (!existsSync(pbx)) { issues.push(`${relative(root, projPath)}: no project.pbxproj (generated project?), skipped`); return { targets: [], remotePackages: [] }; }
   let objects: Record<string, Obj>;
@@ -188,7 +193,10 @@ function parseXcodeproj(root: string, projPath: string, issues: string[]): { tar
     targets.push(t);
   }
   const remotePackages = Object.values(objects).filter((o) => o.isa === "XCRemoteSwiftPackageReference").map((o) => ({ url: o.repositoryURL as string, requirement: JSON.stringify(o.requirement) }));
-  return { targets, remotePackages };
+  // a linked package product and the remote package it comes from (XCSwiftPackageProductDependency → XCRemoteSwiftPackageReference)
+  const productPackages = Object.values(objects).filter((o) => o.isa === "XCSwiftPackageProductDependency" && o.productName && get(o.package as string)?.repositoryURL)
+    .map((o) => ({ product: o.productName as string, url: get(o.package as string)!.repositoryURL as string }));
+  return { targets, remotePackages, productPackages };
 }
 
 function findDirs(root: string, pred: (name: string) => boolean, out: string[] = [], dir = root): string[] {
@@ -258,7 +266,7 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
   const manifests = files.filter((f) => basename(f) === "Package.swift");
   const swiftPackages: PackageInfo[] = manifests.map((m) => {
     const facts = parsePackageManifest(readFileSync(join(root, m), "utf8"), basename(dirname(m)) || "Package");
-    return { path: dirname(m) === "." ? "" : dirname(m), name: facts.name, targets: facts.targets, products: facts.products, dependencies: facts.dependencies, issues: facts.issues };
+    return { path: dirname(m) === "." ? "" : dirname(m), name: facts.name, targets: facts.targets, products: facts.products, dependencies: facts.dependencies, productPackages: facts.productPackages, issues: facts.issues };
   });
   const packageDirs = swiftPackages.map((p) => p.path).filter(Boolean);
   for (const pkg of swiftPackages) {
@@ -360,13 +368,31 @@ export function readProject(root: string, opts: { exclude?: RegExp } = {}): Proj
 
   const resolvedPins: ProjectFacts["resolvedPins"] = [];
   for (const f of [...files.filter((x) => basename(x) === "Package.resolved"), ...projs.map((p) => relative(root, join(p, "project.xcworkspace/xcshareddata/swiftpm/Package.resolved"))).filter((x) => existsSync(join(root, x)))]) {
-    try { for (const p of JSON.parse(readFileSync(join(root, f), "utf8")).pins ?? []) resolvedPins.push({ identity: p.identity, location: p.location, version: p.state?.version }); } catch { /* old format */ }
+    try {
+      const j = JSON.parse(readFileSync(join(root, f), "utf8"));
+      // v2+: { pins: [{ identity, location, state }] }; v1: { object: { pins: [{ package, repositoryURL, state }] } }
+      for (const p of j.pins ?? []) resolvedPins.push({ identity: p.identity, location: p.location, ...(p.state?.version ? { version: p.state.version } : {}), ...(p.state?.revision ? { revision: p.state.revision } : {}), file: f });
+      for (const p of j.object?.pins ?? []) resolvedPins.push({ identity: String(p.package ?? "").toLowerCase(), location: p.repositoryURL, ...(p.state?.version ? { version: p.state.version } : {}), ...(p.state?.revision ? { revision: p.state.revision } : {}), file: f });
+    } catch { issues.push(`${f}: unreadable Package.resolved`); }
+  }
+  const podPins: ProjectFacts["podPins"] = [];
+  for (const f of files.filter((x) => basename(x) === "Podfile.lock")) {
+    let inPods = false;
+    try {
+      for (const line of readFileSync(join(root, f), "utf8").split("\n")) {
+        if (/^\S/.test(line)) { inPods = line.startsWith("PODS:"); continue; }
+        // `  - Name (1.2.3)` or `  - Name/Subspec (1.2.3):` at the top level of PODS (deeper lines are its dependencies)
+        const m = inPods ? /^  - "?([^\s/("]+)(?:\/[^\s("]+)?"? \(([^)]+)\)/.exec(line) : null;
+        if (m && !podPins.some((p) => p.name === m[1] && p.file === f)) podPins.push({ name: m[1]!, version: m[2]!, file: f });
+      }
+    } catch { issues.push(`${f}: unreadable Podfile.lock`); }
   }
   return {
     root, files, dirs, xcodeprojs: projs.map((p) => relative(root, p)), swiftPackages,
     podspecs: files.filter((f) => f.endsWith(".podspec") || f.endsWith(".podspec.json")),
     xcframeworkScripts: files.filter((f) => /\.(sh|rb|yml|yaml|mk)$|(^|\/)(Makefile|Fastfile)$/.test(f)).filter((f) => { try { return statSync(join(root, f)).size < 512_000 && readFileSync(join(root, f), "utf8").includes("-create-xcframework"); } catch { return false; } }),
-    targets, remotePackages: parsed.flatMap((p) => p.remotePackages), resolvedPins, fileTargets, fileModule, unclaimedModule, moduleDeps, headerVisibility, issues,
+    targets, remotePackages: parsed.flatMap((p) => p.remotePackages), resolvedPins, podPins,
+    productPackages: [...parsed.flatMap((p) => p.productPackages ?? []), ...swiftPackages.flatMap((p) => p.productPackages ?? [])], fileTargets, fileModule, unclaimedModule, moduleDeps, headerVisibility, issues,
     ...(missing.size ? { missingSources: [...missing].map(([file, ts]) => ({ file, targets: ts.sort() })).sort((a, b) => a.file.localeCompare(b.file)) } : {}),
     timingsMs: Object.fromEntries(Object.entries(t).map(([k, v]) => [k, Math.round(v)])),
   };

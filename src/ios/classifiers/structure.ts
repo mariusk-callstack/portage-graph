@@ -9,6 +9,7 @@ import type { IosFacts } from "../extract.js";
 import type { GeneratedSource } from "../generated.js";
 import { ensureExternal } from "../extract.js";
 import { isAppleModule } from "../frameworks.js";
+import { packagePins, pinAttrs } from "../project/packages.js";
 import { fileTargetIds } from "../project/project.js";
 
 type Ctx = ClassifierContext<IosFacts>;
@@ -148,9 +149,14 @@ function buildStructure(ctx: Ctx, origin: "xcode" | "swiftpm") {
   }
   if (origin === "xcode") {
     // external modules
+    // a third-party module a lockfile pins: its package, version, source and purl on the node (a dependency inventory
+    // and an SBOM read them), and the lockfile as the label's evidence
+    const pins = packagePins(project);
     for (const n of ctx.nodes.all()) if (n.kind === "external" && n.id.startsWith("xm:")) {
       const apple = isAppleModule(n.name);
-      ctx.label(n.id, apple ? "build.external-module.apple" : "build.external-module.package", apple ? 0.99 : 0.85, [ev(undefined, undefined, apple ? "iOS SDK module list" : "imported, not built from workspace sources")]);
+      const pin = apple ? undefined : pinAttrs(n.name, pins);
+      if (pin) ctx.nodes.add({ ...n, attrs: pin.attrs });
+      ctx.label(n.id, apple ? "build.external-module.apple" : "build.external-module.package", apple ? 0.99 : pin ? 0.99 : 0.85, [pin ? ev(pin.lockfile, undefined, "pinned in a lockfile", `${pin.attrs["build.package"]} ${pin.attrs["build.version"] ?? ""}`.trim()) : ev(undefined, undefined, apple ? "iOS SDK module list" : "imported, not built from workspace sources")]);
     }
     void sym;
   }
